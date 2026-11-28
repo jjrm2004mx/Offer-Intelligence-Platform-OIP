@@ -15,11 +15,18 @@ Une el repositorio (CMP-20) con el motor puro (CMP-17):
 - **Después de una carga:** ``evaluar_carga`` evalúa, en el orden del archivo, cada
   observación nueva de un origen de compra; una ficha de Amazon no se evalúa como oferta
   (DEC-203).
+- **Reevaluación** (REQ §3.2.5; CMP-18, T22): ``reevaluar_carga`` corre después de
+  ``evaluar_carga``. Primero evalúa las observaciones de un origen de compra guardadas **sin
+  evaluación** (DEC-284: las que dejó una carga cuya evaluación falló a la mitad; volver a
+  cargar el archivo no las evalúa porque son duplicados). Después, por cada observación nueva
+  de la carga (también la ficha de Amazon), en el orden del archivo,
+  ``reevaluar_por_observacion`` reevalúa las oportunidades abiertas del producto cuyas
+  referencias de precio cambió: la oferta sale exacta del ``input_snapshot`` de la
+  evaluación anterior (DEC-265) y todo lo demás del repositorio al ``instante`` (design.md
+  §10 punto 5 y Pendiente 6).
 - **Recalcular** (RNF-3, CTR-06): ``recalcular`` deserializa el ``input_snapshot`` de una
   evaluación guardada, vuelve a evaluar y compara con el registro guardado. Un registro
   ``RECHAZADA_VALIDACION`` no tiene ``input_snapshot`` y no se recalcula (DEC-250).
-
-Fuera de alcance: la reevaluación de oportunidades abiertas (CMP-18, T22).
 
 No decide reglas de negocio, no lee el reloj (el ``instante`` lo pasa quien llama) y no usa
 la red. Ningún mensaje lleva contenido de un renglón ni el alias de un cliente (DEC-181).
@@ -35,7 +42,7 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from oip.catalogos import TipoRegistro
-from oip.evaluacion import motor
+from oip.evaluacion import motor, reevaluacion
 from oip.evaluacion._canonico import a_json
 from oip.evaluacion._tipos import campos_dataclass
 from oip.evaluacion.contexto import (
@@ -57,6 +64,8 @@ __all__ = [
     "evaluar_carga",
     "evaluar_observacion",
     "recalcular",
+    "reevaluar_carga",
+    "reevaluar_por_observacion",
 ]
 
 
@@ -170,7 +179,26 @@ def armar_contexto(
     oferta = repositorio.leer_observacion(id_observacion)
     if oferta is None or oferta.id_producto is None:
         raise EvaluacionNoEncontrada(f"observación {id_observacion}: no está guardada")
+    return _contexto_de_la_oferta(
+        repositorio, oferta, instante, version, id_evaluacion=id_evaluacion, id_carga=id_carga
+    )
+
+
+def _contexto_de_la_oferta(
+    repositorio: Repositorio,
+    oferta: ObservacionRegistrada,
+    instante: dt.datetime,
+    version: VersionConfiguracion,
+    *,
+    id_evaluacion: UUID,
+    id_carga: UUID | None,
+) -> ContextoEvaluacion:
+    """``armar_contexto`` con la oferta ya leída: la de la base o, en una reevaluación, la del
+    ``input_snapshot`` de la evaluación anterior (DEC-265). El historial y las fichas son los
+    del repositorio al ``instante``, sin la oferta."""
     id_producto = oferta.id_producto
+    if oferta.id is None or id_producto is None:
+        raise ValueError("oferta: una oferta guardada lleva su id y su producto")
     guardadas = repositorio.observaciones_del_producto(
         id_producto, instante=instante, desde=_desde(instante, version)
     )
@@ -265,13 +293,115 @@ def evaluar_carga(
     return tuple(registros)
 
 
+# --- Reevaluación (REQ §3.2.5; CMP-18) -----------------------------------------------------
+
+
+def reevaluar_por_observacion(
+    repositorio: Repositorio,
+    id_observacion: UUID,
+    instante: dt.datetime,
+    version: VersionConfiguracion,
+    *,
+    id_carga: UUID | None = None,
+    nuevo_id: Callable[[], UUID] = uuid4,
+) -> tuple[RegistroEvaluacion, ...]:
+    """Reevalúa las oportunidades abiertas del producto de la observación guardada
+    ``id_observacion`` (también una ficha de Amazon) cuyas referencias de precio cambió, al
+    ``instante`` y con la configuración ``version`` (REQ §3.2.5; design.md §10 punto 5).
+
+    Por cada oportunidad abierta (TAB-12 al ``instante``) de otra publicación del producto
+    que no usó ya la observación (``reevaluacion.oportunidades_a_reevaluar``), en orden de
+    publicación: arma el contexto de ahora con la oferta exacta del ``input_snapshot`` de la
+    evaluación anterior (DEC-265) y, si alguna referencia cambió con y sin la observación,
+    guarda la reevaluación (evaluación anterior, referencias cambiadas y
+    ``no_longer_recommended``). ``nuevo_id`` solo se llama para una reevaluación que se
+    guarda. Devuelve las reevaluaciones guardadas."""
+    _exigir_instante(instante)
+    _exigir_version(version)
+    nueva = repositorio.leer_observacion(id_observacion)
+    if nueva is None or nueva.id_producto is None:
+        raise EvaluacionNoEncontrada(f"observación {id_observacion}: no está guardada")
+    abiertas = repositorio.oportunidades_abiertas(instante=instante, id_producto=nueva.id_producto)
+    registros: list[RegistroEvaluacion] = []
+    for anterior in reevaluacion.oportunidades_a_reevaluar(abiertas, nueva):
+        contexto = _contexto_de_la_oferta(
+            repositorio,
+            anterior.entrada.oferta,
+            instante,
+            version,
+            # Provisional: solo sirve para comparar referencias; la reevaluación lleva uno nuevo.
+            id_evaluacion=anterior.id,
+            id_carga=id_carga,
+        )
+        cambiadas = reevaluacion.referencias_cambiadas(contexto, id_observacion)
+        if not cambiadas:
+            continue
+        contexto = dataclasses.replace(contexto, id_evaluacion=nuevo_id())
+        registro = reevaluacion.reevaluar(anterior, contexto, cambiadas)
+        repositorio.guardar_evaluacion(registro)
+        registros.append(registro)
+    return tuple(registros)
+
+
+def reevaluar_carga(
+    repositorio: Repositorio,
+    ids_observaciones: Sequence[UUID],
+    instante: dt.datetime,
+    version: VersionConfiguracion,
+    *,
+    id_carga: UUID | None = None,
+    nuevo_id: Callable[[], UUID] = uuid4,
+) -> tuple[RegistroEvaluacion, ...]:
+    """La reevaluación después de una carga (design.md §2; REQ §3.2.5), al ``instante``:
+
+    1. **DEC-284:** evalúa, en orden de ``observed_at`` e id, cada observación de un origen de
+       compra guardada hasta el ``instante`` que no tiene ninguna evaluación
+       (``observaciones_sin_evaluacion``). Una observación ya evaluada no se vuelve a evaluar
+       por esta vía.
+    2. Por cada observación de ``ids_observaciones`` (las nuevas de la carga, también las
+       fichas de Amazon), en el orden dado, ``reevaluar_por_observacion``.
+
+    Devuelve los registros guardados, en ese orden. Una evaluación que falla detiene la
+    reevaluación (DEC-284 no aísla cada evaluación)."""
+    _exigir_instante(instante)
+    _exigir_version(version)
+    registros: list[RegistroEvaluacion] = []
+    for pendiente in repositorio.observaciones_sin_evaluacion(instante=instante):
+        if pendiente.id is None or pendiente.observacion.es_ficha_amazon:
+            continue  # DEC-203: una ficha de Amazon no se evalúa como oferta.
+        registros.append(
+            evaluar_observacion(
+                repositorio,
+                pendiente.id,
+                instante,
+                version,
+                id_carga=id_carga,
+                nuevo_id=nuevo_id,
+            )
+        )
+    for id_observacion in ids_observaciones:
+        registros.extend(
+            reevaluar_por_observacion(
+                repositorio,
+                id_observacion,
+                instante,
+                version,
+                id_carga=id_carga,
+                nuevo_id=nuevo_id,
+            )
+        )
+    return tuple(registros)
+
+
 # --- Recalcular (RNF-3) ---------------------------------------------------------------------
 
 
 def recalcular(repositorio: Repositorio, id_evaluacion: UUID) -> ResultadoRecalculo:
     """Recalcula la evaluación guardada ``id_evaluacion`` desde su ``input_snapshot`` (que
     trae el contenido completo de la versión de configuración que cita, ``config_version_id``)
-    y la compara con el registro guardado (RNF-3, CTR-06). No escribe nada. Levanta
+    y la compara con el registro guardado (RNF-3, CTR-06). En una reevaluación,
+    ``no_longer_recommended`` se recalcula contra la evaluación anterior guardada (CMP-18;
+    T22). No escribe nada. Levanta
     ``EvaluacionNoEncontrada`` si no existe y ``EvaluacionNoRecalculable`` si es un
     ``RECHAZADA_VALIDACION`` (DEC-250).
 
@@ -289,6 +419,14 @@ def recalcular(repositorio: Repositorio, id_evaluacion: UUID) -> ResultadoRecalc
             f"evaluación {id_evaluacion}: RECHAZADA_VALIDACION no se recalcula (DEC-250)"
         )
     recalculado = motor.evaluar(guardado.entrada)
+    if guardado.id_evaluacion_anterior is not None:
+        # "Ya no recomendado" no sale del motor: compara con la evaluación anterior (CMP-18).
+        anterior = repositorio.leer_evaluacion(guardado.id_evaluacion_anterior)
+        if isinstance(anterior, RegistroEvaluacion):
+            recalculado = dataclasses.replace(
+                recalculado,
+                ya_no_recomendado=reevaluacion.ya_no_recomendado(anterior, recalculado),
+            )
     diferencias = tuple(_diferencias(guardado, recalculado))
     return ResultadoRecalculo(id_evaluacion, not diferencias, diferencias)
 

@@ -391,7 +391,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T21, T12, T13. **Estimación:** 7 h.
 - **DoD:** común.
 
-- [ ] 22.1 Implementar la detección de referencias cambiadas y la reevaluación y verificar B2 (b) y B9 (b)
+- [x] 22.1 Implementar la detección de referencias cambiadas y la reevaluación y verificar B2 (b) y B9 (b)
 
 ## 23. T23 — Despliegue en Rocky y PoC de las migraciones (operación)
 
