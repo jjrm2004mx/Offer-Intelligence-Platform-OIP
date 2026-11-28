@@ -305,7 +305,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T11, T24, T25. **Estimación:** 5 h.
 - **DoD:** común.
 
-- [ ] 16.1 Implementar el precio de venta sin oferta hoy y la regla de cadena y verificar B14 y B32
+- [x] 16.1 Implementar el precio de venta sin oferta hoy y la regla de cadena y verificar B14 y B32
 
 ## 17. T17 — Impuesto por ubicación y valores por categoría (B27, B31)
 

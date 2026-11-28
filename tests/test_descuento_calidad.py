@@ -511,8 +511,9 @@ def test_las_cadenas_no_cuentan_la_de_la_oferta():
     misma_cadena = _obs("150.00", comercio="tienda-prueba-linea")
     otra_pub_misma_tienda = _obs("151.00", comercio=TIENDA_PRUEBA)
     hoy = _hoy(misma_cadena, otra_pub_misma_tienda, _obs("160.00"))
-    # El precio aún las incluye (comercio = cadena en el mercado hoy es de T16).
-    assert hoy.precio == Decimal("150.00")
+    # Comercio = cadena (DEC-216; T16): sin liquidación en sucursal, la misma cadena no da
+    # precio de mercado hoy (antes de T16 la incluía y daba $150).
+    assert hoy.precio == Decimal("160.00")
     assert hoy.otras_cadenas == frozenset({"cadena-b"})
 
 
