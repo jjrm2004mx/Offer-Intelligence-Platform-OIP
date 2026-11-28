@@ -319,7 +319,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T11. **Estimación:** 5 h.
 - **DoD:** común.
 
-- [ ] 17.1 Completar impuestos y valores por categoría y verificar B27, B31 y las pruebas de comisiones
+- [x] 17.1 Completar impuestos y valores por categoría y verificar B27, B31 y las pruebas de comisiones
 
 ## 18. T18 — Descartadas: mercado ya barato, sin canal y margen negativo (B3, B22, B23, B29)
 
