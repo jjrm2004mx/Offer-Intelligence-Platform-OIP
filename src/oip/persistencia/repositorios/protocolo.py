@@ -119,6 +119,14 @@ class Repositorio(Protocol):
         ``desde ≤ observed_at ≤ instante``, en orden de ``observed_at`` y ``id``."""
         ...
 
+    def observaciones_sin_evaluacion(
+        self, *, instante: dt.datetime
+    ) -> tuple[ObservacionRegistrada, ...]:
+        """Las observaciones de un origen de compra (no fichas de Amazon) con ``observed_at ≤
+        instante`` que no son la oferta de **ninguna** evaluación guardada (TAB-10
+        ``offer_observation_id``), en orden de ``observed_at`` e ``id`` (DEC-284; T22)."""
+        ...
+
     # --- TAB-09 capturas --------------------------------------------------------------
 
     def guardar_captura(self, nueva: CapturaNueva) -> bool:
