@@ -291,7 +291,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T11, T24. **Estimación:** 5 h.
 - **DoD:** común.
 
-- [ ] 15.1 Implementar el cierre sin precio de venta en Amazon y verificar B28 (a), B28 (b) y B33
+- [x] 15.1 Implementar el cierre sin precio de venta en Amazon y verificar B28 (a), B28 (b) y B33
 
 ## 16. T16 — Amazon sin oferta hoy y comercio = cadena (B14, B32)
 
