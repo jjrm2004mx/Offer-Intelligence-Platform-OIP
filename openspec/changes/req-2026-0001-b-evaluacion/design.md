@@ -148,7 +148,7 @@ sequenceDiagram
 
 ### 3. El motor y el instante
 
-- `motor.evaluar(contexto) -> RegistroEvaluacion` es una función pura. El contexto trae: la observación de la oferta, las observaciones del producto hasta el instante (90 días: 60 de ventana más 30 de episodio), las fichas de Amazon (60 días), los comparables, estimados, MSRP y demanda local vigentes, la versión de configuración (contenido completo) y el `instante`.
+- `motor.evaluar(contexto) -> RegistroEvaluacion` es una función pura. El contexto trae: la observación de la oferta, las observaciones del producto hasta el instante (90 días: 60 de ventana más 30 de episodio), las fichas de Amazon en la misma ventana de 90 días (PAR-08, DEC-286), los comparables, estimados, MSRP y demanda local vigentes, la versión de configuración (contenido completo) y el `instante`.
 - **`instante`** = momento en que corre la evaluación (la carga, o la observación que dispara una reevaluación). Lo recibe el motor; la CLI lo toma del reloj o de `--instante` (para reproducir datos guardados). Nada posterior al instante entra al contexto.
 - **Día evaluado** = día calendario del `instante` en la zona de `PAR-01` (`America/Tijuana`, Pendiente 5). Con él se calculan "hoy", la ventana de 60 días anterior **sin** ese día (DEC-224 b) y los 7 días del ranking.
 - **Antigüedad** de la disponibilidad (RN-007) = `instante − extractedAt` de la observación de la oferta.
