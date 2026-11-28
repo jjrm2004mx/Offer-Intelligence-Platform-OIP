@@ -271,6 +271,26 @@ class RepositorioMemoria:
         filas.sort(key=lambda f: (f["observed_at"], f["observation_id"]))
         return tuple(self._registrada(f) for f in filas)
 
+    def observaciones_sin_evaluacion(
+        self, *, instante: dt.datetime
+    ) -> tuple[ObservacionRegistrada, ...]:
+        limite = _filas.instante_utc(instante)
+        evaluadas = {
+            f["offer_observation_id"]
+            for f in self._t(tablas.evaluation).filas
+            if f["offer_observation_id"] is not None
+        }
+        fichas = {f["observation_id"] for f in self._t(tablas.amazon_listing_observation).filas}
+        primera: dict[UUID, Fila] = {}
+        for f in self._t(tablas.price_observation).filas:
+            id_ = f["observation_id"]
+            if f["observed_at"] > limite or id_ in evaluadas or id_ in fichas:
+                continue
+            if id_ not in primera or f["observed_at"] < primera[id_]["observed_at"]:
+                primera[id_] = f
+        filas = sorted(primera.values(), key=lambda f: (f["observed_at"], f["observation_id"]))
+        return tuple(self._registrada(f) for f in filas)
+
     # --- TAB-09 ---------------------------------------------------------------------------
 
     def guardar_captura(self, nueva: CapturaNueva) -> bool:

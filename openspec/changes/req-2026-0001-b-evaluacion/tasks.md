@@ -14,8 +14,9 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 | H6 Resultado completo | Descartadas, revisión manual, evitar, particular y usados | T18, T19, T20 |
 | H7 Carga que evalúa, guarda, reevalúa y reproduce | B34 (a) de punta a punta, registro en PostgreSQL recalculable, ≤ 2 s, y reevaluación con "ya no recomendado" | T21, T22 |
 | H8 Desplegado en Rocky | Migraciones probadas en Rocky (PoC de DEC-179) y carga de un archivo con Podman, con evidencia en el PR | T23 |
+| H9 Cierre de observaciones de H5 y H7 | `oip cargar` aplica las listas por marca o producto; la oportunidad abierta no se cierra por una observación vieja ni por empate; entradas y regla de cadena cerradas | T26, T27, T28 |
 
-**Ruta crítica:** T01 → T02 → T04 → T09 → T10 → T11 → T20 → T21 → T22 → T23 (72 h). En paralelo: T03 (después de T01), T05 → T06 y T07 → T08a → T08b → T08c (después de T04), T24 y T25 (después de T11) y T12 a T19 (después de T11; T12 a T16 y T18 esperan además a T24, y T13, T16 y T18 a T25). Total: 27 tareas, 173 h. T08 se partió en T08a y T08b, y se agregaron T24 y T25, por las observaciones del issue #34 (DEC-273). T08c se agregó al cerrar H2, por las observaciones del #34 sobre T08a y T08b (DEC-281).
+**Ruta crítica:** T01 → T02 → T04 → T09 → T10 → T11 → T20 → T21 → T22 → T23 (72 h). En paralelo: T03 (después de T01), T05 → T06 y T07 → T08a → T08b → T08c (después de T04), T24 y T25 (después de T11) y T12 a T19 (después de T11; T12 a T16 y T18 esperan además a T24, y T13, T16 y T18 a T25). T26, T27 y T28 después de T22 (T28 además después de T16 y T17), y T19 espera además a T26. Total: 30 tareas, 183 h. T08 se partió en T08a y T08b, y se agregaron T24 y T25, por las observaciones del issue #34 (DEC-273). T08c se agregó al cerrar H2, por las observaciones del #34 sobre T08a y T08b (DEC-281). T26, T27 y T28 se agregaron al cerrar H5 y H7 (DEC-296).
 
 **Definition of Done común** (todas las tareas): comportamientos esperados con prueba en verde (los escenarios con `@pytest.mark.scenario("<ID de la matriz>")`); `ruff check .` y `ruff format --check .` limpios; `bash scripts/check-egress.sh src` en verde; sin secretos ni datos personales en código, logs, pruebas o commits; sin `float` en montos; gates de GitHub Actions en verde; commits con `Refs: #2` y `Change: req-2026-0001-b-evaluacion`; PR revisado y fusionado por Jesús (G4).
 
@@ -248,7 +249,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T11, T24. **Estimación:** 6 h.
 - **DoD:** común.
 
-- [ ] 12.1 Implementar el techo local, el castigo sin mínimo, el envío sin peso y la comisión desconocida y verificar B2 (base), B15, B16 y B17
+- [x] 12.1 Implementar el techo local, el castigo sin mínimo, el envío sin peso y la comisión desconocida y verificar B2 (base), B15, B16 y B17
 
 ## 13. T13 — Restricción, competencia más barata, confianza baja y sin rotación (B4, B9 base, B21, B25)
 
@@ -291,7 +292,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T11, T24. **Estimación:** 5 h.
 - **DoD:** común.
 
-- [ ] 15.1 Implementar el cierre sin precio de venta en Amazon y verificar B28 (a), B28 (b) y B33
+- [x] 15.1 Implementar el cierre sin precio de venta en Amazon y verificar B28 (a), B28 (b) y B33
 
 ## 16. T16 — Amazon sin oferta hoy y comercio = cadena (B14, B32)
 
@@ -319,7 +320,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T11. **Estimación:** 5 h.
 - **DoD:** común.
 
-- [ ] 17.1 Completar impuestos y valores por categoría y verificar B27, B31 y las pruebas de comisiones
+- [x] 17.1 Completar impuestos y valores por categoría y verificar B27, B31 y las pruebas de comisiones
 
 ## 18. T18 — Descartadas: mercado ya barato, sin canal y margen negativo (B3, B22, B23, B29)
 
@@ -339,12 +340,12 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 
 - **Objetivo:** motivos de revisión manual con `nivel_calculado` y el descarte por la lista "evitar siempre".
 - **Capacidad:** `resultado-y-reevaluacion`. **Escenarios:** B5, B8, B11, B19.
-- **Alcance:** en `identificacion.py`: coincidencia no confirmada (RN-013), vendedor externo o desconocido, riesgo de procedencia por categoría o marca (PAR-05, S-21), evitar siempre; `DEMANDA DESCONOCIDA` sin otro canal con nivel.
+- **Alcance:** en `identificacion.py`: coincidencia no confirmada (RN-013), vendedor externo o desconocido, riesgo de procedencia por categoría o marca (PAR-05, S-21), evitar siempre; `DEMANDA DESCONOCIDA` sin otro canal con nivel, incluido el caso de B27 con Amazon por revisar y venta local cerrada (DEC-294).
 - **Fuera de alcance:** particular y usados (T20).
 - **Construye (design.md):** CMP-10, CMP-16, PAR-05, RNF-4
-- **Comportamientos esperados:** B5, B8, B11, B19.
+- **Comportamientos esperados:** B5, B8, B11, B19; consola de B27 (sin umbral de demanda) con la venta local cerrada → `REVISION_MANUAL` con `DEMANDA DESCONOCIDA` (DEC-294); B19 por `oip cargar` con la marca en `avoid_always` (DEC-290).
 - **Guía de implementación:** la coincidencia sale de la evidencia de la observación evaluada (`design.md` §10 punto 7); B8: vendedor externo sin confirmar da calidad Descuento cuestionable.
-- **Depende de:** T11. **Estimación:** 6 h.
+- **Depende de:** T11, T26. **Estimación:** 6 h.
 - **DoD:** común.
 
 - [ ] 19.1 Implementar los motivos de revisión manual y evitar siempre y verificar B5, B8, B11 y B19
@@ -391,7 +392,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T21, T12, T13. **Estimación:** 7 h.
 - **DoD:** común.
 
-- [ ] 22.1 Implementar la detección de referencias cambiadas y la reevaluación y verificar B2 (b) y B9 (b)
+- [x] 22.1 Implementar la detección de referencias cambiadas y la reevaluación y verificar B2 (b) y B9 (b)
 
 ## 23. T23 — Despliegue en Rocky y PoC de las migraciones (operación)
 
@@ -445,6 +446,52 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **DoD:** común.
 
 - [x] 25.1 Implementar el orden del filtro del mercado hoy y la calidad con precio antes inflado sin datos, y verificar sus pruebas unitarias
+
+## 26. T26 — Oferta completa en la carga (DEC-290)
+
+- **Objetivo:** que la evaluación de una carga, las pendientes de DEC-284 y la reevaluación vean la marca, el modelo y el GTIN de la oferta, para aplicar las listas de PAR-05 por marca o producto.
+- **Capacidad:** `carga-y-validacion`. **Escenarios:** ninguno propio; B4 y los cierres por lista (S-07, S-09, S-21) quedan probados de punta a punta por `oip cargar`.
+- **Alcance:** al leer una observación del repositorio para evaluarla (`leer_observacion` en memoria y en PostgreSQL, o el ensamblador), completar `brand`, `model` y `gtin` desde el producto (TAB-03 y sus identificadores). Sin migración.
+- **Fuera de alcance:** guardar `content` (sigue sin columna); la lista "evitar siempre" (T19).
+- **Construye (design.md):** CMP-21, CMP-04 (lectura), CTR-06, RNF-3
+- **Comportamientos esperados:** B1 cargado por archivo con la marca o el producto (GTIN, o marca y modelo) en `amazon_restricted_brands` / `amazon_restricted_products` cierra Amazon con `NO VENDIBLE EN AMAZON (POR AHORA)`; con `hazmat_brands`, `MATERIAL PELIGROSO`; con `provenance_risk_brands`, `RIESGO DE PROCEDENCIA`; lo mismo para una pendiente de DEC-284 y para su reevaluación; el `input_snapshot` lleva la marca, el modelo y el GTIN; `recalcular` coincide. Se quitan los `xfail` de `tests/test_t22_tester.py::test_lectura_1_*` sin cambiar sus aserciones. Integración contra PostgreSQL para Rocky.
+- **Guía de implementación:** la marca y el modelo salen del producto, no de la publicación; un producto sin GTIN deja `gtin` vacío (vacío = ausente).
+- **Depende de:** T22. **Estimación:** 3 h.
+- **DoD:** común.
+
+- [ ] 26.1 Completar la oferta desde el producto al leerla y verificar los cierres por lista por `oip cargar`, DEC-284 y la reevaluación
+
+## 27. T27 — Oportunidad abierta y reevaluación: orden y disparo (DEC-291)
+
+- **Objetivo:** que la oportunidad abierta sea la de la observación más reciente de cada publicación, que una reevaluación gane siempre a su anterior y que las pendientes de DEC-284 disparen su reevaluación.
+- **Capacidad:** `resultado-y-reevaluacion`. **Escenarios:** B2 (b), B9 (b) (regresión, con los IDs de la matriz).
+- **Alcance:** vista `open_opportunity` (TAB-12) con migración nueva: orden por `observed_at` de la oferta y después `evaluated_at`, y la reevaluación por encima de su anterior (`previous_evaluation_id`); lo mismo en `RepositorioMemoria`; en `reevaluar_carga`, pasar las pendientes de DEC-284 por la detección de referencias cambiadas; `scenario("B2 (b)")` y `scenario("B9 (b)")` en las pruebas de T22.
+- **Fuera de alcance:** el índice para el volumen de la parte A; el resumen y el tablero (parte C).
+- **Construye (design.md):** TAB-12, CMP-18, CMP-21, RNF-4
+- **Comportamientos esperados:** una observación vieja de la publicación evaluada después (por DEC-284 o en un archivo posterior) no cierra la oportunidad; dos cargas con el mismo `--instante` dejan siempre la reevaluación como la más reciente (prueba repetida); una pendiente que cambia una referencia dispara la reevaluación con "ya no recomendado" cuando aplica; la migración sube y baja. Se quitan los `xfail` que fijó `oip-tester` en T22 para estos casos, si los hay, sin cambiar sus aserciones.
+- **Guía de implementación:** `design.md` TAB-12 y §10 punto 5 se actualizan citando DEC-291.
+- **Depende de:** T22. **Estimación:** 4 h.
+- **DoD:** común.
+
+- [ ] 27.1 Ajustar TAB-12 y la reevaluación de pendientes y verificar los tres casos de DEC-291 y la migración
+
+## 28. T28 — Entradas, CLI y regla de cadena (DEC-288, DEC-292, DEC-293)
+
+- **Objetivo:** cerrar los huecos de entrada y de la regla de cadena que dejaron T08c, T16 y T17.
+- **Capacidad:** `carga-y-validacion` y `referencias-de-precio`. **Escenarios:** ninguno propio; B14, B31 y B32 siguen en verde.
+- **Alcance:**
+  - `cli.py`: `oip config cargar --instante` con una versión ya registrada con otro `loaded_at` avisa, sale con código distinto de 0 e incluye `loadedAt` en la salida (DEC-288); `design.md` CTR-07 dice que `--instante` solo fija `loaded_at` en una base donde la versión no esté.
+  - Entrada de la ficha de Amazon: `buyBoxPrice` ≤ 0 da `PRECIO INVÁLIDO` (DEC-292 punto 1).
+  - Reporte de carga (CTR-05): aviso cuando un `taxLocation` viene y no está en PAR-07 (DEC-292 punto 2).
+  - `referencias.py`: en la excepción de liquidación en sucursal, la publicación en línea de la misma cadena cuenta solo si no está en liquidación (DEC-293).
+- **Fuera de alcance:** mover `loaded_at` hacia atrás (DEC-288 lo descarta).
+- **Construye (design.md):** CTR-02, CTR-05, CTR-07, CMP-11, CMP-22
+- **Comportamientos esperados:** una prueba por punto: `config cargar --instante` sobre una versión ya registrada (con y sin el mismo `loaded_at`); `buyBoxPrice` en 0.00 y negativo por JSON Lines y CSV; `taxLocation` desconocido con aviso y con el impuesto de respaldo; liquidación en línea de la misma cadena que no cuenta y precio normal en línea que sí.
+- **Guía de implementación:** los motivos solo llevan el código y el campo (R-20); las pruebas de T08c, T16 y T17 no se debilitan.
+- **Depende de:** T16, T17, T08c. **Estimación:** 3 h.
+- **DoD:** común.
+
+- [ ] 28.1 Implementar DEC-288, DEC-292 y DEC-293 y verificar sus pruebas
 
 ## Matriz de cobertura
 

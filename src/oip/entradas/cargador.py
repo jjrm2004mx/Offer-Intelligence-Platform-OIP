@@ -46,6 +46,11 @@ Reglas que fija aquí la parte B:
   mismo archivo ya cuente. Una ficha de Amazon no se evalúa como oferta (DEC-203); un
   duplicado o un rechazo, tampoco. Los ids de las evaluaciones guardadas quedan en
   ``ReporteDeCarga.evaluaciones`` (no son parte de CTR-05).
+- **Reevaluación al final** (REQ §3.2.5; T22): después de las evaluaciones, el ensamblador
+  (``reevaluar_carga``) evalúa las observaciones de un origen de compra que quedaron sin
+  evaluación (DEC-284) y reevalúa las oportunidades abiertas cuyas referencias cambió cada
+  observación nueva (también la ficha de Amazon). Sus ids quedan en
+  ``ReporteDeCarga.reevaluaciones`` (tampoco son parte de CTR-05).
 
 Sin reloj, sin red.
 """
@@ -94,7 +99,7 @@ from oip.entradas.capturas import motivo_de_rechazo as motivo_de_captura
 from oip.entradas.contrato import Observacion, gtin_valido
 from oip.entradas.validacion import url_autorizada, url_canonica, validar
 from oip.evaluacion.contexto import ObservacionRegistrada
-from oip.persistencia.ensamblador import evaluar_carga
+from oip.persistencia.ensamblador import evaluar_carga, reevaluar_carga
 from oip.persistencia.repositorios import (
     CapturaNueva,
     Carga,
@@ -164,6 +169,10 @@ class ReporteDeCarga:
     #: Ids de las evaluaciones guardadas al final de la carga, en el orden del archivo (T21).
     #: No van en ``a_json``: CTR-05 no las tiene.
     evaluaciones: tuple[UUID, ...] = ()
+    #: Ids de lo que guardó la reevaluación al final de la carga (T22): las evaluaciones de
+    #: observaciones que estaban sin evaluar (DEC-284) y las reevaluaciones (§3.2.5), en ese
+    #: orden. No van en ``a_json``.
+    reevaluaciones: tuple[UUID, ...] = ()
 
     def a_json(self) -> dict[str, Any]:
         """El reporte con los nombres de CTR-05, listo para ``json.dumps``."""
@@ -319,6 +328,10 @@ def cargar(
     evaluaciones = evaluar_carga(
         repositorio, proceso.nuevas, instante, version, id_carga=carga.id, nuevo_id=nuevo_id
     )
+    # REQ §3.2.5 y DEC-284: la reevaluación, después de las evaluaciones.
+    reevaluaciones = reevaluar_carga(
+        repositorio, proceso.nuevas, instante, version, id_carga=carga.id, nuevo_id=nuevo_id
+    )
     return ReporteDeCarga(
         id_carga=carga.id,
         archivo=nombre,
@@ -331,6 +344,7 @@ def cargar(
         rechazos=tuple(proceso.rechazos),
         ciudades_por_registrar=tuple(sorted(proceso.ciudades)),
         evaluaciones=tuple(r.id for r in evaluaciones),
+        reevaluaciones=tuple(r.id for r in reevaluaciones),
     )
 
 

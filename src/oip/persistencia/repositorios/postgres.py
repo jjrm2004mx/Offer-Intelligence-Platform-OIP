@@ -324,6 +324,25 @@ class RepositorioPostgres:
             condiciones.append(_P.c.observed_at >= _filas.instante_utc(desde, "desde"))
         return self._leer_observaciones(*condiciones)
 
+    def observaciones_sin_evaluacion(
+        self, *, instante: dt.datetime
+    ) -> tuple[ObservacionRegistrada, ...]:
+        e = tablas.evaluation
+        evaluada = select(e.c.id).where(e.c.offer_observation_id == _P.c.observation_id).exists()
+        leidas = self._leer_observaciones(
+            _P.c.observed_at <= _filas.instante_utc(instante),
+            _F.c.observation_id.is_(None),
+            ~evaluada,
+        )
+        # Una observación, una vez (la de su primer observed_at, como ``leer_observacion``).
+        vistas: set[UUID] = set()
+        salida: list[ObservacionRegistrada] = []
+        for registrada in leidas:
+            if registrada.id not in vistas:
+                vistas.add(registrada.id)  # type: ignore[arg-type]
+                salida.append(registrada)
+        return tuple(salida)
+
     # --- TAB-09 ---------------------------------------------------------------------------
 
     def guardar_captura(self, nueva: CapturaNueva) -> bool:
