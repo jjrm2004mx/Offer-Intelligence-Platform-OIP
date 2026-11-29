@@ -180,6 +180,14 @@ def _msrp(valor: str, fecha: str = "2026-11-01"):
     return leer_captura("msrp", datos, zona=TIJUANA)
 
 
+def _estimado_neutro():
+    """DEC-232 ("Dado" parcial): un estimado local de Jesús alto deja la venta local disponible
+    con margen ajustado positivo, para que no aparezcan ``SIN CANAL DISPONIBLE`` ni ``MARGEN
+    NEGATIVO`` (T18), que el escenario no da."""
+    datos = {"brand": "MarcaT", "model": "MT-10", "price": "5000", "date": "2026-11-01"}
+    return leer_captura("local_estimate", datos, zona=TIJUANA)
+
+
 def _contexto(oferta, historial=(), fichas=(), msrp=(), configuracion=CONFIG):
     return ContextoEvaluacion(
         id_evaluacion=UUID(int=0x7100_00FF),
@@ -190,6 +198,7 @@ def _contexto(oferta, historial=(), fichas=(), msrp=(), configuracion=CONFIG):
         historial=tuple(historial),
         fichas_amazon=tuple(fichas),
         msrp=tuple(msrp),
+        estimados=(_estimado_neutro(),),
     )
 
 

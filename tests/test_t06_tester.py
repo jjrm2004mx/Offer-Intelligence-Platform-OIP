@@ -776,7 +776,10 @@ def _como_jsonb(texto: str) -> str:
 
 def test_el_contexto_y_la_configuracion_se_leen_igual_con_el_orden_de_jsonb():
     registro = _registro(1, T0, 1)
-    fila = _filas.filas_evaluacion(registro)[0][1]
+    filas = _filas.filas_evaluacion(registro)
+    fila = filas[0][1]
+    # T18: un NIVEL_ASIGNADO se lee con sus canales (al menos uno disponible con nivel).
+    canales = [f for _, f in filas[1:]]
     assert _como_jsonb(fila["input_snapshot"]) != fila["input_snapshot"]
     leido = _filas.evaluacion_de_filas(
         {
@@ -786,7 +789,7 @@ def test_el_contexto_y_la_configuracion_se_leen_igual_con_el_orden_de_jsonb():
                 for c in ("input_snapshot", "rn_versions", "observations_used")
             },
         },
-        [],
+        canales,
     )
     assert leido.entrada == registro.entrada
     assert leido.versiones_rn == registro.versiones_rn

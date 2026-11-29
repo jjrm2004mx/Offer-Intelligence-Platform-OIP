@@ -1122,14 +1122,6 @@ def test_rnf_2_un_parametro_nuevo_cambia_la_evaluacion_nueva_y_la_anterior_conse
     assert recalcular(repo, id_nueva).coincide is True
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Hueco del plan, no defecto de T21 (DEC-249): SIN CANAL DISPONIBLE lo construye T18 "
-        "(tasks.md §18; #34, T20-2), igual que el xfail de B24 (b) en test_t20_tester.py. "
-        "Quitar el xfail cuando T18 lo agregue."
-    ),
-)
 def test_rnf_2_con_los_dos_canales_cerrados_la_evaluacion_nueva_se_descarta():
     """REQ §3.2.3: con los dos canales cerrados (Amazon por usado, S-12; local por demanda
     baja) → ``SIN CANAL DISPONIBLE`` → ``DESCARTADA`` (como B24 b)."""

@@ -11,18 +11,28 @@
 Como §3.2.3 ordena primero los motivos de descarte, luego ``SOLO REFERENCIA`` y luego los de
 revisión, el "lleva a" del motivo principal coincide siempre con el resultado.
 
+- ``motivos_de_canales`` (T18): los motivos que salen del estado y los números de los
+  canales. ``SIN CANAL DISPONIBLE``: los dos canales **cerrados** (ninguno disponible ni por
+  revisar). ``MARGEN NEGATIVO``: margen ajustado < 0 en **todos** los canales disponibles (al
+  menos uno) y ningún canal por revisar; se evalúa haya o no descuento real, porque el margen
+  ajustado de un canal disponible se calcula siempre (DEC-198; EXT-004). Un canal por revisar
+  no entra en ``MARGEN NEGATIVO`` (S-30, S-31). ``MERCADO YA BARATO`` sale del descuento real
+  (paso 4, ``descuento.franja``) y la demanda local baja cierra la venta local en el paso 8
+  (CMP-13); aquí solo se reúnen.
+
 ``RECHAZADA_VALIDACION`` no entra en la precedencia: la decide el paso 1 y termina la
 evaluación. Este módulo no calcula números ni decide qué motivos aplican.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from oip.catalogos import Motivo, Resultado
+from oip.catalogos import EstadoCanal, Motivo, Resultado
+from oip.evaluacion.contexto import EvaluacionCanal
 
-__all__ = ["Decision", "decidir", "reunir_motivos"]
+__all__ = ["Decision", "decidir", "motivos_de_canales", "reunir_motivos"]
 
 _ORDEN = {motivo: posicion for posicion, motivo in enumerate(Motivo)}
 
@@ -52,6 +62,28 @@ def reunir_motivos(*grupos: Iterable[Motivo]) -> tuple[Motivo, ...]:
                 raise TypeError("cada motivo debe ser un Motivo de oip.catalogos")
             reunidos.add(motivo)
     return tuple(sorted(reunidos, key=_ORDEN.__getitem__))
+
+
+def motivos_de_canales(canales: Sequence[EvaluacionCanal]) -> tuple[Motivo, ...]:
+    """``SIN CANAL DISPONIBLE`` o ``MARGEN NEGATIVO`` según los canales (REQ §3.2.3; DEC-198).
+
+    Sin canales (no se evaluaron) no aplica ninguno. Un canal disponible sin margen ajustado no
+    se puede dar por negativo: con él no aplica ``MARGEN NEGATIVO`` (no ocurre en el motor,
+    porque un canal sin precio de venta queda cerrado, REQ §3.2.1). Estricto: algo que no es
+    ``EvaluacionCanal`` levanta ``TypeError``.
+    """
+    if isinstance(canales, str | bytes) or not all(isinstance(c, EvaluacionCanal) for c in canales):
+        raise TypeError("se esperaba una secuencia de EvaluacionCanal")
+    if not canales:
+        return ()
+    if all(c.estado is EstadoCanal.CERRADO for c in canales):
+        return (Motivo.SIN_CANAL_DISPONIBLE,)
+    if any(c.estado is EstadoCanal.POR_REVISAR for c in canales):
+        return ()  # S-30, S-31: un canal por revisar evita MARGEN NEGATIVO
+    disponibles = [c for c in canales if c.estado is EstadoCanal.DISPONIBLE]
+    if all(c.margen_ajustado is not None and c.margen_ajustado < 0 for c in disponibles):
+        return (Motivo.MARGEN_NEGATIVO,)
+    return ()
 
 
 def decidir(motivos: Iterable[Motivo], hay_nivel: bool) -> Decision:

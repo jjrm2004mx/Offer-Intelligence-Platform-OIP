@@ -260,7 +260,9 @@ class EvaluacionCanal(_Dominio):
     estado del canal queda en ``None``.
 
     Las causas van sin repetidos y en el orden del catálogo del canal (design.md §9; DEC-269);
-    las marcas, sin repetidos y del catálogo de marcas (DEC-266). Si no, ``ValueError``.
+    las marcas, sin repetidos y del catálogo de marcas (DEC-266). Un canal **cerrado** no tiene
+    ``nivel`` ni ``nivel_calculado`` (REQ §3.2.1, §3.2.2; DEC-224 a; decisión 14 del #34).
+    Si no, ``ValueError``.
     """
 
     canal: Canal
@@ -292,6 +294,10 @@ class EvaluacionCanal(_Dominio):
             self.causas_por_revisar, CAUSAS_POR_REVISAR_POR_CANAL[self.canal], "causas_por_revisar"
         )
         _marcas_del_catalogo(self.marcas)
+        if self.estado is EstadoCanal.CERRADO and (
+            self.nivel is not None or self.nivel_calculado is not None
+        ):
+            raise ValueError("un canal cerrado no tiene nivel ni nivel_calculado (DEC-224 a)")
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -302,7 +308,11 @@ class RegistroEvaluacion(_Dominio):
     orden de §3.2.3; ``motivo_principal`` es el primero; con motivos, el resultado es el
     "lleva a" del principal; ``motivo_rechazo`` solo y siempre en ``RECHAZADA_VALIDACION``;
     nivel del aviso y su canal solo con ``NIVEL_ASIGNADO`` (design.md §10.6), que exige canal
-    elegido, nivel del aviso y su canal (REQ §3.2.2). ``entrada`` no sale en el ``repr``.
+    elegido, nivel del aviso y su canal (REQ §3.2.2). Por estado del canal (REQ §3.2.2;
+    decisión 14 del #34): ``NIVEL_ASIGNADO`` exige al menos un canal disponible con nivel.
+    ``SIN_NIVEL`` con al menos un canal disponible queda pendiente de ``DEMANDA DESCONOCIDA``
+    (T19, DEC-294): hasta entonces Amazon por revisar con la venta local cerrada da
+    ``SIN_NIVEL`` sin canal disponible (issue #34). ``entrada`` no sale en el ``repr``.
 
     ``motivo_rechazo`` y cada marca no pueden ser texto vacío o solo de espacios; las marcas son
     del catálogo (DEC-266). ``id``, ``evaluado_en``, ``versiones_rn``, la evaluación anterior,
@@ -367,6 +377,9 @@ class RegistroEvaluacion(_Dominio):
         canales = [c.canal for c in self.canales]
         if canales != sorted(set(canales), key=list(Canal).index):
             raise ValueError("canales: uno por canal, en el orden amazon, local")
+        disponibles = [c for c in self.canales if c.estado is EstadoCanal.DISPONIBLE]
+        if asignado and all(c.nivel is None for c in disponibles):
+            raise ValueError("NIVEL_ASIGNADO: exige al menos un canal disponible con nivel")
 
 
 _SIN_MOTIVO = frozenset(
