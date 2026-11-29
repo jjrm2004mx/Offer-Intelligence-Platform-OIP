@@ -372,6 +372,9 @@ def evaluar_amazon(
         marcas.append(Marca.DEMANDA_A_LA_BAJA.value)
     if competencia:
         marcas.append(Marca.COMPETENCIA_MAS_BARATA.value)
+    if precio is not None and refs.sin_oferta_hoy_amazon(contexto):
+        # RN-002 §4.2, S-02: la venta esperada es el precio habitual en Amazon (B14).
+        marcas.append(Marca.SIN_OFERTA_HOY.value)
     if costo_venta is not None:
         if envio is not None and envio.peso_estimado:
             marcas.append(marca_estimado("peso"))
