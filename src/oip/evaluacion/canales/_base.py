@@ -176,9 +176,11 @@ def _normal(texto: str | None) -> str | None:
 
 
 def _es_el_producto(ref: ProductoRef, observacion: Observacion) -> bool:
-    """El producto de una lista de PAR-05 (RN-013): por GTIN o por marca + modelo."""
+    """El producto de una lista de PAR-05 (RN-013): por GTIN o por marca + modelo. Los GTIN
+    se comparan como GTIN-14 (design.md §10 punto 7: un UPC-A y su EAN-13 son el mismo), que
+    es como lo guarda el identificador del producto con que se completa la oferta (DEC-290)."""
     if ref.gtin is not None and observacion.gtin is not None:
-        if ref.gtin == observacion.gtin.strip():
+        if ref.gtin.zfill(14) == observacion.gtin.strip().zfill(14):
             return True
     marca, modelo = _normal(observacion.brand), _normal(observacion.model)
     if ref.brand is None or ref.model is None or marca is None or modelo is None:
