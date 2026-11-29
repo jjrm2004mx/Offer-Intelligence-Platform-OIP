@@ -565,7 +565,6 @@ _DOS_GTIN = (
 )
 
 
-@pytest.mark.xfail(strict=True, reason=_DOS_GTIN)
 @pytest.mark.scenario("B4")
 def test_dos_gtin_la_oferta_con_el_gtin_restringido_cierra_amazon():
     """El historial trae la lijadora con ``GTIN_A``; la oferta de la sucursal llega con

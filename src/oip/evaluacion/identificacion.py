@@ -163,11 +163,14 @@ def es_compra_a_particular(observacion: Observacion) -> bool:
     )
 
 
-def riesgo_de_procedencia(observacion: Observacion, configuracion: Configuracion) -> bool:
+def riesgo_de_procedencia(
+    observacion: Observacion, configuracion: Configuracion, *, gtins: tuple[str, ...] = ()
+) -> bool:
     """Riesgo de procedencia (RN-015 §4; S-21): producto propenso a falsificación o robo
     (categoría con ``categories.<código>.provenance_risk``, marca de
     ``lists.provenance_risk_brands`` o producto de ``lists.provenance_risk_products``)
-    comprado a un particular o a un vendedor externo."""
+    comprado a un particular o a un vendedor externo. ``gtins``: todos los GTIN-14 del
+    producto (DEC-297)."""
     # Import local: ``canales`` importa ``referencias``, que importa este módulo.
     from oip.evaluacion.canales._base import _es_el_producto, _marca_en
 
@@ -181,18 +184,18 @@ def riesgo_de_procedencia(observacion: Observacion, configuracion: Configuracion
         return True
     listas = configuracion.lists
     return _marca_en(listas.provenance_risk_brands, observacion) or any(
-        _es_el_producto(p, observacion) for p in listas.provenance_risk_products
+        _es_el_producto(p, observacion, gtins) for p in listas.provenance_risk_products
     )
 
 
 def motivos_de_particular(
-    observacion: Observacion, configuracion: Configuracion
+    observacion: Observacion, configuracion: Configuracion, *, gtins: tuple[str, ...] = ()
 ) -> tuple[Motivo, ...]:
     """Motivos de revisión manual de una compra a particular (REQ §3.2.3): ``PARTICULAR``
     (inspección física obligatoria, RN-014 §4) y, si aplica, ``RIESGO DE PROCEDENCIA``
     (RN-015), en el orden del catálogo. Vacío si la oferta no es de un particular."""
     if not es_compra_a_particular(observacion):
         return ()
-    if riesgo_de_procedencia(observacion, configuracion):
+    if riesgo_de_procedencia(observacion, configuracion, gtins=gtins):
         return (Motivo.PARTICULAR, Motivo.RIESGO_DE_PROCEDENCIA)
     return (Motivo.PARTICULAR,)

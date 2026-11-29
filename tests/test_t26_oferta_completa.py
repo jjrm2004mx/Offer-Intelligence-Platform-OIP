@@ -17,6 +17,7 @@ PostgreSQL y se saltan sin ``OIP_TEST_DATABASE_URL`` (DEC-233).
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import io
 import json
@@ -27,8 +28,9 @@ import pytest
 
 from oip import cli
 from oip.catalogos import Canal, CausaCanalCerrado, EstadoCanal, Motivo, Nivel, Resultado
+from oip.entradas.contrato import leer_observacion
 from oip.evaluacion import motor
-from oip.evaluacion.contexto import ContextoEvaluacion
+from oip.evaluacion.contexto import ContextoEvaluacion, ErrorSerializacion
 from oip.persistencia.ensamblador import recalcular
 from oip.persistencia.repositorios import IdentificadorProducto, RepositorioMemoria
 from test_t22_tester import (
@@ -37,10 +39,12 @@ from test_t22_tester import (
     SIERRA,
     T0,
     T1,
+    TIJUANA,
     Carga,
     _abrir_b1,
     _afirmar_b1,
     _canal,
+    _config,
     _config_restringida,
     _FallaEn,
     _ficha_b9_b,
@@ -54,6 +58,7 @@ from test_t22_tester import (
 GTIN14 = GTIN_SIERRA.zfill(14)
 #: Otro GTIN-12 sintético con dígito verificador válido (para un producto con dos GTIN).
 GTIN_OTRO = "036000291452"
+GTIN_OTRO14 = GTIN_OTRO.zfill(14)
 B18 = json.loads(
     (RAIZ / "tests" / "fixtures" / "observaciones" / "b18_particular.json").read_text("utf-8")
 )
@@ -270,18 +275,79 @@ def test_producto_sin_marca_ni_modelo_deja_esos_campos_ausentes():
     _cerrado_por_restriccion(registro)
 
 
-def test_producto_con_dos_gtin_toma_el_menor():
-    """Un producto con dos GTIN (el segundo llegó con la misma marca + modelo) lleva el menor
-    de los dos, sin depender del orden de lectura (RNF-3); la lista por el otro GTIN no lo
-    cierra (la coincidencia es por el GTIN de la oferta, RN-013)."""
-    otro = _segunda("124.00", (T0 - dt.timedelta(hours=5)).isoformat(), gtin=GTIN_OTRO)
-    menor = min(GTIN14, GTIN_OTRO.zfill(14))
+def _otro_gtin():
+    """Observación de la segunda cadena con ``GTIN_OTRO`` y la misma marca + modelo: el
+    producto de B1 gana un segundo GTIN (design.md §10 punto 7)."""
+    return _segunda("124.00", (T0 - dt.timedelta(hours=5)).isoformat(), gtin=GTIN_OTRO)
+
+
+def _b1_con_dos_gtin(c: Carga, oferta=None):
+    oferta = _oferta_b1() if oferta is None else oferta
+    reporte = c.cargar("b1.jsonl", *_historial_b1(), _otro_gtin(), oferta, en=T0)
+    assert reporte.rechazados == 0
+    return c.evaluacion_de(reporte, oferta)
+
+
+def test_producto_con_dos_gtin_toma_el_menor_y_lleva_todos():
+    """Un producto con dos GTIN lleva el menor en ``gtin``, sin depender del orden de lectura
+    (RNF-3), y los dos en ``gtins_producto``, en orden (DEC-297), también en el snapshot."""
+    menor = min(GTIN14, GTIN_OTRO14)
     c = Carga()
-    reporte = c.cargar("b1.jsonl", *_historial_b1(), otro, _oferta_b1(), en=T0)
-    registro = c.evaluacion_de(reporte, _oferta_b1())
+    registro = _b1_con_dos_gtin(c)
+    _afirmar_b1(registro)
     assert _oferta_de(registro).gtin == menor
+    assert registro.entrada.oferta.gtins_producto == tuple(sorted({GTIN14, GTIN_OTRO14}))
+    snapshot = json.loads(registro.entrada.a_json())["oferta"]
+    assert snapshot["gtins_producto"] == sorted({GTIN14, GTIN_OTRO14})
     gtins = [i.valor for i in c.repo.identificadores_del_producto(registro.id_producto)]
-    assert sorted({GTIN14, GTIN_OTRO.zfill(14)}) == [g for g in gtins if g.isdigit()]
+    assert sorted({GTIN14, GTIN_OTRO14}) == [g for g in gtins if g.isdigit()]
+    # El historial y las fichas se leen de las columnas: sin GTIN del producto.
+    assert all(h.gtins_producto == () for h in registro.entrada.historial)
+    assert all(f.gtins_producto == () for f in registro.entrada.fichas_amazon)
+    assert recalcular(c.repo, registro.id).coincide is True
+
+
+@pytest.mark.parametrize(
+    "valor",
+    [
+        pytest.param(GTIN_OTRO, id="gtin-12"),
+        pytest.param(GTIN_OTRO14, id="gtin-14"),
+    ],
+)
+@pytest.mark.scenario("B4")
+def test_dos_gtin_caso_inverso_renglon_con_el_menor_y_lista_con_el_otro(valor):
+    """DEC-297, caso inverso al del tester: el renglón de la oferta trae ``GTIN_SIERRA`` (el
+    menor) y la lista de restringidos trae ``GTIN_OTRO`` (el otro GTIN del mismo producto):
+    Amazon cerrado (S-09, RN-013)."""
+    assert GTIN14 < GTIN_OTRO14
+    c = Carga(_config_restringida("amazon_restricted_products", f"{{gtin: '{valor}'}}"))
+    registro = _b1_con_dos_gtin(c)
+    assert _oferta_de(registro).gtin == GTIN14
+    _cerrado_por_restriccion(registro)
+    assert recalcular(c.repo, registro.id).coincide is True
+
+
+def test_dos_gtin_en_dos_listas_distintas():
+    """DEC-297: un GTIN del producto en ``hazmat_products`` y el otro en
+    ``amazon_restricted_products``: aplican las dos listas (Amazon cerrado por la restricción
+    y la marca ``MATERIAL PELIGROSO``)."""
+    config = _config(
+        ("  hazmat_products: []\n", f"  hazmat_products: [{{gtin: '{GTIN_SIERRA}'}}]\n"),
+        (
+            "  amazon_restricted_products: []\n",
+            f"  amazon_restricted_products: [{{gtin: '{GTIN_OTRO}'}}]\n",
+        ),
+    )
+    c = Carga(config)
+    registro = _b1_con_dos_gtin(c)
+    _cerrado_por_restriccion(registro)
+    assert "MATERIAL PELIGROSO" in _canal(registro, Canal.AMAZON).marcas
+    assert recalcular(c.repo, registro.id).coincide is True
+
+    # Cada lista sola también aplica con el GTIN que no es el de la oferta.
+    c = Carga(_config_restringida("hazmat_products", f"{{gtin: '{GTIN_OTRO}'}}"))
+    registro = _b1_con_dos_gtin(c)
+    assert "MATERIAL PELIGROSO" in _canal(registro, Canal.AMAZON).marcas
 
 
 # --- DEC-284 y la reevaluación -------------------------------------------------------------
@@ -352,6 +418,155 @@ def test_oip_cargar_por_la_cli_cierra_amazon(tmp_path):
     assert codigo == 0
     (abierta,) = c.repo.oportunidades_abiertas(instante=T0)
     _cerrado_por_restriccion(abierta)
+
+
+@pytest.mark.scenario("B4")
+def test_pendiente_de_dec_284_con_el_gtin_no_menor_restringido(monkeypatch):
+    """DEC-284 + DEC-297: la carga con el producto de dos GTIN falla en la oferta; la
+    siguiente la evalúa como pendiente con ``gtins_producto`` completos y la lista con el GTIN
+    que no es el menor cierra Amazon."""
+    c = Carga(_config_restringida("amazon_restricted_products", f"{{gtin: '{GTIN_OTRO}'}}"))
+    renglones = [*_historial_b1(), _otro_gtin(), _oferta_b1()]
+    n_origen = sum(1 for r in renglones if "amazonListing" not in r)
+    original = motor.evaluar
+    monkeypatch.setattr(motor, "evaluar", _FallaEn(n_origen, original))
+    with pytest.raises(RuntimeError):
+        c.cargar("b1.jsonl", *renglones, en=T0)
+    monkeypatch.setattr(motor, "evaluar", original)
+
+    otra = c.cargar("b1.jsonl", *renglones, en=T0)
+
+    (pendiente,) = [
+        r
+        for r in map(c.repo.leer_evaluacion, otra.reevaluaciones)
+        if r.id_observacion_oferta == c.id_obs(_oferta_b1())
+    ]
+    assert _oferta_de(pendiente).gtin == GTIN14
+    assert GTIN_OTRO14 in pendiente.entrada.oferta.gtins_producto
+    _cerrado_por_restriccion(pendiente)
+    assert recalcular(c.repo, pendiente.id).coincide is True
+
+
+@pytest.mark.scenario("B9 (b)")
+def test_la_reevaluacion_con_el_gtin_no_menor_restringido_cierra_amazon():
+    """DEC-265 + DEC-297: la reevaluación de B9 (b) toma del ``input_snapshot`` la oferta con
+    sus ``gtins_producto`` y la lista con el GTIN que no es el menor sigue cerrando Amazon."""
+    c = Carga(_config_restringida("amazon_restricted_products", f"{{gtin: '{GTIN_OTRO}'}}"))
+    anterior = _b1_con_dos_gtin(c)
+    _cerrado_por_restriccion(anterior)
+    reporte = c.cargar("b9b.jsonl", _ficha_b9_b(), en=T1)
+    (nueva,) = c.reevaluaciones(reporte)
+    assert nueva.entrada.oferta == anterior.entrada.oferta
+    assert CausaCanalCerrado.NO_VENDIBLE_EN_AMAZON in _canal(nueva, Canal.AMAZON).causas_cerrado
+    assert recalcular(c.repo, nueva.id).coincide is True
+
+
+# --- Snapshot viejo y contrato de gtins_producto (CTR-06, DEC-297) -------------------------
+
+
+def _sin_gtins_producto(texto: str) -> str:
+    """El ``input_snapshot`` como lo guardaba T26 antes de DEC-297: sin ``gtins_producto`` en
+    ninguna observación registrada."""
+    datos = json.loads(texto)
+
+    def quitar(valor):
+        if isinstance(valor, dict):
+            valor.pop("gtins_producto", None)
+            for v in valor.values():
+                quitar(v)
+        elif isinstance(valor, list):
+            for v in valor:
+                quitar(v)
+
+    quitar(datos)
+    viejo = json.dumps(datos, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    assert "gtins_producto" not in viejo
+    return viejo
+
+
+def test_snapshot_viejo_sin_gtins_producto_se_lee_vacio_y_recalcular_coincide():
+    """DEC-297: un ``input_snapshot`` guardado sin ``gtins_producto`` se lee con el campo
+    vacío y ``recalcular`` no se rompe (coincide)."""
+    from oip.persistencia import tablas
+
+    c = Carga()
+    registro, _ = _abrir_b1(c)
+    (fila,) = [f for f in c.repo._t(tablas.evaluation).filas if f["id"] == registro.id]
+    fila["input_snapshot"] = _sin_gtins_producto(fila["input_snapshot"])
+
+    leido = c.repo.leer_evaluacion(registro.id)
+    assert leido.entrada.oferta.gtins_producto == ()
+    assert all(h.gtins_producto == () for h in leido.entrada.historial)
+    assert _oferta_de(leido).gtin == GTIN14
+    assert recalcular(c.repo, registro.id).coincide is True
+
+
+def test_el_campo_agregado_no_afloja_las_demas_claves():
+    """DEC-238 sigue: solo ``gtins_producto`` puede faltar; otra clave que falte o una que
+    sobre se rechaza."""
+    c = Carga()
+    registro, _ = _abrir_b1(c)
+    datos = json.loads(registro.entrada.a_json())
+    del datos["oferta"]["id_producto"]
+    with pytest.raises(ErrorSerializacion):
+        ContextoEvaluacion.desde_json(json.dumps(datos))
+    datos = json.loads(registro.entrada.a_json())
+    datos["oferta"]["sobra"] = []
+    with pytest.raises(ErrorSerializacion):
+        ContextoEvaluacion.desde_json(json.dumps(datos))
+
+
+@pytest.mark.parametrize(
+    ("gtins", "error"),
+    [
+        pytest.param((GTIN_OTRO14, GTIN14), ValueError, id="desordenados"),
+        pytest.param((GTIN14, GTIN14), ValueError, id="repetidos"),
+        pytest.param((GTIN_SIERRA,), ValueError, id="no-gtin-14"),
+        pytest.param(("",), ValueError, id="vacio"),
+        pytest.param([GTIN14], TypeError, id="lista"),
+        pytest.param((int(GTIN14),), TypeError, id="entero"),
+    ],
+)
+def test_gtins_producto_se_valida(gtins, error):
+    """``gtins_producto``: tupla de GTIN-14, en orden y sin repetidos (tipos estrictos,
+    DEC-238). El mensaje no lleva el valor."""
+    c = Carga()
+    registro, _ = _abrir_b1(c)
+    with pytest.raises(error) as excinfo:
+        dataclasses.replace(registro.entrada.oferta, gtins_producto=gtins)
+    assert GTIN14 not in str(excinfo.value)
+
+
+def test_es_el_producto_exige_una_tupla_de_textos():
+    from oip.configuracion import ProductoRef
+    from oip.evaluacion.canales._base import _es_el_producto
+
+    ref = ProductoRef(gtin=GTIN_OTRO)
+    oferta = leer_observacion(
+        {k: v for k, v in _oferta_b1().items() if k != "recordType"}, zona=TIJUANA
+    )
+    assert _es_el_producto(ref, oferta, (GTIN_OTRO14,)) is True
+    assert _es_el_producto(ref, oferta) is False
+    with pytest.raises(TypeError):
+        _es_el_producto(ref, oferta, [GTIN_OTRO14])
+
+
+def test_riesgo_de_procedencia_por_cualquier_gtin_del_producto():
+    """DEC-297 en ``riesgo_de_procedencia`` y ``motivos_de_particular``: la lista por producto
+    con un GTIN del producto que no es el de la oferta también da ``RIESGO DE PROCEDENCIA``."""
+    from oip.evaluacion import identificacion
+
+    config = _config_restringida("provenance_risk_products", f"{{gtin: '{GTIN_OTRO}'}}")
+    datos = {k: v for k, v in _particular().items() if k != "recordType"}
+    oferta = leer_observacion({**datos, "gtin": GTIN_SIERRA}, zona=TIJUANA)
+    contenido = config.contenido
+    assert identificacion.riesgo_de_procedencia(oferta, contenido) is False
+    gtins = (GTIN14, GTIN_OTRO14)
+    assert identificacion.riesgo_de_procedencia(oferta, contenido, gtins=gtins) is True
+    assert identificacion.motivos_de_particular(oferta, contenido, gtins=gtins) == (
+        Motivo.PARTICULAR,
+        Motivo.RIESGO_DE_PROCEDENCIA,
+    )
 
 
 # --- Repositorio: identificadores del producto ---------------------------------------------
