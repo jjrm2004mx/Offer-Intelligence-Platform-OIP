@@ -466,13 +466,28 @@ class RepositorioPostgres:
         self, *, instante: dt.datetime, id_producto: UUID | None = None
     ) -> tuple[RegistroEvaluacion, ...]:
         e = tablas.evaluation
-        # Lo mismo que la vista TAB-12 (DISTINCT ON), pero hasta el instante.
+        r = tablas.evaluation.alias("r")
+        limite = _filas.instante_utc(instante)
+        # Lo mismo que la vista TAB-12 (DISTINCT ON, DEC-291), pero hasta el instante: sin las
+        # evaluaciones con reevaluación; la oferta observada más reciente, después
+        # ``evaluated_at`` y después ``id``.
+        reevaluada = (
+            select(r.c.id)
+            .where(r.c.previous_evaluation_id == e.c.id, r.c.evaluated_at <= limite)
+            .exists()
+        )
+        observada = (
+            select(func.min(_P.c.observed_at))
+            .where(_P.c.observation_id == e.c.offer_observation_id)
+            .scalar_subquery()
+        )
         orden = func.row_number().over(
-            partition_by=e.c.listing_id, order_by=(e.c.evaluated_at.desc(), e.c.id.desc())
+            partition_by=e.c.listing_id,
+            order_by=(observada.desc().nulls_last(), e.c.evaluated_at.desc(), e.c.id.desc()),
         )
         ultima = (
             select(e.c.id, e.c.listing_id, e.c.product_id, e.c.result, orden.label("n"))
-            .where(e.c.listing_id.is_not(None), e.c.evaluated_at <= _filas.instante_utc(instante))
+            .where(e.c.listing_id.is_not(None), e.c.evaluated_at <= limite, ~reevaluada)
             .subquery()
         )
         consulta = select(ultima.c.id).where(

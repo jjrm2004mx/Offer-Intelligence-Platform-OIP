@@ -387,15 +387,27 @@ class RepositorioMemoria:
         self, *, instante: dt.datetime, id_producto: UUID | None = None
     ) -> tuple[RegistroEvaluacion, ...]:
         limite = _filas.instante_utc(instante)
+        evaluaciones = [f for f in self._t(tablas.evaluation).filas if f["evaluated_at"] <= limite]
+        # DEC-291: una evaluación con reevaluación (hasta el instante) no cuenta; de las demás,
+        # la de la oferta observada más reciente, después ``evaluated_at`` y después ``id``.
+        reevaluadas = {f["previous_evaluation_id"] for f in evaluaciones}
+        observada: dict[UUID, dt.datetime] = {}
+        for f in self._t(tablas.price_observation).filas:
+            id_ = f["observation_id"]
+            if id_ not in observada or f["observed_at"] < observada[id_]:
+                observada[id_] = f["observed_at"]
+
+        def orden(fila: Fila) -> tuple[Any, ...]:
+            momento = observada.get(fila["offer_observation_id"])
+            sin_oferta = (0,) if momento is None else (1, momento)  # NULLS LAST
+            return (sin_oferta, fila["evaluated_at"], fila["id"])
+
         ultima: dict[UUID, Fila] = {}
-        for fila in self._t(tablas.evaluation).filas:
-            if fila["listing_id"] is None or fila["evaluated_at"] > limite:
+        for fila in evaluaciones:
+            if fila["listing_id"] is None or fila["id"] in reevaluadas:
                 continue
             actual = ultima.get(fila["listing_id"])
-            if actual is None or (fila["evaluated_at"], fila["id"]) > (
-                actual["evaluated_at"],
-                actual["id"],
-            ):
+            if actual is None or orden(fila) > orden(actual):
                 ultima[fila["listing_id"]] = fila
         abiertas = [
             f

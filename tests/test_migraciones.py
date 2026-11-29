@@ -76,10 +76,14 @@ def _create_tables(sql: str) -> dict[str, frozenset[str]]:
     return tablas_sql
 
 
-def test_revisiones_0001_a_0004_en_cadena():
+def test_revisiones_0001_a_0005_en_cadena():
     config, _ = _config()
     guion = ScriptDirectory.from_config(config)
-    assert guion.get_heads() == ["0004_price_usd_sin_escala"]
+    assert guion.get_heads() == ["0005_tab12_por_observacion"]
+    assert (
+        guion.get_revision("0005_tab12_por_observacion").down_revision
+        == "0004_price_usd_sin_escala"
+    )
     assert (
         guion.get_revision("0004_price_usd_sin_escala").down_revision == "0003_registro_de_rechazo"
     )
@@ -107,7 +111,7 @@ def test_0001_crea_los_mismos_indices_que_el_modelo(sql_0001):
 
 
 def test_0001_crea_la_vista_tab12(sql_0001):
-    assert f"CREATE VIEW open_opportunity AS {tablas.SQL_OPEN_OPPORTUNITY}" in sql_0001
+    assert f"CREATE VIEW open_opportunity AS {tablas.SQL_OPEN_OPPORTUNITY_0001}" in sql_0001
 
 
 def test_0001_no_crea_hypertables(sql_0001):
@@ -190,7 +194,7 @@ def test_el_modelo_vigente_es_el_de_0001_mas_lo_de_0003_y_0004():
 
 
 def test_0003_agrega_a_tab10_lo_que_tiene_el_modelo(sql_head):
-    parte = sql_head.split(_INICIO_0003, 1)[1]
+    parte = sql_head.split(_INICIO_0003, 1)[1].split(_INICIO_0004, 1)[0]
     alter = "ALTER TABLE evaluation ADD "
     agregados = {
         s.removeprefix(alter).removeprefix("COLUMN ")
@@ -205,7 +209,7 @@ def test_0003_agrega_a_tab10_lo_que_tiene_el_modelo(sql_head):
     vista = [s for s in _sentencias(parte) if "open_opportunity" in s]
     assert vista == [
         "DROP VIEW open_opportunity",
-        f"CREATE VIEW open_opportunity AS {tablas.SQL_OPEN_OPPORTUNITY}",
+        f"CREATE VIEW open_opportunity AS {tablas.SQL_OPEN_OPPORTUNITY_0001}",
     ]
     assert [c.name for c in tablas.open_opportunity.columns][-1] == "line_number"
 
@@ -224,7 +228,7 @@ def test_0003_se_revierte_quitando_justo_lo_que_agrega():
     assert sentencias.index("DROP VIEW open_opportunity") < sentencias.index(
         "ALTER TABLE evaluation DROP COLUMN line_number"
     )
-    assert f"CREATE VIEW open_opportunity AS {tablas.SQL_OPEN_OPPORTUNITY}" in sentencias
+    assert f"CREATE VIEW open_opportunity AS {tablas.SQL_OPEN_OPPORTUNITY_0001}" in sentencias
 
 
 def test_la_url_de_la_base_no_esta_en_el_repo():
@@ -247,6 +251,7 @@ def test_sin_url_ni_conexion_se_detiene_sin_mostrar_nada(monkeypatch):
 # --- 0004_price_usd_sin_escala (DEC-258; T08a) ---------------------------------------------
 
 _INICIO_0004 = "-- Running upgrade 0003_registro_de_rechazo -> 0004_price_usd_sin_escala"
+_INICIO_0005 = "-- Running upgrade 0004_price_usd_sin_escala -> 0005_tab12_por_observacion"
 
 
 def _de_control(sentencia: str) -> bool:
@@ -255,7 +260,7 @@ def _de_control(sentencia: str) -> bool:
 
 
 def test_0004_cambia_solo_el_tipo_de_price_usd_a_numeric_sin_escala(sql_head):
-    parte = sql_head.split(_INICIO_0004, 1)[1]
+    parte = sql_head.split(_INICIO_0004, 1)[1].split(_INICIO_0005, 1)[0]
     cambios = [s for s in _sentencias(parte) if not _de_control(s)]
     assert cambios == ["ALTER TABLE local_comparable ALTER COLUMN price_usd TYPE NUMERIC"]
     # Las columnas que cambia son las de CAMBIOS_0004, y en el modelo quedan sin escala.
@@ -288,6 +293,7 @@ def test_0004_no_se_edita_0001_ni_0003():
     guion = ScriptDirectory.from_config(config)
     revisiones = [r.revision for r in guion.walk_revisions("base", "heads")]
     assert revisiones == [
+        "0005_tab12_por_observacion",
         "0004_price_usd_sin_escala",
         "0003_registro_de_rechazo",
         "0002_hypertables",
