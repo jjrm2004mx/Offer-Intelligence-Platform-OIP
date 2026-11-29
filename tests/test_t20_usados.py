@@ -306,10 +306,6 @@ def test_b24_b_demanda_local_baja_prevalece_cerrado():
 
 
 @pytest.mark.scenario("B24 (b)")
-@pytest.mark.xfail(
-    strict=True,
-    reason="SIN CANAL DISPONIBLE es de T18 (REQ §3.2.3); T20 no depende de T18 (issue #34)",
-)
 def test_b24_b_sin_canal_disponible_descartada():
     registro = motor.evaluar(
         _contexto(comparables=B24_COMPARABLES, demanda_local=(_demanda_baja(),))

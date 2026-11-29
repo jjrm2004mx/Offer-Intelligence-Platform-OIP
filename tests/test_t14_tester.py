@@ -848,14 +848,6 @@ def test_desempate_con_diferencia_de_10_por_ciento_exacto_gana_la_ganancia():
 # --- Riesgo señalado por el developer: 0 unidades (DEC-259) con dos canales con nivel -------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason=(
-        "Riesgo DEC-259: con 0 unidades un canal con nivel queda sin rendimiento; con dos "
-        "canales con nivel y ganancia 0 el desempate de RN-018 lanza ValueError"
-    ),
-)
 def test_cero_disponibles_no_rompe_la_evaluacion():
     """B1 con "0 disponibles" en la tienda (dato válido del contrato: ``quantity`` ≥ 0).
     Las unidades de los dos canales son mín(…, 0, …) = 0; con 0 unidades no hay días ni

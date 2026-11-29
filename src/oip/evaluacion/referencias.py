@@ -5,10 +5,11 @@ paso 3, DEC-201, DEC-224 b, DEC-226; design.md §10 puntos 1 y 2) y, desde T10, 
 de mercado hoy** básico, el **MSRP** (solo se muestra), el **precio típico de la tienda**
 (RN-003) y los datos que usa la calidad del precio (RN-012): las cadenas del mercado hoy, el
 mínimo registrado y los días de historial. Desde T11, el **mínimo de 60 días en Amazon** y el
-**precio de venta esperado en Amazon** con la oferta nueva hoy. El precio habitual en Amazon
-sin oferta hoy (S-02) y la regla de comercio = cadena en el mercado hoy (con su excepción en
-liquidación) los agrega su tarea (T16). Desde T20, el **valor de referencia de usados**
-(RN-014 §4), que en un no nuevo reemplaza al precio habitual (DEC-263).
+**precio de venta esperado en Amazon** con la oferta nueva hoy. Desde T16, el **precio
+habitual en Amazon** sin oferta nueva hoy (S-02, ``SIN OFERTA HOY``; DEC-282) y la regla de
+**comercio = cadena** en el mercado hoy, con su excepción en liquidación en sucursal
+(DEC-216). Desde T20, el **valor de referencia de usados** (RN-014 §4), que en un no nuevo
+reemplaza al precio habitual (DEC-263).
 
 Implementa la interfaz ``FuentePrecios`` (``PriceReferenceSource`` de la arquitectura §2.2,
 ADR-007) con la fuente ``historial_propio``: cada referencia guarda la fuente que la dio.
@@ -58,8 +59,13 @@ Reglas (todas sus cifras salen de PAR-08, ``price_reference``; ninguna está en 
   ``Referencias.precio_mercado_hoy``) y la reevaluación. "Disponible" (S-03): en línea,
   ``in_stock_confirmed``; en tienda física, confianza Alta o Media de RN-007 §4.1 al
   instante; en la ficha de Amazon, un botón de compra (``buyBoxPrice``) no nulo (design.md
-  §10.3). La exclusión de la misma cadena y su excepción en liquidación en sucursal son de
-  T16 (DEC-216).
+  §10.3).
+- **Comercio = cadena en el mercado hoy** (DEC-216; RN-002 §4.1; design.md §10.4): no
+  cuentan las publicaciones de la misma cadena que la oferta (PAR-02,
+  ``retailers.<código>.chain``), ni otra sucursal ni la tienda en línea. Excepción: si la
+  oferta es una **liquidación en sucursal** (``isClearance`` y ``purchaseMode = tienda``),
+  las publicaciones **en línea** de su cadena (``purchaseMode`` distinto de ``tienda``) sí
+  cuentan para el precio; para el mínimo de comercios de RN-012 nunca cuentan (B32).
 - **Cadenas del mercado hoy** (RN-012 §4, "comercios"): las cadenas distintas de la evaluada
   entre las publicaciones que dan el precio de mercado hoy (design.md §10.4).
 - **Mínimo registrado** (S-22): el precio diario más bajo del producto en todos los
@@ -67,6 +73,13 @@ Reglas (todas sus cifras salen de PAR-08, ``price_reference``; ninguna está en 
   observación del producto al día evaluado.
 - **MSRP** (DEC-218): solo se muestra; no entra en ningún cálculo. Es el de la captura
   ``msrp`` más reciente del contexto o, sin captura, el que trae la observación de la oferta.
+- **Oferta nueva hoy en Amazon** (design.md §10.3; DEC-261, DEC-282, DEC-283): se toma
+  primero la ficha de Amazon más reciente con antigüedad de ``market_today_max_age_hours`` o
+  menos (sin las consultas bloqueadas) y después se exige ``buyBoxPrice`` no nulo. Si esa
+  ficha no lo trae, no hay oferta nueva hoy, aunque una anterior dentro de la antigüedad sí.
+- **Precio habitual en Amazon** (S-02): el precio habitual (mediana, sin el día evaluado,
+  con historial suficiente; design.md §10.1) con solo las fichas de Amazon (botón de compra).
+  Sin oferta nueva hoy es el precio de venta esperado en Amazon, con ``SIN OFERTA HOY``.
 
 Puro (design.md §14): sin reloj, sin I/O, sin red y sin aleatoriedad; el resultado depende
 solo del contexto.
@@ -112,16 +125,20 @@ __all__ = [
     "episodio_vigente",
     "es_nuevo",
     "historial_suficiente",
+    "liquidacion_en_sucursal",
     "mediana",
     "mercado_hoy",
     "minimo_60_dias_amazon",
     "minimo_registrado",
     "msrp",
+    "oferta_nueva_hoy_amazon",
     "observaciones_diarias",
+    "precio_habitual_amazon",
     "precio_habitual_del_producto",
     "precio_tipico_de_la_tienda",
     "precio_venta_amazon",
     "serie_de_la_publicacion",
+    "sin_oferta_hoy_amazon",
     "valor_referencia_usados",
 ]
 
@@ -484,9 +501,33 @@ def _cumple_el_filtro_del_mercado_hoy(
     )
 
 
-def mercado_hoy(contexto: ContextoEvaluacion) -> MercadoHoy | None:
-    """Precio de mercado hoy básico (RN-002 v2 §4.1; design.md §10.4; DEC-261) y sus cadenas.
+def liquidacion_en_sucursal(observacion: Observacion) -> bool:
+    """La oferta es una liquidación en sucursal (RN-002 §4.1; DEC-216): ``isClearance`` en
+    una compra en tienda física (``purchaseMode = tienda``)."""
+    return observacion.is_clearance is True and observacion.purchase_mode is ModoCompra.TIENDA
 
+
+def _cuenta_su_cadena(
+    registrada: ObservacionRegistrada, evaluada: str, contexto: ContextoEvaluacion
+) -> bool:
+    """Comercio = cadena (DEC-216): una publicación de la cadena de la oferta no cuenta para
+    el mercado hoy, salvo la publicación en línea de esa cadena cuando la oferta es una
+    liquidación en sucursal (RN-002 §4.1; B32). Las de otra cadena siempre cuentan."""
+    observacion = registrada.observacion
+    if cadena_de(observacion.retailer_code, contexto) != evaluada:
+        return True
+    return (
+        liquidacion_en_sucursal(contexto.oferta.observacion)
+        and observacion.purchase_mode is not ModoCompra.TIENDA
+    )
+
+
+def mercado_hoy(contexto: ContextoEvaluacion) -> MercadoHoy | None:
+    """Precio de mercado hoy (RN-002 v2 §4.1; design.md §10.4; DEC-261, DEC-216) y sus cadenas.
+
+    Sin las publicaciones de la cadena de la oferta, salvo su tienda en línea en una
+    liquidación en sucursal (``_cuenta_su_cadena``). Esa excepción da precio, pero su cadena
+    no entra en ``otras_cadenas`` (RN-012: comercios = cadenas distintas de la evaluada).
     De cada publicación del producto, sin la publicación de la oferta evaluada, se toma
     primero la observación más reciente con antigüedad de ``market_today_max_age_hours`` o
     menos (de 0 a ese límite, incluido; con el mismo ``extractedAt``, desempata el id) y
@@ -497,6 +538,7 @@ def mercado_hoy(contexto: ContextoEvaluacion) -> MercadoHoy | None:
     ninguna publicación tiene un dato así (RN-002 §11: no hay precio de mercado hoy).
     """
     oferta = contexto.oferta
+    evaluada = cadena_de(oferta.observacion.retailer_code, contexto)
     limite = dt.timedelta(hours=_parametros(contexto).market_today_max_age_hours)
     # 1. De cada publicación, la observación más reciente dentro de la antigüedad.
     mas_recientes: dict[UUID, ObservacionRegistrada] = {}
@@ -504,6 +546,8 @@ def mercado_hoy(contexto: ContextoEvaluacion) -> MercadoHoy | None:
         if registrada.id_publicacion is None or registrada.id is None:
             continue
         if registrada.id_publicacion == oferta.id_publicacion or registrada.id == oferta.id:
+            continue
+        if not _cuenta_su_cadena(registrada, evaluada, contexto):
             continue
         observacion = registrada.observacion
         if not _es_lectura(observacion):
@@ -524,7 +568,6 @@ def mercado_hoy(contexto: ContextoEvaluacion) -> MercadoHoy | None:
         return None
     # Cada una tiene precio: lo exige _cumple_el_filtro_del_mercado_hoy.
     precios = [p for r in que_cumplen if (p := _precio_de_referencia(r.observacion)) is not None]
-    evaluada = cadena_de(oferta.observacion.retailer_code, contexto)
     cadenas = {cadena_de(r.observacion.retailer_code, contexto) for r in que_cumplen}
     return MercadoHoy(precio=min(precios), otras_cadenas=frozenset(cadenas - {evaluada}))
 
@@ -652,22 +695,57 @@ def _fichas_amazon(contexto: ContextoEvaluacion) -> tuple[ObservacionRegistrada,
     )
 
 
-def precio_venta_amazon(contexto: ContextoEvaluacion) -> Decimal | None:
-    """Precio de venta esperado en Amazon (REQ §3.2 paso 3; design.md §10.3): el botón de
-    compra de la "oferta nueva hoy", la ficha más reciente con antigüedad de
-    ``market_today_max_age_hours`` o menos y ``buyBoxPrice`` no nulo. Sin oferta nueva hoy,
-    ``None``: el precio habitual en Amazon (S-02) y ``SIN OFERTA HOY`` los agrega T16."""
+def oferta_nueva_hoy_amazon(contexto: ContextoEvaluacion) -> Decimal | None:
+    """Botón de compra de la "oferta nueva hoy" en Amazon (design.md §10.3; DEC-282), o
+    ``None`` sin oferta nueva hoy.
+
+    Con el mismo orden que el mercado hoy (DEC-261): primero la ficha de Amazon más reciente
+    con antigüedad de ``market_today_max_age_hours`` o menos (de 0 a ese límite, incluido;
+    con el mismo ``extractedAt``, desempata el id) y después se exige ``buyBoxPrice`` no
+    nulo. Si esa ficha no lo trae, no hay oferta nueva hoy aunque una anterior dentro de la
+    antigüedad sí lo traiga. Una consulta bloqueada no es una observación y no cuenta como la
+    más reciente (DEC-283)."""
     limite = dt.timedelta(hours=_parametros(contexto).market_today_max_age_hours)
-    con_oferta = [
+    recientes = [
         r
         for r in _fichas_amazon(contexto)
-        if contexto.instante - r.observacion.extracted_at <= limite
-        and _precio_de_referencia(r.observacion) is not None
+        if r.id is not None
+        and _es_lectura(r.observacion)
+        and _dentro_de_la_antiguedad(r.observacion, contexto, limite)
     ]
-    if not con_oferta:
+    if not recientes:
         return None
-    mas_reciente = max(con_oferta, key=lambda r: (r.observacion.extracted_at, str(r.id)))
+    mas_reciente = max(recientes, key=lambda r: (r.observacion.extracted_at, r.id))
     return _precio_de_referencia(mas_reciente.observacion)
+
+
+def precio_habitual_amazon(contexto: ContextoEvaluacion) -> Decimal | None:
+    """Precio habitual en Amazon (S-02): la mediana de las observaciones diarias del botón de
+    compra de las fichas de Amazon (nuevo, vendido por el comercio) de los
+    ``usual_window_days`` días anteriores al día evaluado, sin ese día, como el precio
+    habitual del producto (design.md §10.1; DEC-224 b). Sin redondear; ``None`` sin
+    historial suficiente (PAR-08)."""
+    que_cuentan = (r for r in _fichas_amazon(contexto) if _cuenta_para_el_habitual(r.observacion))
+    diarias = _ultimas_del_dia(que_cuentan, _zona(contexto))
+    return precio_habitual_del_producto(diarias, dia_evaluado(contexto), _parametros(contexto))
+
+
+def sin_oferta_hoy_amazon(contexto: ContextoEvaluacion) -> bool:
+    """``SIN OFERTA HOY`` (RN-002 §4.2, S-02): el precio de venta esperado en Amazon es el
+    precio habitual en Amazon porque no hay oferta nueva hoy. Sin oferta hoy ni precio
+    habitual en Amazon no hay precio de venta (``SIN PRECIO DE VENTA EN AMAZON``) y esta
+    marca no aplica."""
+    if oferta_nueva_hoy_amazon(contexto) is not None:
+        return False
+    return precio_habitual_amazon(contexto) is not None
+
+
+def precio_venta_amazon(contexto: ContextoEvaluacion) -> Decimal | None:
+    """Precio de venta esperado en Amazon (REQ §3.2 paso 3; RN-002 §4.2): el botón de compra
+    de la oferta nueva hoy (``oferta_nueva_hoy_amazon``); sin oferta nueva hoy, el precio
+    habitual en Amazon (S-02), sin redondear. ``None`` sin ninguno de los dos."""
+    hoy = oferta_nueva_hoy_amazon(contexto)
+    return precio_habitual_amazon(contexto) if hoy is None else hoy
 
 
 def calcular_referencias(
