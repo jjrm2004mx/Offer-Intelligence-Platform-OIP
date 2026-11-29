@@ -218,6 +218,14 @@ class RepositorioMemoria:
         fila = self._t(tablas.product_identifier).por_pk(identificador.clase, identificador.valor)
         return None if fila is None else fila["product_id"]
 
+    def identificadores_del_producto(self, id_producto: UUID) -> tuple[IdentificadorProducto, ...]:
+        _filas.exigir_tipo(id_producto, UUID, "id_producto")
+        filas = [
+            f for f in self._t(tablas.product_identifier).filas if f["product_id"] == id_producto
+        ]
+        filas.sort(key=lambda f: (f["kind"], f["value"]))
+        return tuple(_filas.identificador_de_fila(f) for f in filas)
+
     def buscar_publicacion(
         self, comercio: str, url_canonica: str, tienda: str | None
     ) -> Publicacion | None:

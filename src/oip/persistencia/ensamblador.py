@@ -9,6 +9,11 @@ Une el repositorio (CMP-20) con el motor puro (CMP-17):
   ventana del mínimo de Amazon (PAR-08, 60 días), y las capturas (comparables, estimados,
   MSRP y demanda local) con ``captured_at ≤ instante`` (DEC-271). Las ventanas salen de la
   configuración de la evaluación, no del código.
+- **Oferta completa** (DEC-290): la oferta leída del repositorio trae solo lo que guardan sus
+  columnas (TAB-05 a TAB-07, sin ``brand``, ``model`` ni ``gtin``); ``armar_contexto`` los
+  completa desde su producto (TAB-03 y sus identificadores), así que la primera evaluación
+  de una carga, las pendientes de DEC-284 y, por su ``input_snapshot``, la reevaluación
+  aplican las listas de PAR-05 por marca o producto. ``content`` sigue sin columna.
 - **Evaluar y guardar:** ``evaluar_observacion`` arma el contexto, llama a
   ``motor.evaluar`` y guarda el registro (TAB-10 y TAB-11) con su ``config_version_id``, las
   versiones de las RN (PAR-01) y su ``input_snapshot`` (CTR-06), en una transacción.
@@ -164,6 +169,8 @@ def armar_contexto(
     ``instante`` entra. Levanta ``EvaluacionNoEncontrada`` si la observación no existe y
     ``TypeError`` si el ``instante`` no lleva desfase.
 
+    - ``oferta``: la observación guardada con ``brand``, ``model`` y ``gtin`` de su producto
+      (``_oferta_completa``, DEC-290).
     - ``historial``: las observaciones del producto que no son fichas de Amazon, sin la
       oferta, con ``observed_at`` entre el inicio del primer día del contexto
       (``dias_del_contexto``) y el ``instante``.
@@ -179,9 +186,39 @@ def armar_contexto(
     oferta = repositorio.leer_observacion(id_observacion)
     if oferta is None or oferta.id_producto is None:
         raise EvaluacionNoEncontrada(f"observación {id_observacion}: no está guardada")
+    oferta = _oferta_completa(repositorio, oferta)
     return _contexto_de_la_oferta(
         repositorio, oferta, instante, version, id_evaluacion=id_evaluacion, id_carga=id_carga
     )
+
+
+def _oferta_completa(
+    repositorio: Repositorio, oferta: ObservacionRegistrada
+) -> ObservacionRegistrada:
+    """La oferta leída de las columnas con ``brand``, ``model`` y ``gtin`` de su producto
+    (DEC-290): la marca y el modelo, de TAB-03 (no de la publicación); el GTIN, de su
+    identificador ``gtin`` (GTIN-14, design.md §10 punto 7). Un producto sin marca, modelo o
+    GTIN deja ese campo ausente (``None``; vacío = ausente). Si el producto tiene más de un
+    GTIN, ``gtin`` es el menor, para que la oferta no dependa del orden de lectura (RNF-3), y
+    ``gtins_producto`` lleva todos, en orden y sin repetidos, para que las listas de PAR-05
+    por producto se comparen contra cualquiera de ellos (DEC-297). ``content`` sigue sin
+    columna (ausente)."""
+    id_producto = oferta.id_producto
+    if id_producto is None:
+        raise ValueError("oferta: una oferta guardada lleva su producto")
+    producto = repositorio.leer_producto(id_producto)
+    if producto is None:
+        raise EvaluacionNoEncontrada(f"producto {id_producto}: no está guardado")
+    identificadores = repositorio.identificadores_del_producto(id_producto)
+    gtins = tuple(sorted({i.valor for i in identificadores if i.clase == "gtin"}))
+    observacion = oferta.observacion.model_copy(
+        update={
+            "brand": producto.marca,
+            "model": producto.modelo,
+            "gtin": gtins[0] if gtins else None,
+        }
+    )
+    return dataclasses.replace(oferta, observacion=observacion, gtins_producto=gtins)
 
 
 def _contexto_de_la_oferta(

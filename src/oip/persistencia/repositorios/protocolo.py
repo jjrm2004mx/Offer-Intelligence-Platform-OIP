@@ -92,6 +92,11 @@ class Repositorio(Protocol):
         """El producto de un identificador (clase y valor ya normalizado)."""
         ...
 
+    def identificadores_del_producto(self, id_producto: UUID) -> tuple[IdentificadorProducto, ...]:
+        """Los identificadores del producto (TAB-03 ``product_identifier``), en orden de
+        clase y valor; vacío si no tiene o no existe (DEC-290)."""
+        ...
+
     def buscar_publicacion(
         self, comercio: str, url_canonica: str, tienda: str | None
     ) -> Publicacion | None:

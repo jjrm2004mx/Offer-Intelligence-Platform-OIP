@@ -446,6 +446,14 @@ Origen: observaciones de `oip-developer` y `oip-tester` sobre T15 (PR #59), T16 
 | DEC-295 | **Oferta en línea agotada: a la parte C** (observación del orquestador). Una oferta evaluada en envío o recoger en tienda con `out_of_stock` llega hoy a `NIVEL_ASIGNADO`; en la parte B no se cambia. Se decide con el experto en la parte C, donde la confianza decide los avisos | VIGENTE (Jesús, 2026-11-28) | Cerrarla en B pide un motivo nuevo en el REQ; DEC-268 deja esos estados sin confianza | §10 Pendientes; parte C |
 | DEC-296 | **Se agregan T26, T27 y T28** (proceso) en el hito nuevo H9 "Cierre de observaciones de H5 y H7": T26 (oferta completa en la carga, DEC-290, 3 h), T27 (oportunidad abierta y reevaluación, DEC-291, 4 h) y T28 (entradas, CLI y regla de cadena: DEC-288, DEC-292, DEC-293, 3 h). T19 depende además de T26. Total: 30 tareas, 183 h. Van como tareas propias y no dentro de T18, T19 o T23, que ya tienen su alcance | VIGENTE (Jesús, 2026-11-28) | Lo aprobado al cerrar H5 y H7 es código y no cabe en un PR de documentación | `tasks.md` (T19, T26, T27, T28, H9, totales) |
 
+## 9.19 Etapa 4 de la parte B: corrección de T26 (2026-11-29)
+
+Origen: defecto de `oip-tester` en T26 (PR #63, comentario 7259462106; #34, comentarios 7259456151 y 7259488954). Jesús eligió la opción 1.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-297 | **La oferta del contexto lleva todos los GTIN del producto** (defecto de T26, opción 1). Campo nuevo `gtins_producto` en la oferta del contexto (`ObservacionRegistrada`) y del `input_snapshot` (CTR-06) con todos los GTIN-14 del producto; `gtin` sigue siendo el menor. Las listas de PAR-05 por producto se comparan contra cualquiera de ellos. Un snapshot guardado sin el campo se lee como vacío | VIGENTE (Jesús, 2026-11-29) | Con un solo GTIN, un producto con dos GTIN y el mayor en `amazon_restricted_products` quedaba DISPONIBLE en Amazon (S-09, RN-006, RN-013, DEC-290). Las otras opciones metían reglas de negocio en el ensamblador, pedían migración o aceptaban la limitación | design.md CTR-06; canales/_base.py; ensamblador.py; T26 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

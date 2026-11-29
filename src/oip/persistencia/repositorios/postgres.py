@@ -230,6 +230,14 @@ class RepositorioPostgres:
         )
         return None if fila is None else fila["product_id"]
 
+    def identificadores_del_producto(self, id_producto: UUID) -> tuple[IdentificadorProducto, ...]:
+        _filas.exigir_tipo(id_producto, UUID, "id_producto")
+        t = tablas.product_identifier
+        filas = self._correr(lambda c: _leer(c, t, t.c.product_id == id_producto))
+        # Orden en Python, como la memoria: no depende de la intercalación de la base.
+        filas.sort(key=lambda f: (f["kind"], f["value"]))
+        return tuple(_filas.identificador_de_fila(f) for f in filas)
+
     def buscar_publicacion(
         self, comercio: str, url_canonica: str, tienda: str | None
     ) -> Publicacion | None:

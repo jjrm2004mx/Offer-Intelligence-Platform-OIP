@@ -242,11 +242,15 @@ def tasa_devolucion_amazon(
 
 
 def restringido_en_amazon(
-    observacion: Observacion, configuracion: Configuracion, dia: dt.date
+    observacion: Observacion,
+    configuracion: Configuracion,
+    dia: dt.date,
+    *,
+    gtins: tuple[str, ...] = (),
 ) -> bool:
     """Restricción sin cuenta de vendedor (RN-006 §4.3; S-09, S-10): categoría restringida,
     marca o producto en la tabla de PAR-05, o juguete en temporada (``dia`` en
-    ``toy_season``)."""
+    ``toy_season``). ``gtins``: todos los GTIN-14 del producto (DEC-297)."""
     if type(dia) is not dt.date:
         raise TypeError("dia debe ser una fecha (date)")
     listas = configuracion.lists
@@ -254,17 +258,20 @@ def restringido_en_amazon(
         return True
     if _marca_en(listas.amazon_restricted_brands, observacion):
         return True
-    if any(_es_el_producto(p, observacion) for p in listas.amazon_restricted_products):
+    if any(_es_el_producto(p, observacion, gtins) for p in listas.amazon_restricted_products):
         return True
     return observacion.category is Categoria.TOYS and _en_temporada(dia, listas.toy_season)
 
 
-def material_peligroso(observacion: Observacion, listas: Listas) -> bool:
-    """``MATERIAL PELIGROSO`` por marca o producto (PAR-05; S-07): solo marca, no cierra."""
+def material_peligroso(
+    observacion: Observacion, listas: Listas, *, gtins: tuple[str, ...] = ()
+) -> bool:
+    """``MATERIAL PELIGROSO`` por marca o producto (PAR-05; S-07): solo marca, no cierra.
+    ``gtins``: todos los GTIN-14 del producto (DEC-297)."""
     if not isinstance(listas, Listas):
         raise TypeError("se esperaban las listas (PAR-05)")
     return _marca_en(listas.hazmat_brands, observacion) or any(
-        _es_el_producto(p, observacion) for p in listas.hazmat_products
+        _es_el_producto(p, observacion, gtins) for p in listas.hazmat_products
     )
 
 
@@ -337,7 +344,8 @@ def evaluar_amazon(
         cerrado.append(CausaCanalCerrado.SIN_PRECIO_DE_VENTA_EN_AMAZON)
     if demanda.demanda is DemandaAmazon.INSUFICIENTE:
         cerrado.append(CausaCanalCerrado.DEMANDA_INSUFICIENTE_EN_AMAZON)
-    if restringido_en_amazon(observacion, configuracion, refs.dia_evaluado(contexto)):
+    gtins = contexto.oferta.gtins_producto
+    if restringido_en_amazon(observacion, configuracion, refs.dia_evaluado(contexto), gtins=gtins):
         cerrado.append(CausaCanalCerrado.NO_VENDIBLE_EN_AMAZON)
     if comision_cfg is None:
         cerrado.append(CausaCanalCerrado.COMISION_DESCONOCIDA)
@@ -366,7 +374,7 @@ def evaluar_amazon(
         referencias.precio_mercado_hoy, precio, configuracion.levels.cheaper_competition_pct
     )
     marcas: list[str] = [c.value for c in cerrado]
-    if material_peligroso(observacion, configuracion.lists):
+    if material_peligroso(observacion, configuracion.lists, gtins=gtins):
         marcas.append(Marca.MATERIAL_PELIGROSO.value)
     if demanda.a_la_baja:
         marcas.append(Marca.DEMANDA_A_LA_BAJA.value)
