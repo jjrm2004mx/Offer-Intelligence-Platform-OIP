@@ -421,13 +421,6 @@ def test_b24_b_demanda_local_baja_prevalece_cerrado():
 
 
 @pytest.mark.scenario("B24 (b)")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Hueco del plan, no defecto de T20 (DEC-249): SIN CANAL DISPONIBLE lo construye T18 "
-        "y T20 no depende de T18 (issue #34, T20-2). Quitar el xfail cuando T18 lo agregue."
-    ),
-)
 def test_b24_b_resultado_descartada_sin_canal_disponible():
     """REQ §5 B24 (b), resultado: los dos canales cerrados → SIN CANAL DISPONIBLE →
     DESCARTADA; los motivos de revisión se guardan después (orden de §3.2.3)."""

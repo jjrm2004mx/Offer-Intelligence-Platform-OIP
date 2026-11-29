@@ -371,7 +371,11 @@ def calcular_unidades(
 ) -> EvaluacionCanal:
     """Unidades, días, rendimiento y ganancia total de un canal disponible con descuento real
     ≥ ``reference_only_below_pct`` (RN-005; REQ §3.2.1). Sin dato de ventas al mes agrega
-    ``ESTIMADO (unidades)``."""
+    ``ESTIMADO (unidades)``.
+
+    Con 0 unidades (por ejemplo, "0 disponibles") el canal no cuenta como canal con nivel
+    (DEC-285): ``nivel`` queda en ``None`` y se conserva ``nivel_calculado``, informativo, como
+    en S-30; no hay días ni rendimiento (DEC-259) y la ganancia total es $0.00."""
     _exigir_canal(canal, insumos)
     if not isinstance(configuracion, Configuracion):
         raise TypeError("se esperaba la Configuracion")
@@ -410,5 +414,7 @@ def calcular_unidades(
         if dias is None
         else rendimiento_mensual(canal.margen_ajustado_pct, dias),
         ganancia_total=ganancia_total(canal.margen_ajustado, unidades),
+        # DEC-285: un canal en el que no se puede comprar no es canal con nivel (RN-018 §4.1).
+        nivel=None if unidades == 0 else canal.nivel,
         marcas=marcas,
     )

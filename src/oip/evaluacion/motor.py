@@ -18,11 +18,12 @@ el precio de mercado hoy y el MSRP del paso 3, el descuento anunciado con sus ma
 confianza del paso 2 (RN-007), el mínimo de 60 días y la venta esperada en Amazon del paso 3,
 el costo de compra (paso 6), el estado y los números de cada canal (pasos 7 y 8), el nivel,
 las unidades, los días y el rendimiento, y la elección del canal con el nivel del aviso
-(paso 9). T20, los usados (valor de referencia de RN-014 en el paso 3 y su descuento real en
-el 4), la compra a particular (``PARTICULAR`` y ``RIESGO DE PROCEDENCIA`` en el paso 2, la
-recogida en el 6). T21, las observaciones usadas con su fecha en el registro (paso 11,
-REQ §7). Los motivos y la precedencia (``resultado``, CMP-16) y el armado del registro ya
-están completos.
+(paso 9). T18, ``SIN CANAL DISPONIBLE`` y ``MARGEN NEGATIVO`` del paso 10 y, con 0
+unidades, el canal sin nivel (DEC-285). T20, los usados (valor de referencia de RN-014 en
+el paso 3 y su descuento real en el 4), la compra a particular (``PARTICULAR`` y
+``RIESGO DE PROCEDENCIA`` en el paso 2, la recogida en el 6). T21, las observaciones
+usadas con su fecha en el registro (paso 11, REQ §7). Los motivos y la precedencia
+(``resultado``, CMP-16) y el armado del registro ya están completos.
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ from oip.evaluacion.contexto import (
     Referencias,
     RegistroEvaluacion,
 )
-from oip.evaluacion.resultado import Decision, decidir, reunir_motivos
+from oip.evaluacion.resultado import Decision, decidir, motivos_de_canales, reunir_motivos
 
 __all__ = ["PASOS", "Avance", "evaluar"]
 
@@ -330,12 +331,15 @@ def decidir_resultado(contexto: ContextoEvaluacion, avance: Avance) -> Avance:
     """Paso 10 (REQ §3.2.3 y §3.2.4; CMP-16): todos los motivos y la precedencia.
 
     "Algún canal tiene nivel" = algún canal **disponible** con nivel (§3.2.1: un canal por
-    revisar solo tiene ``nivel_calculado``, informativo).
+    revisar solo tiene ``nivel_calculado``, informativo). T18: a los motivos de los pasos
+    anteriores se suman ``SIN CANAL DISPONIBLE`` y ``MARGEN NEGATIVO``, que salen de los
+    canales (``resultado.motivos_de_canales``).
     """
     hay_nivel = any(
         c.estado is EstadoCanal.DISPONIBLE and c.nivel is not None for c in avance.canales
     )
-    decision = decidir(reunir_motivos(avance.motivos), hay_nivel)
+    motivos = reunir_motivos(avance.motivos, motivos_de_canales(avance.canales))
+    decision = decidir(motivos, hay_nivel)
     return dataclasses.replace(avance, motivos=decision.motivos, decision=decision)
 
 
