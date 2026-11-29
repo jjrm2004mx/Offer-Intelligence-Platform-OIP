@@ -38,7 +38,12 @@ Reglas que fija aquí la parte B:
 - **Sin contenido** de los renglones en el reporte, los rechazos, los logs ni los mensajes
   (R-20, RNF-11, DEC-181): solo números de renglón, tipos, motivos y nombres de campo. La
   única excepción es ``citiesToRegister``: los **códigos** de ciudad que dieron ``CIUDAD
-  NO CONFIGURADA``, que el reporte pide dar de alta (REQ §6).
+  NO CONFIGURADA``, que el reporte pide dar de alta (REQ §6), y los **códigos** de
+  ``taxLocation`` de ``unknownTaxLocations`` (DEC-292 punto 2, abajo).
+- **Ubicación de impuesto desconocida** (DEC-292 punto 2): una observación guardada cuyo
+  ``taxLocation`` viene y no está en PAR-07 (``taxes.locations``) sigue usando la tasa de
+  respaldo (DEC-220), pero el reporte la avisa en ``unknownTaxLocations`` con su renglón y
+  el código, en el orden del archivo. Sin ``taxLocation`` no hay aviso ("sin ubicación").
 
 - **Evaluación al final** (design.md §2; T21): después de cargar todo el archivo y de
   escribir el reporte, se evalúa, en el orden del archivo, cada observación nueva de un
@@ -115,6 +120,7 @@ from oip.persistencia.repositorios import (
 )
 
 __all__ = [
+    "AvisoUbicacion",
     "ErrorDeArchivo",
     "RechazoDelReporte",
     "ReporteDeCarga",
@@ -153,6 +159,15 @@ class RechazoDelReporte:
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
+class AvisoUbicacion:
+    """Aviso del reporte (DEC-292 punto 2): el renglón de una observación guardada y su
+    ``taxLocation``, que no está en PAR-07 (se usa la tasa de respaldo, DEC-220)."""
+
+    renglon: int
+    ubicacion: str
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
 class ReporteDeCarga:
     """Reporte de una carga (CTR-05). Sin contenido de los renglones."""
 
@@ -173,6 +188,8 @@ class ReporteDeCarga:
     #: observaciones que estaban sin evaluar (DEC-284) y las reevaluaciones (§3.2.5), en ese
     #: orden. No van en ``a_json``.
     reevaluaciones: tuple[UUID, ...] = ()
+    #: Observaciones guardadas con un ``taxLocation`` que no está en PAR-07 (DEC-292 2).
+    ubicaciones_desconocidas: tuple[AvisoUbicacion, ...] = ()
 
     def a_json(self) -> dict[str, Any]:
         """El reporte con los nombres de CTR-05, listo para ``json.dumps``."""
@@ -194,6 +211,10 @@ class ReporteDeCarga:
                 for r in self.rechazos
             ],
             "citiesToRegister": list(self.ciudades_por_registrar),
+            "unknownTaxLocations": [
+                {"line": a.renglon, "taxLocation": a.ubicacion}
+                for a in self.ubicaciones_desconocidas
+            ],
         }
 
 
@@ -345,6 +366,7 @@ def cargar(
         ciudades_por_registrar=tuple(sorted(proceso.ciudades)),
         evaluaciones=tuple(r.id for r in evaluaciones),
         reevaluaciones=tuple(r.id for r in reevaluaciones),
+        ubicaciones_desconocidas=tuple(proceso.ubicaciones_desconocidas),
     )
 
 
@@ -500,6 +522,8 @@ class _Proceso:
         self.duplicados = 0
         self.rechazos: list[RechazoDelReporte] = []
         self.ciudades: set[str] = set()
+        #: DEC-292 punto 2: taxLocation fuera de PAR-07, en el orden del archivo.
+        self.ubicaciones_desconocidas: list[AvisoUbicacion] = []
         #: Observaciones guardadas en esta carga, en el orden del archivo (las evalúa T21).
         self.nuevas: list[UUID] = []
 
@@ -584,6 +608,9 @@ class _Proceso:
         self._contar(guardada)
         if guardada:
             self.nuevas.append(nueva.registrada.id)
+            ubicacion = observacion.tax_location
+            if ubicacion is not None and ubicacion not in self.config.taxes.locations:
+                self.ubicaciones_desconocidas.append(AvisoUbicacion(numero, ubicacion))
 
     def _observacion_nueva(self, observacion: Observacion) -> ObservacionNueva:
         url = url_canonica(observacion.product_url)
