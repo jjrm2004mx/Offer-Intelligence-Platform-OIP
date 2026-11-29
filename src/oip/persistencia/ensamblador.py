@@ -18,8 +18,9 @@ Une el repositorio (CMP-20) con el motor puro (CMP-17):
 - **Reevaluación** (REQ §3.2.5; CMP-18, T22): ``reevaluar_carga`` corre después de
   ``evaluar_carga``. Primero evalúa las observaciones de un origen de compra guardadas **sin
   evaluación** (DEC-284: las que dejó una carga cuya evaluación falló a la mitad; volver a
-  cargar el archivo no las evalúa porque son duplicados). Después, por cada observación nueva
-  de la carga (también la ficha de Amazon), en el orden del archivo,
+  cargar el archivo no las evalúa porque son duplicados). Después, por cada una de esas
+  pendientes (DEC-291) y por cada observación nueva de la carga (también la ficha de Amazon),
+  en el orden del archivo,
   ``reevaluar_por_observacion`` reevalúa las oportunidades abiertas del producto cuyas
   referencias de precio cambió: la oferta sale exacta del ``input_snapshot`` de la
   evaluación anterior (DEC-265) y todo lo demás del repositorio al ``instante`` (design.md
@@ -358,14 +359,17 @@ def reevaluar_carga(
        compra guardada hasta el ``instante`` que no tiene ninguna evaluación
        (``observaciones_sin_evaluacion``). Una observación ya evaluada no se vuelve a evaluar
        por esta vía.
-    2. Por cada observación de ``ids_observaciones`` (las nuevas de la carga, también las
-       fichas de Amazon), en el orden dado, ``reevaluar_por_observacion``.
+    2. Por cada pendiente del paso 1, en el mismo orden, y después por cada observación de
+       ``ids_observaciones`` (las nuevas de la carga, también las fichas de Amazon), en el
+       orden dado, ``reevaluar_por_observacion``: una pendiente que cambia una referencia
+       dispara la reevaluación como cualquier observación nueva (DEC-291; REQ §3.1 punto 10).
 
     Devuelve los registros guardados, en ese orden. Una evaluación que falla detiene la
     reevaluación (DEC-284 no aísla cada evaluación)."""
     _exigir_instante(instante)
     _exigir_version(version)
     registros: list[RegistroEvaluacion] = []
+    pendientes: list[UUID] = []
     for pendiente in repositorio.observaciones_sin_evaluacion(instante=instante):
         if pendiente.id is None or pendiente.observacion.es_ficha_amazon:
             continue  # DEC-203: una ficha de Amazon no se evalúa como oferta.
@@ -379,7 +383,8 @@ def reevaluar_carga(
                 nuevo_id=nuevo_id,
             )
         )
-    for id_observacion in ids_observaciones:
+        pendientes.append(pendiente.id)
+    for id_observacion in (*pendientes, *ids_observaciones):
         registros.extend(
             reevaluar_por_observacion(
                 repositorio,

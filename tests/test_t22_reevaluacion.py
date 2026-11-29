@@ -381,7 +381,7 @@ def _ficha_b9_b(esc: Escenario) -> ObservacionRegistrada:
     return esc.ficha(_SIERRA, "60.00", _momento(minutos=20), **hoy)
 
 
-@pytest.mark.scenario("B9")
+@pytest.mark.scenario("B9 (b)")
 def test_b9_b_pierde_el_nivel_y_sale_ya_no_recomendado():
     """REQ B9 (b): con B1 abierta y avisada (Muy recomendable, Amazon), la ficha de Amazon con
     el botón en $60 cambia el precio de mercado hoy, el mínimo de 60 días y el precio de venta
@@ -590,7 +590,7 @@ def _capturas_b2():
     return comparables, estimado
 
 
-@pytest.mark.scenario("B2")
+@pytest.mark.scenario("B2 (b)")
 def test_b2_b_vigilar_que_pierde_el_nivel_no_es_ya_no_recomendado():
     """REQ B2 (b): con B2 abierta en Vigilar (sin aviso), la ficha de Amazon con el botón en
     $105 (y el mínimo de 60 días en $105) → se reevalúa: real sigue en 47.0% (el habitual no
@@ -1040,7 +1040,6 @@ def test_observaciones_sin_evaluacion_a_un_instante(repo_vacio):
         esc.repo.observaciones_sin_evaluacion(instante=dt.datetime(2026, 10, 14, 13))  # noqa: DTZ001
 
 
-@pytest.mark.integracion
 def test_b9_b_contra_postgres(repo_vacio):
     """B9 (b) con el mismo resultado sobre ``RepositorioPostgres`` (TAB-12 a un instante)."""
     esc = Escenario(repo=repo_vacio)

@@ -473,7 +473,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T22. **Estimación:** 4 h.
 - **DoD:** común.
 
-- [ ] 27.1 Ajustar TAB-12 y la reevaluación de pendientes y verificar los tres casos de DEC-291 y la migración
+- [x] 27.1 Ajustar TAB-12 y la reevaluación de pendientes y verificar los tres casos de DEC-291 y la migración
 
 ## 28. T28 — Entradas, CLI y regla de cadena (DEC-288, DEC-292, DEC-293)
 
