@@ -705,7 +705,8 @@ def test_0001_y_el_modelo_dan_el_mismo_catalogo_de_postgresql(motor):
     with motor.begin() as conexion:
         # El modelo tal como lo deja 0001 (sin lo que agrega 0003_registro_de_rechazo).
         tablas.metadata_0001.create_all(conexion)
-        conexion.execute(text(f"CREATE VIEW open_opportunity AS {tablas.SQL_OPEN_OPPORTUNITY}"))
+        vista_0001 = tablas.SQL_OPEN_OPPORTUNITY_0001
+        conexion.execute(text(f"CREATE VIEW open_opportunity AS {vista_0001}"))
     modelo = _catalogo(motor)
     for parte in migracion:
         assert migracion[parte] == modelo[parte], parte

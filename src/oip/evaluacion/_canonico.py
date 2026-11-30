@@ -217,6 +217,11 @@ def _decodificar(dato: Any, tipo: Any, ruta: str) -> Any:
         }
     if isinstance(tipo, type) and dataclasses.is_dataclass(tipo):
         campos = campos_dataclass(tipo)
+        # Un campo agregado a CTR-06 después de guardar snapshots puede faltar en uno viejo:
+        # toma su valor por defecto (DEC-297). Ninguno más puede faltar (DEC-238).
+        agregados = getattr(tipo, "CAMPOS_AGREGADOS", frozenset())
+        if isinstance(dato, dict):
+            campos = tuple((n, a) for n, a in campos if n in dato or n not in agregados)
         _exigir_claves(dato, [n for n, _ in campos], ruta)
         valores = {n: _decodificar(dato[n], a, ruta_de(ruta, n)) for n, a in campos}
         try:

@@ -135,7 +135,11 @@ def identificar(contexto: ContextoEvaluacion, avance: Avance) -> Avance:
     marcas = avance.marcas
     if identificacion.es_tienda_fisica(oferta) and confianza is Confianza.BAJA:
         marcas = _con_marcas(avance, (Marca.CONFIANZA_BAJA.value,))
-    motivos = (*avance.motivos, *identificacion.motivos_de_particular(oferta, configuracion))
+    gtins = contexto.oferta.gtins_producto
+    motivos = (
+        *avance.motivos,
+        *identificacion.motivos_de_particular(oferta, configuracion, gtins=gtins),
+    )
     return dataclasses.replace(avance, confianza=confianza, marcas=marcas, motivos=motivos)
 
 

@@ -91,6 +91,7 @@ __all__ = [
     "ORIGENES_RECIBO",
     "RESTRICCIONES_0003",
     "SQL_OPEN_OPPORTUNITY",
+    "SQL_OPEN_OPPORTUNITY_0001",
     "amazon_listing_observation",
     "availability_observation",
     "client_request",
@@ -720,10 +721,33 @@ evaluation_channel = _tabla(
 
 # --- TAB-12 vista open_opportunity -----------------------------------------------------
 
-#: La evaluación más reciente de cada publicación, si es ``NIVEL_ASIGNADO`` (REQ §3.2.5).
-#: Recorre el índice (``listing_id``, ``evaluated_at`` desc) de TAB-10; ``id`` desempata.
+#: La evaluación más reciente de cada publicación, si es ``NIVEL_ASIGNADO`` (REQ §3.2.5),
+#: como la deja ``0005_tab12_por_observacion`` (DEC-291):
+#:
+#: - Una evaluación que ya tiene una reevaluación (otra evaluación la cita en
+#:   ``previous_evaluation_id``) no cuenta: la reevaluación gana siempre a su anterior,
+#:   aunque tengan el mismo ``evaluated_at``.
+#: - De las demás, la de la oferta observada más reciente (``observed_at`` de la oferta, el
+#:   primero de su ``observation_id`` en TAB-05, como ``leer_observacion``; sin oferta, al
+#:   final) y después la de ``evaluated_at`` más reciente: una observación vieja evaluada
+#:   tarde (DEC-284 o un respaldo) no cierra la oportunidad. ``id`` desempata lo que queda.
+#:
 #: Texto fijo (sin formatear): una prueba comprueba que el código es el de ``Resultado``.
 SQL_OPEN_OPPORTUNITY = (
+    "SELECT latest.* FROM ("
+    "SELECT DISTINCT ON (e.listing_id) e.* FROM evaluation AS e"
+    " WHERE e.listing_id IS NOT NULL"
+    " AND NOT EXISTS (SELECT 1 FROM evaluation AS r WHERE r.previous_evaluation_id = e.id)"
+    " ORDER BY e.listing_id,"
+    " (SELECT min(p.observed_at) FROM price_observation AS p"
+    " WHERE p.observation_id = e.offer_observation_id) DESC NULLS LAST,"
+    " e.evaluated_at DESC, e.id DESC"
+    ") AS latest WHERE latest.result = 'NIVEL_ASIGNADO'"
+)
+
+#: TAB-12 como la dejan ``0001_esquema`` y ``0003_registro_de_rechazo`` (antes de DEC-291);
+#: ``0005`` vuelve a ella al revertir. Las pruebas comparan con ella esas copias congeladas.
+SQL_OPEN_OPPORTUNITY_0001 = (
     "SELECT latest.* FROM ("
     "SELECT DISTINCT ON (listing_id) * FROM evaluation"
     " WHERE listing_id IS NOT NULL"

@@ -77,10 +77,11 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import re
 from collections.abc import Mapping
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Any, Self
+from typing import Any, ClassVar, Self
 from uuid import UUID
 
 from oip.catalogos import (
@@ -120,6 +121,9 @@ __all__ = [
     "Referencias",
     "RegistroEvaluacion",
 ]
+
+
+_GTIN14 = re.compile(r"\d{14}")
 
 
 class _Dominio:
@@ -167,6 +171,24 @@ class ObservacionRegistrada(_Dominio):
     id: UUID | None
     id_publicacion: UUID | None
     id_producto: UUID | None
+    #: Todos los GTIN del producto, como GTIN-14, en orden y sin repetidos (DEC-297). Solo la
+    #: oferta de una evaluación los lleva (los completa el ensamblador desde TAB-03); vacío en
+    #: el historial, en las fichas y en una oferta sin producto o sin GTIN. Las listas de
+    #: PAR-05 por producto se comparan contra cualquiera de ellos.
+    gtins_producto: tuple[str, ...] = ()
+
+    #: Campos agregados a CTR-06 después de que hubo ``input_snapshot`` guardados: un JSON sin
+    #: ellos se lee con su valor por defecto (vacío), DEC-297. Los demás siguen siendo
+    #: obligatorios (DEC-238).
+    CAMPOS_AGREGADOS: ClassVar[frozenset[str]] = frozenset({"gtins_producto"})
+
+    def __post_init__(self) -> None:
+        _Dominio.__post_init__(self)
+        gtins = self.gtins_producto
+        if any(_GTIN14.fullmatch(g) is None for g in gtins):
+            raise ValueError("gtins_producto: cada GTIN va como GTIN-14 (14 dígitos)")
+        if list(gtins) != sorted(set(gtins)):
+            raise ValueError("gtins_producto: en orden y sin repetidos")
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

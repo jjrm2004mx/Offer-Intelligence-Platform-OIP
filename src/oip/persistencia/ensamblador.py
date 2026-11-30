@@ -9,6 +9,11 @@ Une el repositorio (CMP-20) con el motor puro (CMP-17):
   ventana del mínimo de Amazon (PAR-08, 60 días), y las capturas (comparables, estimados,
   MSRP y demanda local) con ``captured_at ≤ instante`` (DEC-271). Las ventanas salen de la
   configuración de la evaluación, no del código.
+- **Oferta completa** (DEC-290): la oferta leída del repositorio trae solo lo que guardan sus
+  columnas (TAB-05 a TAB-07, sin ``brand``, ``model`` ni ``gtin``); ``armar_contexto`` los
+  completa desde su producto (TAB-03 y sus identificadores), así que la primera evaluación
+  de una carga, las pendientes de DEC-284 y, por su ``input_snapshot``, la reevaluación
+  aplican las listas de PAR-05 por marca o producto. ``content`` sigue sin columna.
 - **Evaluar y guardar:** ``evaluar_observacion`` arma el contexto, llama a
   ``motor.evaluar`` y guarda el registro (TAB-10 y TAB-11) con su ``config_version_id``, las
   versiones de las RN (PAR-01) y su ``input_snapshot`` (CTR-06), en una transacción.
@@ -18,8 +23,9 @@ Une el repositorio (CMP-20) con el motor puro (CMP-17):
 - **Reevaluación** (REQ §3.2.5; CMP-18, T22): ``reevaluar_carga`` corre después de
   ``evaluar_carga``. Primero evalúa las observaciones de un origen de compra guardadas **sin
   evaluación** (DEC-284: las que dejó una carga cuya evaluación falló a la mitad; volver a
-  cargar el archivo no las evalúa porque son duplicados). Después, por cada observación nueva
-  de la carga (también la ficha de Amazon), en el orden del archivo,
+  cargar el archivo no las evalúa porque son duplicados). Después, por cada una de esas
+  pendientes (DEC-291) y por cada observación nueva de la carga (también la ficha de Amazon),
+  en el orden del archivo,
   ``reevaluar_por_observacion`` reevalúa las oportunidades abiertas del producto cuyas
   referencias de precio cambió: la oferta sale exacta del ``input_snapshot`` de la
   evaluación anterior (DEC-265) y todo lo demás del repositorio al ``instante`` (design.md
@@ -164,6 +170,8 @@ def armar_contexto(
     ``instante`` entra. Levanta ``EvaluacionNoEncontrada`` si la observación no existe y
     ``TypeError`` si el ``instante`` no lleva desfase.
 
+    - ``oferta``: la observación guardada con ``brand``, ``model`` y ``gtin`` de su producto
+      (``_oferta_completa``, DEC-290).
     - ``historial``: las observaciones del producto que no son fichas de Amazon, sin la
       oferta, con ``observed_at`` entre el inicio del primer día del contexto
       (``dias_del_contexto``) y el ``instante``.
@@ -179,9 +187,39 @@ def armar_contexto(
     oferta = repositorio.leer_observacion(id_observacion)
     if oferta is None or oferta.id_producto is None:
         raise EvaluacionNoEncontrada(f"observación {id_observacion}: no está guardada")
+    oferta = _oferta_completa(repositorio, oferta)
     return _contexto_de_la_oferta(
         repositorio, oferta, instante, version, id_evaluacion=id_evaluacion, id_carga=id_carga
     )
+
+
+def _oferta_completa(
+    repositorio: Repositorio, oferta: ObservacionRegistrada
+) -> ObservacionRegistrada:
+    """La oferta leída de las columnas con ``brand``, ``model`` y ``gtin`` de su producto
+    (DEC-290): la marca y el modelo, de TAB-03 (no de la publicación); el GTIN, de su
+    identificador ``gtin`` (GTIN-14, design.md §10 punto 7). Un producto sin marca, modelo o
+    GTIN deja ese campo ausente (``None``; vacío = ausente). Si el producto tiene más de un
+    GTIN, ``gtin`` es el menor, para que la oferta no dependa del orden de lectura (RNF-3), y
+    ``gtins_producto`` lleva todos, en orden y sin repetidos, para que las listas de PAR-05
+    por producto se comparen contra cualquiera de ellos (DEC-297). ``content`` sigue sin
+    columna (ausente)."""
+    id_producto = oferta.id_producto
+    if id_producto is None:
+        raise ValueError("oferta: una oferta guardada lleva su producto")
+    producto = repositorio.leer_producto(id_producto)
+    if producto is None:
+        raise EvaluacionNoEncontrada(f"producto {id_producto}: no está guardado")
+    identificadores = repositorio.identificadores_del_producto(id_producto)
+    gtins = tuple(sorted({i.valor for i in identificadores if i.clase == "gtin"}))
+    observacion = oferta.observacion.model_copy(
+        update={
+            "brand": producto.marca,
+            "model": producto.modelo,
+            "gtin": gtins[0] if gtins else None,
+        }
+    )
+    return dataclasses.replace(oferta, observacion=observacion, gtins_producto=gtins)
 
 
 def _contexto_de_la_oferta(
@@ -358,14 +396,17 @@ def reevaluar_carga(
        compra guardada hasta el ``instante`` que no tiene ninguna evaluación
        (``observaciones_sin_evaluacion``). Una observación ya evaluada no se vuelve a evaluar
        por esta vía.
-    2. Por cada observación de ``ids_observaciones`` (las nuevas de la carga, también las
-       fichas de Amazon), en el orden dado, ``reevaluar_por_observacion``.
+    2. Por cada pendiente del paso 1, en el mismo orden, y después por cada observación de
+       ``ids_observaciones`` (las nuevas de la carga, también las fichas de Amazon), en el
+       orden dado, ``reevaluar_por_observacion``: una pendiente que cambia una referencia
+       dispara la reevaluación como cualquier observación nueva (DEC-291; REQ §3.1 punto 10).
 
     Devuelve los registros guardados, en ese orden. Una evaluación que falla detiene la
     reevaluación (DEC-284 no aísla cada evaluación)."""
     _exigir_instante(instante)
     _exigir_version(version)
     registros: list[RegistroEvaluacion] = []
+    pendientes: list[UUID] = []
     for pendiente in repositorio.observaciones_sin_evaluacion(instante=instante):
         if pendiente.id is None or pendiente.observacion.es_ficha_amazon:
             continue  # DEC-203: una ficha de Amazon no se evalúa como oferta.
@@ -379,7 +420,8 @@ def reevaluar_carga(
                 nuevo_id=nuevo_id,
             )
         )
-    for id_observacion in ids_observaciones:
+        pendientes.append(pendiente.id)
+    for id_observacion in (*pendientes, *ids_observaciones):
         registros.extend(
             reevaluar_por_observacion(
                 repositorio,

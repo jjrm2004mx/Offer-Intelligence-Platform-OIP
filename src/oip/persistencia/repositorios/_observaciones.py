@@ -67,6 +67,10 @@ def fila_identificador(identificador: IdentificadorProducto, id_producto: Any) -
     )
 
 
+def identificador_de_fila(fila: Mapping[str, Any]) -> IdentificadorProducto:
+    return IdentificadorProducto(clase=fila["kind"], valor=fila["value"])
+
+
 def fila_publicacion(publicacion: Publicacion) -> Fila:
     return normalizar(
         tablas.listing,
@@ -220,7 +224,9 @@ def observacion_de_filas(
     observación bloqueada no se guarda). **Sin columna** (vuelven ausentes):
     ``crawlJobId``, ``idempotencyKey`` (está en TAB-08), ``brand``, ``model``, ``gtin`` y
     ``content`` (son del producto, TAB-03), ``shipping.days``, ``shipping.mode`` y
-    ``evidence``. El contexto exacto de una evaluación está en su ``input_snapshot``.
+    ``evidence``. El contexto exacto de una evaluación está en su ``input_snapshot``. Para
+    evaluarla, el ensamblador completa ``brand``, ``model`` y ``gtin`` desde el producto
+    (DEC-290; ``ensamblador.armar_contexto``).
     """
     msrp = _sin_nulos(
         {

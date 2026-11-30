@@ -37,7 +37,7 @@ _VARIABLE = "OIP_TEST_DATABASE_URL"
 _INSTANTE = dt.datetime(2026, 11, 16, 18, 0, tzinfo=dt.UTC)
 _HUELLA = "0" * 64
 #: Revisión vigente (``head``).
-_HEAD = "0004_price_usd_sin_escala"
+_HEAD = "0005_tab12_por_observacion"
 
 
 def _url():

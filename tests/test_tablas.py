@@ -68,8 +68,8 @@ def test_tab12_es_una_vista_fuera_de_los_metadatos_de_tablas():
     vista = tablas.metadata_vistas.tables["open_opportunity"]
     assert [c.name for c in vista.columns] == [c.name for c in tablas.evaluation.columns]
     sql = tablas.SQL_OPEN_OPPORTUNITY
-    assert "DISTINCT ON (listing_id)" in sql
-    assert "ORDER BY listing_id, evaluated_at DESC, id DESC" in sql
+    assert "DISTINCT ON (e.listing_id)" in sql
+    assert "ORDER BY e.listing_id," in sql and "e.evaluated_at DESC, e.id DESC" in sql
     # El código del resultado va escrito tal cual: debe ser el del catálogo.
     assert f"latest.result = '{cat.Resultado.NIVEL_ASIGNADO.value}'" in sql
 

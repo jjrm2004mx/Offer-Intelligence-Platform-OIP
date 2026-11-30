@@ -459,7 +459,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T22. **Estimación:** 3 h.
 - **DoD:** común.
 
-- [ ] 26.1 Completar la oferta desde el producto al leerla y verificar los cierres por lista por `oip cargar`, DEC-284 y la reevaluación
+- [x] 26.1 Completar la oferta desde el producto al leerla y verificar los cierres por lista por `oip cargar`, DEC-284 y la reevaluación
 
 ## 27. T27 — Oportunidad abierta y reevaluación: orden y disparo (DEC-291)
 
@@ -473,7 +473,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T22. **Estimación:** 4 h.
 - **DoD:** común.
 
-- [ ] 27.1 Ajustar TAB-12 y la reevaluación de pendientes y verificar los tres casos de DEC-291 y la migración
+- [x] 27.1 Ajustar TAB-12 y la reevaluación de pendientes y verificar los tres casos de DEC-291 y la migración
 
 ## 28. T28 — Entradas, CLI y regla de cadena (DEC-288, DEC-292, DEC-293)
 

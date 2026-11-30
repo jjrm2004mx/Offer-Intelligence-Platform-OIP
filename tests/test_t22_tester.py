@@ -781,7 +781,6 @@ def _config_restringida(clave: str, valor: str):
     return _config((f"  {clave}: []\n", f"  {clave}: [{valor}]\n"))
 
 
-@pytest.mark.xfail(strict=True, reason=_LECTURA_1)
 @pytest.mark.parametrize(
     ("clave", "valor"),
     [
@@ -809,7 +808,6 @@ def test_lectura_1_oip_cargar_aplica_la_lista_de_restringidos_en_amazon(clave, v
     assert (registro.canal_elegido, registro.nivel_aviso) == (Canal.LOCAL, Nivel.MUY_RECOMENDABLE)
 
 
-@pytest.mark.xfail(strict=True, reason=_LECTURA_1)
 def test_lectura_1_oip_cargar_marca_material_peligroso_por_marca():
     """REQ §3.2.3 (marcas informativas) y S-07: una marca de la lista de material peligroso
     (PAR-05 ``hazmat_brands``) deja la marca ``MATERIAL PELIGROSO`` en Amazon, sin cerrarlo.
@@ -828,17 +826,25 @@ def test_lectura_1_oip_cargar_marca_material_peligroso_por_marca():
         ),
     ],
 )
-def test_lectura_1_control_hoy_amazon_queda_abierto_y_la_reevaluacion_lo_hereda(clave, valor):
-    """Control de la lectura (1), con el comportamiento de hoy: por archivo, la oferta del
-    ``input_snapshot`` no trae ``brand`` ni ``gtin`` y Amazon queda disponible (Muy
-    recomendable, Amazon, como B1 sin lista). La reevaluación de B9 (b) toma esa misma oferta
-    (DEC-265), así que hereda el defecto sin empeorarlo: da lo mismo que sin la lista."""
+def test_lectura_1_control_amazon_queda_cerrado_y_la_reevaluacion_lo_hereda(clave, valor):
+    """Control de la lectura (1), con DEC-290 (T26): por archivo, la oferta del
+    ``input_snapshot`` trae ``brand``, ``model`` y ``gtin`` del producto (el GTIN como GTIN-14)
+    y Amazon queda cerrado con ``NO VENDIBLE EN AMAZON (POR AHORA)`` (Muy recomendable, venta
+    local). La reevaluación de B9 (b) toma esa misma oferta (DEC-265), así que también cierra
+    Amazon."""
     c = Carga(_config_restringida(clave, valor))
     registro, _ = _abrir_b1(c)
     oferta = registro.entrada.oferta.observacion
-    assert (oferta.brand, oferta.model, oferta.gtin) == (None, None, None)
-    assert _canal(registro, Canal.AMAZON).estado is EstadoCanal.DISPONIBLE
-    _afirmar_b1(registro)
+    # DEC-290: la oferta se completa desde el producto (TAB-03 y su identificador GTIN-14).
+    assert (oferta.brand, oferta.model, oferta.gtin) == (
+        SIERRA["brand"],
+        SIERRA["model"],
+        GTIN_SIERRA.zfill(14),
+    )
+    amazon = _canal(registro, Canal.AMAZON)
+    assert amazon.estado is EstadoCanal.CERRADO
+    assert CausaCanalCerrado.NO_VENDIBLE_EN_AMAZON in amazon.causas_cerrado
+    assert (registro.canal_elegido, registro.nivel_aviso) == (Canal.LOCAL, Nivel.MUY_RECOMENDABLE)
 
     # Control de la configuración: con la oferta completa del archivo (con marca y GTIN), el
     # motor sí cierra Amazon. Lo único que falta en la carga es la marca y el GTIN.
@@ -855,8 +861,10 @@ def test_lectura_1_control_hoy_amazon_queda_abierto_y_la_reevaluacion_lo_hereda(
     reporte = c.cargar("b9b.jsonl", _ficha_b9_b(), en=T1)
     (nueva,) = c.reevaluaciones(reporte)
     assert nueva.entrada.oferta == registro.entrada.oferta
-    assert _canal(nueva, Canal.AMAZON).estado is EstadoCanal.DISPONIBLE
-    assert _canal(nueva, Canal.AMAZON).margen_ajustado == D("1.65")
+    # DEC-290: la reevaluación hereda la oferta completa y también cierra Amazon.
+    reevaluado = _canal(nueva, Canal.AMAZON)
+    assert reevaluado.estado is EstadoCanal.CERRADO
+    assert CausaCanalCerrado.NO_VENDIBLE_EN_AMAZON in reevaluado.causas_cerrado
     assert nueva.ya_no_recomendado is True
 
 

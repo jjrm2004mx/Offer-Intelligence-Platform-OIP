@@ -92,6 +92,11 @@ class Repositorio(Protocol):
         """El producto de un identificador (clase y valor ya normalizado)."""
         ...
 
+    def identificadores_del_producto(self, id_producto: UUID) -> tuple[IdentificadorProducto, ...]:
+        """Los identificadores del producto (TAB-03 ``product_identifier``), en orden de
+        clase y valor; vacío si no tiene o no existe (DEC-290)."""
+        ...
+
     def buscar_publicacion(
         self, comercio: str, url_canonica: str, tienda: str | None
     ) -> Publicacion | None:
@@ -176,7 +181,9 @@ class Repositorio(Protocol):
     def oportunidades_abiertas(
         self, *, instante: dt.datetime, id_producto: UUID | None = None
     ) -> tuple[RegistroEvaluacion, ...]:
-        """La evaluación más reciente (``evaluated_at ≤ instante``; desempata el ``id``
-        mayor) de cada publicación, si es ``NIVEL_ASIGNADO`` (TAB-12 a un instante), en
-        orden de ``listing_id``."""
+        """La evaluación más reciente de cada publicación, si es ``NIVEL_ASIGNADO`` (TAB-12 a
+        un instante, DEC-291), en orden de ``listing_id``. Cuentan las evaluaciones con
+        ``evaluated_at ≤ instante`` que no tienen una reevaluación con ``evaluated_at ≤
+        instante``; de ellas, la de la oferta con ``observed_at`` más reciente (sin oferta,
+        al final), después la de ``evaluated_at`` más reciente y después el ``id`` mayor."""
         ...
