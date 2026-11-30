@@ -334,7 +334,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T11, T24, T25. **Estimación:** 6 h.
 - **DoD:** común.
 
-- [ ] 18.1 Implementar los motivos de descarte y verificar B3, B22, B23 y B29
+- [x] 18.1 Implementar los motivos de descarte y verificar B3, B22, B23 y B29
 
 ## 19. T19 — Revisión manual y evitar siempre (B5, B8, B11, B19)
 
