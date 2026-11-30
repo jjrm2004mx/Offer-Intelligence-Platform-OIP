@@ -35,6 +35,7 @@ __all__ = [
     "exigir_entero",
     "ruta_de",
     "sin_annotated",
+    "tipo_y_origen",
     "verificar_any",
     "verificar_dataclass",
     "verificar_escalar",
@@ -57,6 +58,29 @@ def sin_annotated(tipo: Any) -> Any:
     while typing.get_origin(tipo) is typing.Annotated:
         tipo = typing.get_args(tipo)[0]
     return _EQUIVALENTES.get(tipo, tipo)
+
+
+#: Memoria de ``tipo_y_origen``: el resultado depende solo de la anotación (RNF-1).
+_TIPO_Y_ORIGEN: dict[Any, tuple[Any, Any]] = {}
+
+
+def tipo_y_origen(tipo: Any) -> tuple[Any, Any]:
+    """``(sin_annotated(tipo), typing.get_origin(...))``, calculado una vez por anotación.
+
+    Es lo mismo que llamar a las dos funciones; solo evita repetir la introspección de
+    ``typing`` en cada campo de cada observación al verificar y serializar el contexto
+    (RNF-1, T19). Una anotación que no se puede usar como clave se calcula cada vez."""
+    try:
+        return _TIPO_Y_ORIGEN[tipo]
+    except KeyError:
+        pass
+    except TypeError:  # anotación no hashable
+        limpio = sin_annotated(tipo)
+        return limpio, typing.get_origin(limpio)
+    limpio = sin_annotated(tipo)
+    resultado = (limpio, typing.get_origin(limpio))
+    _TIPO_Y_ORIGEN[tipo] = resultado
+    return resultado
 
 
 def es_union(origen: Any) -> bool:
@@ -105,8 +129,7 @@ def verificar_tipo(valor: Any, tipo: Any, ruta: str) -> None:
     Las dataclasses y los modelos anidados solo se comprueban por su clase: cada uno se
     verifica al construirse. Levanta ``TypeError`` con la ruta y el tipo, sin el valor.
     """
-    tipo = sin_annotated(tipo)
-    origen = typing.get_origin(tipo)
+    tipo, origen = tipo_y_origen(tipo)
     if tipo is Any:
         verificar_any(valor, ruta)
         return

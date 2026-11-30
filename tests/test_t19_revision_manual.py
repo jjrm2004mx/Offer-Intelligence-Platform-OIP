@@ -19,6 +19,7 @@ import dataclasses
 import datetime as dt
 import io
 import json
+import typing
 
 import pytest
 
@@ -36,7 +37,7 @@ from oip.catalogos import (
     Resultado,
 )
 from oip.dinero import formatear_porcentaje
-from oip.evaluacion import identificacion, motor
+from oip.evaluacion import _tipos, identificacion, motor
 from oip.evaluacion.contexto import ContextoEvaluacion, ObservacionRegistrada
 from oip.persistencia import tablas
 from oip.persistencia.ensamblador import recalcular
@@ -479,3 +480,25 @@ def test_las_funciones_nuevas_son_estrictas():
         identificacion.vendedor_externo({"seller": "externo"})
     with pytest.raises(TypeError):
         ObservacionRegistrada(observacion, None, None, None, identificacion="unconfirmed")
+
+
+# =========================================================================================
+# RNF-1: la introspección de tipos se calcula una vez por anotación (sin cambiar el resultado)
+# =========================================================================================
+
+
+@pytest.mark.parametrize(
+    "anotacion",
+    [
+        int,
+        Identificacion | None,
+        tuple[str, ...],
+        typing.Annotated[dt.datetime, "x"],
+        typing.Annotated[int, ["no", "hashable"]],
+    ],
+)
+def test_tipo_y_origen_es_igual_a_sin_annotated_y_get_origin(anotacion):
+    limpio = _tipos.sin_annotated(anotacion)
+    esperado = (limpio, typing.get_origin(limpio))
+    assert _tipos.tipo_y_origen(anotacion) == esperado
+    assert _tipos.tipo_y_origen(anotacion) == esperado  # la segunda vez, de la memoria
