@@ -243,7 +243,12 @@ def test_un_canal_por_revisar_con_nivel_calculado_no_da_nivel(monkeypatch):
         return dataclasses.replace(avance, canales=(canal,))
 
     _con_pasos(monkeypatch, calcular_descuento=_sin_cambios, evaluar_canales=evaluar_canales)
-    assert motor.evaluar(_contexto()).resultado is Resultado.SIN_NIVEL
+    # T19 (DEC-294; REQ §3.2.2 y §3.2.3): Amazon por revisar sin otro canal con nivel ya no
+    # da SIN_NIVEL sin canal disponible, sino REVISION_MANUAL con DEMANDA DESCONOCIDA. Sigue
+    # sin dar nivel.
+    registro = motor.evaluar(_contexto())
+    assert registro.resultado is Resultado.REVISION_MANUAL
+    assert registro.motivo_principal is Motivo.DEMANDA_DESCONOCIDA
 
 
 def test_sin_nivel_asignado_no_hay_nivel_del_aviso(monkeypatch):

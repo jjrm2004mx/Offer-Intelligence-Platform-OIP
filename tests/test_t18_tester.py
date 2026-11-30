@@ -793,14 +793,6 @@ def test_invariante_nivel_asignado_con_un_canal_disponible_con_nivel_es_valido()
     assert otro.resultado is Resultado.NIVEL_ASIGNADO
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Invariante SIN_NIVEL con al menos un canal disponible (REQ §3.2.2; tasks.md T18) no "
-        "activada: hasta DEMANDA DESCONOCIDA de T19 (DEC-294) el motor da SIN_NIVEL con Amazon "
-        "por revisar y la venta local cerrada (issue #34, T18-1)."
-    ),
-)
 def test_invariante_sin_nivel_sin_canal_disponible_falla():
     registro = motor.evaluar(_contexto_taladro(ranking=8500, demanda_baja=True))
     assert registro.resultado is Resultado.SIN_NIVEL
@@ -809,24 +801,16 @@ def test_invariante_sin_nivel_sin_canal_disponible_falla():
         dataclasses.replace(registro, canales=cerrados)
 
 
-def test_t18_1_hoy_el_motor_da_sin_nivel_sin_canal_disponible():
+def test_t18_1_con_dec_294_el_motor_ya_no_da_sin_nivel_sin_canal_disponible():
     """Evidencia de T18-1 (#34): con Amazon por revisar (sin ranking) y la venta local cerrada
-    (demanda baja), el motor da hoy `SIN_NIVEL` sin canal disponible.
-    Es el caso de DEC-294 (T19: `REVISION_MANUAL`, `DEMANDA DESCONOCIDA`); activar ya la
-    invariante haría fallar al motor con esta entrada válida."""
+    (demanda baja), el motor daba `SIN_NIVEL` sin canal disponible. T19 (DEC-294; REQ §3.2.2)
+    lo cambia: el mismo caso da `REVISION_MANUAL` y la invariante ya está activa."""
     registro = motor.evaluar(_contexto_taladro(ranking=None, demanda_baja=True))
     estados = {c.canal: c.estado for c in registro.canales}
     assert estados == {Canal.AMAZON: EstadoCanal.POR_REVISAR, Canal.LOCAL: EstadoCanal.CERRADO}
-    assert registro.resultado is Resultado.SIN_NIVEL
+    assert registro.resultado is Resultado.REVISION_MANUAL
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "DEC-294 (T19): Amazon por revisar y ningún otro canal con nivel → REVISION_MANUAL, "
-        "DEMANDA DESCONOCIDA. Fuera del alcance de T18."
-    ),
-)
 def test_dec_294_amazon_por_revisar_y_local_cerrado_va_a_revision():
     registro = motor.evaluar(_contexto_taladro(ranking=None, demanda_baja=True))
     assert registro.resultado is Resultado.REVISION_MANUAL

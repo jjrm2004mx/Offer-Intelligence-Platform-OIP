@@ -882,7 +882,10 @@ def test_con_historial_real_un_canal_con_nivel_da_nivel_asignado(monkeypatch):
 def test_con_historial_real_un_canal_por_revisar_no_da_nivel(monkeypatch):
     _con_paso(monkeypatch, "elegir_canal", _canal_por_revisar)
     r = _evaluar(_oferta("50.00"), _con_habitual("100.00"))
-    assert r.resultado is Resultado.SIN_NIVEL
+    # T19 (DEC-294; REQ §3.2.2 y §3.2.3): Amazon por revisar sin otro canal con nivel da
+    # REVISION_MANUAL con DEMANDA DESCONOCIDA, no SIN_NIVEL sin canal disponible.
+    assert r.resultado is Resultado.REVISION_MANUAL
+    assert r.motivo_principal is Motivo.DEMANDA_DESCONOCIDA
     assert r.canales[0].nivel_calculado is Nivel.COMPRAR_YA
 
 

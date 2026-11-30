@@ -867,7 +867,11 @@ def test_motor_canal_por_revisar_solo_con_nivel_calculado_no_da_nivel(monkeypatc
     _sin_motivos_del_descuento(monkeypatch)
     _con_paso(monkeypatch, 9, llenar)
     r = motor.evaluar(_contexto())
-    assert r.resultado is Resultado.SIN_NIVEL
+    # T19 (DEC-294; REQ §3.2.2 y §3.2.3): Amazon por revisar sin otro canal con nivel ya no
+    # da SIN_NIVEL sin canal disponible, sino REVISION_MANUAL con DEMANDA DESCONOCIDA. Sigue
+    # sin dar nivel y conserva el nivel_calculado.
+    assert r.resultado is Resultado.REVISION_MANUAL
+    assert r.motivo_principal is Motivo.DEMANDA_DESCONOCIDA
     assert r.canales[0].nivel_calculado is Nivel.COMPRAR_YA
 
 
