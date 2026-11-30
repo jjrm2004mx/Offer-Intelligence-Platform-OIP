@@ -348,7 +348,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T11, T26. **Estimación:** 6 h.
 - **DoD:** común.
 
-- [ ] 19.1 Implementar los motivos de revisión manual y evitar siempre y verificar B5, B8, B11 y B19
+- [x] 19.1 Implementar los motivos de revisión manual y evitar siempre y verificar B5, B8, B11 y B19
 
 ## 20. T20 — Compra a particular y usados (B18, B24 a, b y c)
 

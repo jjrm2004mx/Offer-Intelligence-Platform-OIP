@@ -179,20 +179,27 @@ def comision_amazon(precio_venta: Decimal, comision: Comision) -> Decimal:
     return redondear(TipoMonto.COMISION, max(valor, comision.min_per_unit))
 
 
-def _cotizacion(observacion: Observacion, envio: Envio) -> Decimal | None:
-    """La cotización capturada más reciente del producto (PAR-06), o ``None``."""
+def _cotizacion(
+    observacion: Observacion, envio: Envio, gtins: tuple[str, ...] = ()
+) -> Decimal | None:
+    """La cotización capturada más reciente del producto (PAR-06), o ``None``. ``gtins``:
+    todos los GTIN-14 del producto; la cotización se compara contra cualquiera de ellos, como
+    las listas de PAR-05 (DEC-297, extendida por DEC-298)."""
     del_producto = [
         (c.date, i, c.shipping)
         for i, c in enumerate(envio.quotes)
-        if _es_el_producto(c.product, observacion)
+        if _es_el_producto(c.product, observacion, gtins)
     ]
     return max(del_producto)[2] if del_producto else None
 
 
-def envio_amazon(observacion: Observacion, envio: Envio) -> EnvioAmazon | None:
+def envio_amazon(
+    observacion: Observacion, envio: Envio, *, gtins: tuple[str, ...] = ()
+) -> EnvioAmazon | None:
     """Envío FBM y empaque por peso (RN-006 §4.2; S-06): el primer rango con
     ``max_kg`` ≥ peso; sin peso, ``unknown_weight``; con más de ``quote_above_kg``, la
-    cotización capturada del producto o ``None`` (``ENVÍO POR COTIZAR``)."""
+    cotización capturada del producto o ``None`` (``ENVÍO POR COTIZAR``). ``gtins``: todos
+    los GTIN-14 del producto (DEC-298)."""
     if not isinstance(observacion, Observacion) or not isinstance(envio, Envio):
         raise TypeError("se esperaban la observación y el envío (PAR-06)")
     peso = observacion.weight_kg
@@ -204,7 +211,7 @@ def envio_amazon(observacion: Observacion, envio: Envio) -> EnvioAmazon | None:
             peso_estimado=True,
         )
     if peso > envio.quote_above_kg:
-        cotizado = _cotizacion(observacion, envio)
+        cotizado = _cotizacion(observacion, envio, gtins)
         if cotizado is None:
             return None
         # El empaque de más de 6 kg es el del último rango (RN-001: "$2 más de 1 kg").
@@ -335,7 +342,8 @@ def evaluar_amazon(
     demanda = demanda_en_amazon(observacion.category, ranking, ficha, configuracion)
     comision_cfg = configuracion.categories[observacion.category].commission
     tasa = tasa_devolucion_amazon(observacion.category, configuracion)
-    envio = envio_amazon(observacion, configuracion.shipping)
+    gtins = contexto.oferta.gtins_producto
+    envio = envio_amazon(observacion, configuracion.shipping, gtins=gtins)
     ventas = ventas_al_mes_amazon(ficha)
 
     # Causas de cerrado en el orden del catálogo (REQ §3.2.1).
@@ -344,7 +352,6 @@ def evaluar_amazon(
         cerrado.append(CausaCanalCerrado.SIN_PRECIO_DE_VENTA_EN_AMAZON)
     if demanda.demanda is DemandaAmazon.INSUFICIENTE:
         cerrado.append(CausaCanalCerrado.DEMANDA_INSUFICIENTE_EN_AMAZON)
-    gtins = contexto.oferta.gtins_producto
     if restringido_en_amazon(observacion, configuracion, refs.dia_evaluado(contexto), gtins=gtins):
         cerrado.append(CausaCanalCerrado.NO_VENDIBLE_EN_AMAZON)
     if comision_cfg is None:

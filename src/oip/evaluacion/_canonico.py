@@ -45,7 +45,7 @@ from oip.evaluacion._tipos import (
     es_mapa,
     es_union,
     ruta_de,
-    sin_annotated,
+    tipo_y_origen,
     verificar_any,
     verificar_escalar,
     verificar_tipo,
@@ -76,13 +76,12 @@ def _texto_fecha_hora(valor: dt.datetime) -> str:
 
 
 def _codificar(valor: Any, tipo: Any, ruta: str) -> Any:
-    tipo = sin_annotated(tipo)
+    tipo, origen = tipo_y_origen(tipo)
     if isinstance(valor, float):
         raise TypeError(f"{ruta}: float no admitido; use Decimal")
     if tipo is Any:
         verificar_any(valor, ruta)
         return _codificar_any(valor)
-    origen = typing.get_origin(tipo)
     if valor is None:
         verificar_tipo(valor, tipo, ruta)
         return None
@@ -170,10 +169,9 @@ def _rechazar_numero(texto: str) -> Any:
 
 
 def _decodificar(dato: Any, tipo: Any, ruta: str) -> Any:
-    tipo = sin_annotated(tipo)
+    tipo, origen = tipo_y_origen(tipo)
     if tipo is Any:
         return _decodificar_any(dato, ruta)
-    origen = typing.get_origin(tipo)
     if tipo is None or tipo is types.NoneType:
         if dato is not None:
             raise _falla(ruta, "null")

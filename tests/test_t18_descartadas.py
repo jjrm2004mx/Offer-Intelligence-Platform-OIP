@@ -516,8 +516,16 @@ DISPONIBLE = EstadoCanal.DISPONIBLE
         ((_c(A, CERRADO), _c(L, CERRADO)), (Motivo.SIN_CANAL_DISPONIBLE,)),
         # Un canal por revisar evita SIN CANAL DISPONIBLE y MARGEN NEGATIVO (S-30, S-31).
         ((_c(A, CERRADO), _c(L, POR_REVISAR, "-5.00")), ()),
-        ((_c(A, POR_REVISAR, "20.00"), _c(L, DISPONIBLE, "-5.00")), ()),
-        ((_c(A, POR_REVISAR, "-20.00"), _c(L, DISPONIBLE, "-5.00")), ()),
+        # T19 (DEC-294; REQ §3.2.3): Amazon por revisar sin otro canal con nivel (el local
+        # disponible no tiene nivel) agrega DEMANDA DESCONOCIDA; sigue sin MARGEN NEGATIVO.
+        (
+            (_c(A, POR_REVISAR, "20.00"), _c(L, DISPONIBLE, "-5.00")),
+            (Motivo.DEMANDA_DESCONOCIDA,),
+        ),
+        (
+            (_c(A, POR_REVISAR, "-20.00"), _c(L, DISPONIBLE, "-5.00")),
+            (Motivo.DEMANDA_DESCONOCIDA,),
+        ),
         # Todos los disponibles con ajustado < 0 → MARGEN NEGATIVO.
         ((_c(A, CERRADO), _c(L, DISPONIBLE, "-0.01")), (Motivo.MARGEN_NEGATIVO,)),
         ((_c(A, DISPONIBLE, "-1.00"), _c(L, DISPONIBLE, "-9.12")), (Motivo.MARGEN_NEGATIVO,)),
@@ -577,15 +585,6 @@ def test_nivel_asignado_exige_un_canal_disponible_con_nivel():
         dataclasses.replace(registro, canales=por_revisar)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Invariante SIN_NIVEL con al menos un canal disponible (tasks.md T18; REQ §3.2.2): "
-        "no se activa hasta DEMANDA DESCONOCIDA de T19 (DEC-294), porque hoy Amazon por "
-        "revisar con la venta local cerrada da SIN_NIVEL sin canal disponible y el motor "
-        "fallaría (tests/test_t17_tester.py B27). Pendiente de Jesús en el issue #34."
-    ),
-)
 def test_sin_nivel_exige_un_canal_disponible():
     registro = motor.evaluar(_contexto_b2(estimado="140", fichas=_fichas_b2(ranking=8500)))
     cerrados = tuple(
@@ -653,4 +652,5 @@ def test_dec_285_un_canal_por_revisar_no_cambia():
         causas_por_revisar=(CausaCanalPorRevisar.DEMANDA_DESCONOCIDA,),
         nivel_calculado=Nivel.VIGILAR,
     )
-    assert motivos_de_canales((canal, _c(L, CERRADO))) == ()
+    # T19 (DEC-294): con la venta local cerrada, Amazon por revisar da DEMANDA DESCONOCIDA.
+    assert motivos_de_canales((canal, _c(L, CERRADO))) == (Motivo.DEMANDA_DESCONOCIDA,)

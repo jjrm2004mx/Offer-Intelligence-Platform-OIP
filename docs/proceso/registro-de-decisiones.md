@@ -454,6 +454,14 @@ Origen: defecto de `oip-tester` en T26 (PR #63, comentario 7259462106; #34, come
 |---|---|---|---|---|
 | DEC-297 | **La oferta del contexto lleva todos los GTIN del producto** (defecto de T26, opción 1). Campo nuevo `gtins_producto` en la oferta del contexto (`ObservacionRegistrada`) y del `input_snapshot` (CTR-06) con todos los GTIN-14 del producto; `gtin` sigue siendo el menor. Las listas de PAR-05 por producto se comparan contra cualquiera de ellos. Un snapshot guardado sin el campo se lee como vacío | VIGENTE (Jesús, 2026-11-29) | Con un solo GTIN, un producto con dos GTIN y el mayor en `amazon_restricted_products` quedaba DISPONIBLE en Amazon (S-09, RN-006, RN-013, DEC-290). Las otras opciones metían reglas de negocio en el ensamblador, pedían migración o aceptaban la limitación | design.md CTR-06; canales/_base.py; ensamblador.py; T26 |
 
+## 9.20 Etapa 4 de la parte B: T19 (2026-11-29)
+
+Origen: segunda pasada de `oip-tester` en T26 (#34, comentario 7259856155). Jesús lo aprobó para T19.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-298 | **DEC-297 se extiende a la cotización de envío por producto** (PAR-06 `shipping.quotes`). La cotización capturada de un producto se compara contra todos sus GTIN-14 (`gtins_producto` de la oferta del contexto), igual que las listas de PAR-05: un producto con dos GTIN y la cotización registrada con el GTIN que no es el menor usa esa cotización (B26 b: Amazon disponible con ajustado $36.73) | VIGENTE (Jesús, 2026-11-29) | Fuente: T26 tester (#34, comentario 7259856155). Con solo el `gtin` de la oferta (el menor), la cotización con el otro GTIN no contaba y Amazon quedaba cerrado con `ENVÍO POR COTIZAR` (RN-006 §4.2, RN-013) | `canales/_amazon.py` (`_cotizacion`, `envio_amazon`); design.md CTR-06; T19 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

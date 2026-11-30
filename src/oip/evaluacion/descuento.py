@@ -24,9 +24,10 @@ Paso 4 (RN-003 v2 §4; REQ §3.2 paso 4):
 Paso 5 (RN-012 v1 §4, S-22, S-28; REQ §3.2 paso 5): **calidad del precio**, la primera
 clase que se cumple:
 
-1. **Descuento cuestionable:** ``PRECIO ANTES INFLADO``; o, **sin historial suficiente**
-   (S-28), un descuento anunciado que solo se compara contra un comercio. (El vendedor
-   externo sin confirmar, RN-015, lo agrega su tarea, T19.)
+1. **Descuento cuestionable:** ``PRECIO ANTES INFLADO``; o vendedor externo sin confirmar
+   (RN-015; un vendedor desconocido se trata como externo, RN-015 §11; T19, B8); o, **sin
+   historial suficiente** (S-28), un descuento anunciado que solo se compara contra un
+   comercio.
 2. Sin historial suficiente (sin precio habitual), la calidad no pasa de Precio competitivo:
    **Precio competitivo** si está entre los más baratos; si no, **Precio normal** (S-22).
 3. Con precio habitual: precio arriba del habitual → **Precio normal** (S-22). Si no, con
@@ -144,6 +145,8 @@ class DatosCalidad:
     dias_historial: int
     descuento_anunciado: Decimal | None
     precio_antes_inflado: bool
+    #: Vende un tercero en el comercio o no se sabe quién vende (RN-012 §4, RN-015; T19).
+    vendedor_externo: bool = False
 
     def __post_init__(self) -> None:
         _decimal(self.precio, "el precio de la oferta")
@@ -156,23 +159,25 @@ class DatosCalidad:
             valor = getattr(self, nombre)
             if type(valor) is not int or valor < 0:
                 raise TypeError(f"{nombre} debe ser un entero ≥ 0")
-        if type(self.precio_antes_inflado) is not bool:
-            raise TypeError("precio_antes_inflado debe ser bool")
+        for nombre in ("precio_antes_inflado", "vendedor_externo"):
+            if type(getattr(self, nombre)) is not bool:
+                raise TypeError(f"{nombre} debe ser bool")
         if (self.precio_habitual is None) != (self.descuento_real is None):
             raise ValueError("el descuento real existe si y solo si hay precio habitual")
 
 
 def calidad_del_precio(datos: DatosCalidad, parametros: DescuentoYCalidad) -> CalidadPrecio | None:
     """Calidad del precio de una oferta **nueva** (RN-012 v1 §4, S-22, S-28). Primero
-    ``PRECIO ANTES INFLADO`` → Descuento cuestionable, también sin datos (RN-012 §3: "sin
-    importar los números"); después, ``None`` si no hay precio habitual ni precio de mercado
-    hoy (sin datos). Un usado no llega aquí: su calidad es ``NO_APLICA`` (DEC-215)."""
+    ``PRECIO ANTES INFLADO`` o el vendedor externo sin confirmar → Descuento cuestionable,
+    también sin datos (RN-012 §3: "sin importar los números"); después, ``None`` si no hay
+    precio habitual ni precio de mercado hoy (sin datos). Un usado no llega aquí: su calidad
+    es ``NO_APLICA`` (DEC-215)."""
     if not isinstance(datos, DatosCalidad):
         raise TypeError("se esperaba DatosCalidad")
     calidad = parametros.quality
     # 1. Descuento cuestionable (se evalúa primero, también sin datos: RN-012 §3, "sin
     # importar los números"; decisión 10 del issue #34).
-    if datos.precio_antes_inflado:
+    if datos.precio_antes_inflado or datos.vendedor_externo:
         return CalidadPrecio.DESCUENTO_CUESTIONABLE
     if datos.precio_habitual is None and datos.precio_mercado_hoy is None:
         return None

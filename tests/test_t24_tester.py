@@ -173,7 +173,8 @@ def _registro(entrada: ContextoEvaluacion | None = None, **cambios) -> RegistroE
         "canal_elegido": None,
         "nivel_aviso": None,
         "canal_aviso": None,
-        "canales": (),
+        # SIN_NIVEL exige al menos un canal disponible (REQ §3.2.2; DEC-294, T19).
+        "canales": (EvaluacionCanal(canal=Canal.LOCAL, estado=EstadoCanal.DISPONIBLE),),
         "observaciones_usadas": (),
         "entrada": entrada,
         "id_evaluacion_anterior": entrada.id_evaluacion_anterior,
