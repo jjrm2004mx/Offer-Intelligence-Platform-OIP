@@ -20,6 +20,7 @@ Ninguna prueba sale a la red: el dominio de las URL es ``example.com`` y el ``po
 
 from __future__ import annotations
 
+import datetime as dt
 import io
 import json
 import os
@@ -436,6 +437,36 @@ def test_la_carga_sintetica_del_runbook_da_lo_que_dice_el_runbook():
     ]
     assert "`loaded: 3`, `rejected: 1`" in seccion
     assert "`CAMPO OBLIGATORIO FALTANTE (condition)` en el renglón 5" in seccion
+
+
+def test_config_cargar_del_runbook_sin_instante_sale_con_0_al_repetir_aunque_cambie_el_reloj():
+    """Interacción con T28 (DEC-288 b): el runbook corre ``oip config cargar`` sin
+    ``--instante``, así que repetirlo con otro reloj sale con 0, sin aviso, y ``loadedAt`` es
+    el de la primera carga. La salida 1 de DEC-288 b solo aplica con ``--instante``, que el
+    runbook no usa."""
+    texto = _runbook()
+    comandos = [b for b in _bloques_bash() for linea in b.splitlines() if "config cargar" in linea]
+    assert comandos, "el runbook ya no corre oip config cargar"
+    assert not re.search(r"config cargar[^\n]*--instante", texto)
+
+    repositorio = RepositorioMemoria()
+    config = str(RAIZ / "config" / "oip-config.yaml")
+    primero = dt.datetime(2026, 12, 1, 8, 0, tzinfo=dt.UTC)
+    resultados = []
+    for instante in (primero, primero + dt.timedelta(days=3)):
+        salida, errores = io.StringIO(), io.StringIO()
+        codigo = main(
+            ["config", "cargar", config],
+            repositorio=lambda: repositorio,
+            reloj=lambda instante=instante: instante,
+            salida=salida,
+            errores=errores,
+        )
+        assert codigo == 0
+        assert errores.getvalue() == ""
+        resultados.append(json.loads(salida.getvalue()))
+    assert [r["created"] for r in resultados] == [True, False]
+    assert {r["loadedAt"] for r in resultados} == {"2026-12-01T08:00:00+00:00"}
 
 
 def test_las_cargas_y_las_pruebas_del_runbook_van_a_bases_desechables():
