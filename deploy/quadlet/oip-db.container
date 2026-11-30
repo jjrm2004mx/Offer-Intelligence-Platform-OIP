@@ -1,0 +1,38 @@
+# PostgreSQL 16 + TimescaleDB del Core (CMP-23; arquitectura §9.1; ADR-014, ADR-025).
+#
+# - Imagen timescale/timescaledb:latest-pg16 FIJADA POR DIGEST (RepoDigests de
+#   `podman image inspect` en Rocky; no el digest de `podman images --digests`). Pull=never:
+#   en Rocky no se hace pull; la imagen ya está local. Ver docs/operacion/runbook.md.
+# - Puerto solo en 127.0.0.1 (DEC-178).
+# - Contraseña del superusuario oip desde el podman secret oip_db_password (RNF-8). La imagen
+#   solo la usa al inicializar un volumen vacío; con datos, no la cambia.
+[Unit]
+Description=OIP: PostgreSQL + TimescaleDB (oip-db)
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+ContainerName=oip-db
+Image=docker.io/timescale/timescaledb@sha256:2f190aac33a7ee3913e104082e7ec953d3183b3e228331a11de359b00e413843
+Pull=never
+Network=oip-core.network
+PublishPort=127.0.0.1:5432:5432
+Volume=oip-db-datos.volume:/var/lib/postgresql/data
+Secret=oip_db_password,type=mount,target=/run/secrets/oip_db_password
+Environment=POSTGRES_USER=oip
+Environment=POSTGRES_DB=oip
+Environment=POSTGRES_PASSWORD_FILE=/run/secrets/oip_db_password
+Environment=TIMESCALEDB_TELEMETRY=off
+# Por TCP en 127.0.0.1, no por el socket: el servidor temporal de inicialización de la imagen
+# responde por socket antes de estar listo (decisión 32 del #34; T05-T1).
+HealthCmd=pg_isready -h 127.0.0.1 -U oip -d oip
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=60s
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,31 @@
+# Contexto de deploy/Containerfile (T23). Nada de esto entra en la imagen del Core.
+.git
+.githooks
+.github
+.claude
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+htmlcov
+*.egg-info
+build
+dist
+node_modules
+# La configuración se monta en tiempo de ejecución (solo lectura), no se copia.
+config
+tests
+docs
+openspec
+scripts
+# Secretos y entorno: nunca en la imagen (RNF-8).
+.env
+.env.*
+*.pem
+*.key
+secrets
+*.dump

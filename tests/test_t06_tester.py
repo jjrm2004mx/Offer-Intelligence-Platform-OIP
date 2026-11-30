@@ -969,22 +969,24 @@ def test_head_coincide_con_el_modelo_vigente(motor):
 
 
 @pytest.mark.integracion
-def test_0003_bajar_con_un_rechazo_guardado_impide_volver_a_subir_sin_dejar_nada_a_medias(motor):
-    """La reversión de 0003 borra ``line_number`` (está documentado). Con un registro de
-    rechazo guardado, al volver a subir el registro queda sin renglón y la subida falla
-    por ``ck_evaluation_renglon_del_rechazo``: se comprueba que no deja la base a medias."""
+def test_0003_no_baja_con_un_rechazo_guardado_y_no_deja_nada_a_medias(motor):
+    """Antes, la reversión de 0003 borraba ``line_number`` y la subida siguiente fallaba por
+    ``ck_evaluation_renglon_del_rechazo``. Desde T23 (DEC-272; decisión 32 del #34, punto 5)
+    ``0003`` se niega a bajar con un rechazo guardado, como ``0002``: la base se queda en
+    ``head`` con el rechazo y su renglón."""
     _alembic(motor, "upgrade", "head")
     repositorio = RepositorioPostgres(motor)
     _carga(repositorio)
     repositorio.guardar_rechazo_carga(RechazoCarga(CARGA, 4, "DOMINIO NO AUTORIZADO"), _rechazo())
-    _alembic(motor, "downgrade", "0002_hypertables")
-    with pytest.raises(Exception, match="ck_evaluation_renglon_del_rechazo"):
-        _alembic(motor, "upgrade", "head")
     with motor.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == (
-            "0002_hypertables"
-        )
-        assert c.execute(text("SELECT count(*) FROM evaluation")).scalar_one() == 1
+        head = c.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    with pytest.raises(Exception, match="solo se revierte sin rechazos guardados"):
+        _alembic(motor, "downgrade", "0002_hypertables")
+    with motor.connect() as c:
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == head
+        assert c.execute(
+            text("SELECT line_number FROM evaluation WHERE result = 'RECHAZADA_VALIDACION'")
+        ).scalars().all() == [4]
 
 
 # === Segunda pasada: el evaluador de CHECK en memoria (_checks) ============================

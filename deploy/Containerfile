@@ -1,0 +1,37 @@
+# Imagen del Core de OIP, parte B (CMP-23; RNF-8, RNF-10; ADR-014, ADR-025).
+#
+# Construir desde la raíz del repo (el contexto es el repo; .containerignore deja fuera
+# .git, .venv, config/, tests/, docs/ y los archivos de secretos):
+#
+#   podman build -f deploy/Containerfile -t localhost/oip-core:latest .
+#
+# - Python 3.12 (RNF-10). Sin FastAPI: la parte B no expone servicio.
+# - Usuario sin privilegios (oip, uid 10001).
+# - Sin secretos en ninguna capa ni en ENV/ARG: la contraseña de la base llega en tiempo de
+#   ejecución como podman secret, montado en /run/secrets/oip_db_password (design.md §5).
+# - config/ NO se copia: se monta en /app/config en solo lectura (deploy/oip-contenedor.sh).
+# - Incluye alembic.ini y migrations/ para el contenedor oip-migraciones (DEC-179).
+FROM docker.io/library/python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN useradd --system --uid 10001 --user-group --home-dir /app --no-create-home \
+        --shell /usr/sbin/nologin oip
+
+WORKDIR /app
+
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-cache-dir . \
+    && rm -rf ./src ./build ./*.egg-info
+
+COPY alembic.ini ./
+COPY migrations ./migrations
+
+USER oip
+
+# Comando por defecto: la CLI oip (CMP-22). Los comandos se pasan al correr el contenedor.
+CMD ["oip", "--help"]

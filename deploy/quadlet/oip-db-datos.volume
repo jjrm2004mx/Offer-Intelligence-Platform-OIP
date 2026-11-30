@@ -1,0 +1,8 @@
+# Datos de PostgreSQL + TimescaleDB (TAB-01 a TAB-12). NUNCA SE BORRA (DEC-179, DEC-123):
+# el historial de precios es un activo de OIP. Ver docs/operacion/runbook.md, "Volúmenes que
+# nunca se borran". Para liberar disco: podman image prune -f (trampa T-03), nunca esto.
+[Unit]
+Description=OIP: volumen de datos de oip-db (nunca se borra)
+
+[Volume]
+VolumeName=oip-db-datos

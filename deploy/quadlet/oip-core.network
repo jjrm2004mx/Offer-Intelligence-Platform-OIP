@@ -1,0 +1,8 @@
+# Red interna del Core (CMP-23; arquitectura §9.2). Sin --subnet fija (trampa T-04).
+# oip-migraciones y los comandos de deploy/oip-contenedor.sh llegan a la base como oip-db:5432
+# por esta red; desde el host, solo por 127.0.0.1 (DEC-178).
+[Unit]
+Description=OIP: red interna del Core
+
+[Network]
+NetworkName=oip-core
