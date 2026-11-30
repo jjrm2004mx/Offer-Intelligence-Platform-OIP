@@ -22,7 +22,10 @@ las unidades, los días y el rendimiento, y la elección del canal con el nivel 
 unidades, el canal sin nivel (DEC-285). T20, los usados (valor de referencia de RN-014 en
 el paso 3 y su descuento real en el 4), la compra a particular (``PARTICULAR`` y
 ``RIESGO DE PROCEDENCIA`` en el paso 2, la recogida en el 6). T21, las observaciones
-usadas con su fecha en el registro (paso 11, REQ §7). Los motivos y la precedencia
+usadas con su fecha en el registro (paso 11, REQ §7). T19, los demás motivos del paso 2
+(``EVITAR``, ``COINCIDENCIA NO CONFIRMADA``, ``VENDEDOR EXTERNO`` y el riesgo de procedencia
+con un vendedor externo), la coincidencia en el registro, el vendedor externo en la calidad
+del paso 5 y ``DEMANDA DESCONOCIDA`` del paso 10 (DEC-294). Los motivos y la precedencia
 (``resultado``, CMP-16) y el armado del registro ya están completos.
 """
 
@@ -126,7 +129,10 @@ def identificar(contexto: ContextoEvaluacion, avance: Avance) -> Avance:
 
     T11: la confianza de la disponibilidad (RN-007 v2; S-25) y, en tienda física con
     confianza Baja, la marca ``CONFIANZA BAJA`` (RN-009 §4.2). T20: ``PARTICULAR`` y, con un
-    particular, ``RIESGO DE PROCEDENCIA`` (RN-014 §4, RN-015). Lo demás lo llena T19.
+    particular, ``RIESGO DE PROCEDENCIA`` (RN-014 §4, RN-015). T19: ``EVITAR``,
+    ``COINCIDENCIA NO CONFIRMADA`` (con la coincidencia de esa observación, design.md §10
+    punto 7), ``VENDEDOR EXTERNO`` y ``RIESGO DE PROCEDENCIA`` con un vendedor externo
+    (``identificacion.motivos_de_identificacion``).
     """
     configuracion = contexto.configuracion.contenido
     oferta = contexto.oferta.observacion
@@ -135,12 +141,17 @@ def identificar(contexto: ContextoEvaluacion, avance: Avance) -> Avance:
     marcas = avance.marcas
     if identificacion.es_tienda_fisica(oferta) and confianza is Confianza.BAJA:
         marcas = _con_marcas(avance, (Marca.CONFIANZA_BAJA.value,))
-    gtins = contexto.oferta.gtins_producto
     motivos = (
         *avance.motivos,
-        *identificacion.motivos_de_particular(oferta, configuracion, gtins=gtins),
+        *identificacion.motivos_de_identificacion(contexto.oferta, configuracion),
     )
-    return dataclasses.replace(avance, confianza=confianza, marcas=marcas, motivos=motivos)
+    return dataclasses.replace(
+        avance,
+        identificacion=identificacion.coincidencia(contexto.oferta),
+        confianza=confianza,
+        marcas=marcas,
+        motivos=motivos,
+    )
 
 
 def calcular_referencias(contexto: ContextoEvaluacion, avance: Avance) -> Avance:
@@ -222,6 +233,7 @@ def calcular_calidad(contexto: ContextoEvaluacion, avance: Avance) -> Avance:
         dias_historial=referencias.dias_de_historial(contexto),
         descuento_anunciado=avance.descuento_anunciado,
         precio_antes_inflado=Marca.PRECIO_ANTES_INFLADO.value in avance.marcas,
+        vendedor_externo=identificacion.vendedor_externo(oferta),
     )
     parametros = contexto.configuracion.contenido.discount_quality
     calidad = descuento.calidad_del_precio(datos, parametros)
@@ -337,7 +349,7 @@ def decidir_resultado(contexto: ContextoEvaluacion, avance: Avance) -> Avance:
     "Algún canal tiene nivel" = algún canal **disponible** con nivel (§3.2.1: un canal por
     revisar solo tiene ``nivel_calculado``, informativo). T18: a los motivos de los pasos
     anteriores se suman ``SIN CANAL DISPONIBLE`` y ``MARGEN NEGATIVO``, que salen de los
-    canales (``resultado.motivos_de_canales``).
+    canales (``resultado.motivos_de_canales``); T19, ``DEMANDA DESCONOCIDA`` (DEC-294).
     """
     hay_nivel = any(
         c.estado is EstadoCanal.DISPONIBLE and c.nivel is not None for c in avance.canales

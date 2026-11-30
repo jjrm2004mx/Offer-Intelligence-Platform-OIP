@@ -176,11 +176,16 @@ class ObservacionRegistrada(_Dominio):
     #: el historial, en las fichas y en una oferta sin producto o sin GTIN. Las listas de
     #: PAR-05 por producto se comparan contra cualquiera de ellos.
     gtins_producto: tuple[str, ...] = ()
+    #: Coincidencia guardada de **esta** observación (TAB-05 ``identification``; RN-013,
+    #: design.md §10 punto 7), la que decidió el cargador con la evidencia del renglón. La
+    #: llena el repositorio al leer la observación; ``None`` en una observación que no viene
+    #: de la base (el motor la decide entonces con la evidencia de la propia observación, T19).
+    identificacion: Identificacion | None = None
 
     #: Campos agregados a CTR-06 después de que hubo ``input_snapshot`` guardados: un JSON sin
-    #: ellos se lee con su valor por defecto (vacío), DEC-297. Los demás siguen siendo
-    #: obligatorios (DEC-238).
-    CAMPOS_AGREGADOS: ClassVar[frozenset[str]] = frozenset({"gtins_producto"})
+    #: ellos se lee con su valor por defecto (vacío o ``None``), DEC-297 y T19. Los demás
+    #: siguen siendo obligatorios (DEC-238).
+    CAMPOS_AGREGADOS: ClassVar[frozenset[str]] = frozenset({"gtins_producto", "identificacion"})
 
     def __post_init__(self) -> None:
         _Dominio.__post_init__(self)
@@ -331,10 +336,10 @@ class RegistroEvaluacion(_Dominio):
     "lleva a" del principal; ``motivo_rechazo`` solo y siempre en ``RECHAZADA_VALIDACION``;
     nivel del aviso y su canal solo con ``NIVEL_ASIGNADO`` (design.md §10.6), que exige canal
     elegido, nivel del aviso y su canal (REQ §3.2.2). Por estado del canal (REQ §3.2.2;
-    decisión 14 del #34): ``NIVEL_ASIGNADO`` exige al menos un canal disponible con nivel.
-    ``SIN_NIVEL`` con al menos un canal disponible queda pendiente de ``DEMANDA DESCONOCIDA``
-    (T19, DEC-294): hasta entonces Amazon por revisar con la venta local cerrada da
-    ``SIN_NIVEL`` sin canal disponible (issue #34). ``entrada`` no sale en el ``repr``.
+    decisión 14 del #34): ``NIVEL_ASIGNADO`` exige al menos un canal disponible con nivel y
+    ``SIN_NIVEL``, al menos un canal disponible (T19: con Amazon por revisar y la venta local
+    cerrada, el motor da ``REVISION_MANUAL`` con ``DEMANDA DESCONOCIDA``, DEC-294).
+    ``entrada`` no sale en el ``repr``.
 
     ``motivo_rechazo`` y cada marca no pueden ser texto vacío o solo de espacios; las marcas son
     del catálogo (DEC-266). ``id``, ``evaluado_en``, ``versiones_rn``, la evaluación anterior,
@@ -402,6 +407,8 @@ class RegistroEvaluacion(_Dominio):
         disponibles = [c for c in self.canales if c.estado is EstadoCanal.DISPONIBLE]
         if asignado and all(c.nivel is None for c in disponibles):
             raise ValueError("NIVEL_ASIGNADO: exige al menos un canal disponible con nivel")
+        if self.resultado is Resultado.SIN_NIVEL and not disponibles:
+            raise ValueError("SIN_NIVEL: exige al menos un canal disponible (REQ §3.2.2)")
 
 
 _SIN_MOTIVO = frozenset(

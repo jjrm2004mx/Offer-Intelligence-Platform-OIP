@@ -10,7 +10,7 @@ from sqlalchemy import (
     Table,
 )
 
-from oip.catalogos import Categoria
+from oip.catalogos import Categoria, Identificacion
 from oip.entradas.contrato import Observacion
 from oip.evaluacion.contexto import (
     ObservacionRegistrada,
@@ -224,7 +224,8 @@ def observacion_de_filas(
     observación bloqueada no se guarda). **Sin columna** (vuelven ausentes):
     ``crawlJobId``, ``idempotencyKey`` (está en TAB-08), ``brand``, ``model``, ``gtin`` y
     ``content`` (son del producto, TAB-03), ``shipping.days``, ``shipping.mode`` y
-    ``evidence``. El contexto exacto de una evaluación está en su ``input_snapshot``. Para
+    ``evidence``. ``identification`` va en ``ObservacionRegistrada.identificacion`` (T19). El
+    contexto exacto de una evaluación está en su ``input_snapshot``. Para
     evaluarla, el ensamblador completa ``brand``, ``model`` y ``gtin`` desde el producto
     (DEC-290; ``ensamblador.armar_contexto``).
     """
@@ -287,5 +288,11 @@ def observacion_de_filas(
         # Sin el detalle de pydantic: podría citar un valor.
         raise ErrorRepositorio("price_observation: la fila no forma una observación") from None
     return ObservacionRegistrada(
-        observacion, precio["observation_id"], precio["listing_id"], precio["product_id"]
+        observacion,
+        precio["observation_id"],
+        precio["listing_id"],
+        precio["product_id"],
+        # La coincidencia de esta observación (RN-013; design.md §10 punto 7), no la que
+        # darían la marca y el modelo del producto con que se completa la oferta (DEC-290).
+        identificacion=enum_o_none(Identificacion, precio["identification"]),
     )
