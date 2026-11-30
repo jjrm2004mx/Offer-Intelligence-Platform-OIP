@@ -495,7 +495,7 @@ def test_0005_sube_y_baja_contra_postgres():
         esperadas = [c.name for c in tablas.evaluation.columns]
         alembic(command.upgrade, _0004)
         revision, definicion, columnas = estado()
-        assert revision == _0004 and "previous_evaluation_id" not in definicion
+        assert revision == _0004 and "price_observation" not in definicion
         assert columnas == esperadas
         alembic(command.upgrade, "head")
         revision, definicion, columnas = estado()
@@ -504,7 +504,7 @@ def test_0005_sube_y_baja_contra_postgres():
         assert columnas == esperadas
         alembic(command.downgrade, _0004)
         revision, definicion, columnas = estado()
-        assert revision == _0004 and "previous_evaluation_id" not in definicion
+        assert revision == _0004 and "price_observation" not in definicion
         assert columnas == esperadas
         alembic(command.upgrade, "head")
         assert estado()[0] == _0005
