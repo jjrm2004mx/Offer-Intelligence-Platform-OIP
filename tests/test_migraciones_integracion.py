@@ -613,6 +613,40 @@ def test_0003_baja_y_sube_y_la_vista_lleva_la_columna_nueva(motor):
     assert columnas()[-1] == "line_number"
 
 
+def test_0003_se_niega_a_bajar_con_un_rechazo_guardado(motor):
+    """T23 (DEC-272; decisión 32 del #34, punto 5): como ``0002`` con datos, ``0003`` no baja
+    con un registro ``RECHAZADA_VALIDACION`` guardado; la base queda en ``head`` y el
+    rechazo conserva su renglón."""
+    _con_timescale(motor)
+    _alembic(motor, command.upgrade, "head")
+    with motor.begin() as conexion:
+        conexion.execute(_RECHAZO, _con_rechazo_de_carga(conexion))
+    with pytest.raises(Exception, match="solo se revierte sin rechazos guardados"):
+        _alembic(motor, command.downgrade, "0002_hypertables")
+    assert _revision(motor) == _HEAD
+    with motor.connect() as conexion:
+        renglones = conexion.execute(
+            text("SELECT line_number FROM evaluation WHERE result = 'RECHAZADA_VALIDACION'")
+        ).scalars()
+        assert list(renglones) == [3]
+    assert "line_number" in [c["name"] for c in inspect(motor).get_columns("evaluation")]
+
+
+def test_0003_baja_con_evaluaciones_que_no_son_rechazos(motor):
+    """La guarda de T23 solo mira los rechazos: una evaluación de otro resultado no la
+    detiene (se pierde solo ``line_number``, que en ella es nulo)."""
+    _con_timescale(motor)
+    _alembic(motor, command.upgrade, "head")
+    with motor.begin() as conexion:
+        valores = _con_rechazo_de_carga(conexion)
+        valores |= {"r": "SIN_NIVEL", "motivo": None, "renglon": None}
+        conexion.execute(_RECHAZO, valores)
+    _alembic(motor, command.downgrade, "0002_hypertables")
+    assert _revision(motor) == "0002_hypertables"
+    with motor.connect() as conexion:
+        assert conexion.execute(text("SELECT count(*) FROM evaluation")).scalar_one() == 1
+
+
 # --- 0004_price_usd_sin_escala (DEC-258; T08a) --------------------------------------------
 
 _0003 = "0003_registro_de_rechazo"

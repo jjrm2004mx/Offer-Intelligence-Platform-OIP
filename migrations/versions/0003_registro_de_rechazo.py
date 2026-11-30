@@ -19,10 +19,15 @@ La vista ``open_opportunity`` (TAB-12) se vuelve a crear para que tenga la colum
 escritos aquí y no se importan; ``tests/test_migraciones.py`` comprueba que coincide con
 ``oip.persistencia.tablas``. ``0001`` y ``0002`` no se editan.
 
-**Reversión:** borra la vista, las restricciones y la columna, y vuelve a crear la vista
-como la deja ``0001_esquema``. Se pierde el número de renglón de los rechazos guardados.
-Las restricciones se validan sobre los registros que ya existan: se aplica antes de que haya
-rechazos o evaluaciones guardados (no hay datos de producción antes de T23).
+**Reversión:** solo sin rechazos guardados (DEC-272, T23; decisión 32 del #34, punto 5). Si
+``evaluation`` tiene algún registro ``RECHAZADA_VALIDACION``, ``downgrade`` se detiene sin
+tocar nada, como ``0002``: bajar borraría su ``line_number`` y la subida siguiente fallaría
+por ``ck_evaluation_renglon_del_rechazo``; para volver atrás con rechazos se restaura el
+respaldo. Sin rechazos, borra la vista, las restricciones y la columna, y vuelve a crear la
+vista como la deja ``0001_esquema``. Las restricciones se validan sobre los registros que ya
+existan: se aplica antes de que haya rechazos o evaluaciones guardados (no hay datos de
+producción antes de T23). Esta guarda se agrega editando ``0003`` mientras solo se haya
+aplicado en bases desechables (DEC-272).
 
 Revision ID: 0003_registro_de_rechazo
 Revises: 0002_hypertables
@@ -77,6 +82,15 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute(
+        "DO $$ BEGIN"
+        " IF EXISTS (SELECT 1 FROM evaluation WHERE result = 'RECHAZADA_VALIDACION') THEN"
+        " RAISE EXCEPTION"
+        " '0003_registro_de_rechazo solo se revierte sin rechazos guardados:"
+        " restaure el respaldo';"
+        " END IF;"
+        " END $$"
+    )
     op.execute("DROP VIEW open_opportunity")
     op.drop_constraint(
         op.f("fk_evaluation_load_run_id_line_number_load_rejection"),

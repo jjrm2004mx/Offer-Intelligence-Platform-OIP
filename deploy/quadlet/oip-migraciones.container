@@ -1,0 +1,32 @@
+# Migraciones de la base: contenedor de una sola ejecución antes del servicio (CMP-23;
+# arquitectura §7.4; DEC-179). Corre `alembic upgrade head` con la imagen del Core.
+#
+# - Espera a oip-db con pg_isready -h 127.0.0.1 (decisión 32 del #34) antes de migrar.
+# - La URL va sin contraseña; la contraseña sale del podman secret montado (RNF-8,
+#   design.md §5): oip.persistencia.repositorios.conexion.url_de_conexion.
+# - Antes de arrancarlo: respaldo con pg_dump y etiqueta :rollback-<fecha> de la imagen
+#   (docs/operacion/runbook.md). El servicio HTTP de la parte C (oip-api) llevará
+#   Requires=oip-migraciones.service y After=oip-migraciones.service.
+# - Sin [Install] a propósito: no corre sola al arrancar el host; se lanza a mano después del
+#   respaldo (systemctl --user start oip-migraciones).
+[Unit]
+Description=OIP: migraciones de la base (una sola ejecución)
+Requires=oip-db.service
+After=oip-db.service
+
+[Container]
+ContainerName=oip-migraciones
+Image=localhost/oip-core:latest
+Pull=never
+Network=oip-core.network
+Secret=oip_db_password,type=mount,target=/run/secrets/oip_db_password
+Environment=OIP_DATABASE_URL=postgresql://oip@oip-db:5432/oip
+ReadOnly=true
+NoNewPrivileges=true
+Exec=alembic -c /app/alembic.ini upgrade head
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=300
+ExecStartPre=/bin/sh -c 'for i in $$(seq 1 60); do /usr/bin/podman exec oip-db pg_isready -q -h 127.0.0.1 -U oip -d oip && exit 0; sleep 2; done; echo "oip-db no responde por 127.0.0.1" >&2; exit 1'

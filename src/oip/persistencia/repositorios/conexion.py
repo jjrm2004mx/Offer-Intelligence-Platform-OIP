@@ -33,7 +33,15 @@ from oip.persistencia.repositorios._tipos import (
     ErrorRepositorio,
 )
 
-__all__ = ["ARCHIVO_SECRETO", "VARIABLE_URL", "crear_motor", "traducir_error", "url_de_conexion"]
+__all__ = [
+    "ARCHIVO_SECRETO",
+    "LOGGER_PSYCOPG",
+    "VARIABLE_URL",
+    "crear_motor",
+    "fijar_log_de_psycopg",
+    "traducir_error",
+    "url_de_conexion",
+]
 
 #: Variable de entorno con la URL de la base **sin** contraseña (design.md §5).
 VARIABLE_URL = "OIP_DATABASE_URL"
@@ -107,6 +115,20 @@ def url_de_conexion(
 #: Nombre de los loggers del motor y del pool de OIP (``sqlalchemy.engine.Engine.oip`` y
 #: ``sqlalchemy.pool.impl.QueuePool.oip``): quedan fijos en WARNING.
 _NOMBRE_LOG = "oip"
+
+
+#: Logger propio de psycopg 3. En DEBUG registra el **host** de cada intento de conexión
+#: (decisión 32 del #34, punto 4); el arranque lo fija en WARNING (T23; RNF-8, DEC-181).
+LOGGER_PSYCOPG = "psycopg"
+
+
+def fijar_log_de_psycopg() -> None:
+    """Fija el logger ``psycopg`` en WARNING de forma explícita (T23; RNF-8, DEC-181).
+
+    Lo llaman el arranque de ``oip`` (CMP-22) y el de las migraciones (``migrations/env.py``).
+    No toca los demás loggers ni sus manejadores.
+    """
+    logging.getLogger(LOGGER_PSYCOPG).setLevel(logging.WARNING)
 
 
 def crear_motor(url: URL) -> Engine:

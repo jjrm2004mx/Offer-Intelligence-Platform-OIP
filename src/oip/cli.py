@@ -26,11 +26,12 @@ instante de la carga (o el ``loaded_at`` de la configuración) es el del reloj, 
 el desfase en los dos comandos (no se usa la zona de la máquina). ``oip evaluacion
 recalcular`` no lee el reloj: el instante es el de la evaluación guardada.
 
-Los mensajes de error no llevan la URL de la base, la contraseña ni el contenido de un
-renglón (RNF-8, DEC-181). Salida: 0 si terminó (en ``recalcular``, si coincide), 1 si no se
-pudo hacer (en ``recalcular``, también si no coincide; en ``config cargar --instante``, también
-si la versión ya estaba con otro ``loaded_at``, DEC-288), 2 si los argumentos no son válidos
-(también un id que no es un UUID).
+Al arrancar, ``main`` fija el logger ``psycopg`` en WARNING (T23; RNF-8): en DEBUG registraría
+el host de cada conexión. Los mensajes de error no llevan la URL de la base, la contraseña ni
+el contenido de un renglón (RNF-8, DEC-181). Salida: 0 si terminó (en ``recalcular``, si
+coincide), 1 si no se pudo hacer (en ``recalcular``, también si no coincide; en ``config
+cargar --instante``, también si la versión ya estaba con otro ``loaded_at``, DEC-288), 2 si
+los argumentos no son válidos (también un id que no es un UUID).
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ from oip.configuracion import ErrorConfiguracion, cargar_configuracion
 from oip.entradas.cargador import ErrorDeArchivo, cargar_archivo, dia_de_carga
 from oip.persistencia.ensamblador import ErrorEnsamblador, recalcular
 from oip.persistencia.repositorios import ErrorRepositorio, Repositorio
+from oip.persistencia.repositorios.conexion import fijar_log_de_psycopg
 
 __all__ = ["main"]
 
@@ -119,6 +121,7 @@ def main(
     errores: TextIO | None = None,
 ) -> int:
     """Corre un comando de ``oip``. ``repositorio`` y ``reloj`` se pueden cambiar (pruebas)."""
+    fijar_log_de_psycopg()
     salida = sys.stdout if salida is None else salida
     errores = sys.stderr if errores is None else errores
     try:

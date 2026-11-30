@@ -406,7 +406,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T21, T22. **Estimación:** 6 h.
 - **DoD:** común; evidencia de Jesús en el PR (salidas de los comandos en Rocky). No se archiva el cambio sin esta prueba (DEC-182).
 
-- [ ] 23.1 Escribir el `Containerfile`, los Quadlets y la sección del runbook y verificar que la imagen construye sin secretos
+- [x] 23.1 Escribir el `Containerfile`, los Quadlets y la sección del runbook y verificar que la imagen construye sin secretos
 - [ ] 23.2 Correr en Rocky el respaldo, las migraciones y una carga, y verificar la evidencia en el PR
 
 ## 24. T24 — Endurecimiento de los tipos de T04 (cimientos)
