@@ -564,3 +564,59 @@ def test_alembic_sin_url_falla_con_el_mensaje_de_siempre(tmp_path):
     )
     assert resultado.returncode != 0
     assert "falta la variable de entorno OIP_DATABASE_URL" in resultado.stderr
+
+
+# --- Pasada 2: el procedimiento de restauración de §1.10, paso por paso (T23-D1) -------------
+
+
+def _funcion_restaurar() -> list[str]:
+    vuelta = _seccion_del_runbook("### 1.10")
+    cuerpo = re.search(r"restaurar\(\) \{[^\n]*\n(.*?)\n\s*\}\n", vuelta, re.DOTALL)
+    assert cuerpo is not None, "falta la función restaurar"
+    return [linea.strip() for linea in cuerpo.group(1).splitlines() if linea.strip()]
+
+
+def test_restaurar_crea_la_extension_en_la_destino_antes_de_pre_restore_y_luego_post_restore():
+    texto = "\n".join(_funcion_restaurar())
+    pasos = [
+        'podman exec oip-db createdb -U oip "$1"',
+        '-c "CREATE EXTENSION IF NOT EXISTS timescaledb"',
+        '-c "SELECT timescaledb_pre_restore()"',
+        'podman exec -i oip-db pg_restore -U oip -d "$1" < "$2"',
+        '-c "SELECT timescaledb_post_restore()"',
+    ]
+    posiciones = [texto.index(p) for p in pasos]
+    assert posiciones == sorted(posiciones)
+    # La extensión y pre_restore se piden en la base destino ($1), con ON_ERROR_STOP.
+    previo = texto[: posiciones[3]]
+    psql = previo[previo.index("psql") :]
+    assert psql.startswith('psql -U oip -d "$1" -v ON_ERROR_STOP=1')
+    assert texto[posiciones[3] :].count('-d "$1"') == 2
+    assert "PGPASSWORD" not in texto and "--showsecret" not in texto
+    assert "-h " not in texto  # por el socket dentro de oip-db: sin contraseña
+
+
+def test_la_prueba_de_restauracion_compara_lo_que_rompe_una_restauracion_incompleta():
+    vuelta = _seccion_del_runbook("### 1.10")
+    consulta = re.search(r'V="(.*?)"\n', vuelta, re.DOTALL)
+    assert consulta is not None
+    v = consulta.group(1)
+    for parte in (
+        "version_num FROM alembic_version",
+        "num_chunks",
+        "timescaledb_information.hypertables",
+        "count(*) FROM price_observation",
+        "count(*) FROM availability_observation",
+        "count(*) FROM amazon_listing_observation",
+        "count(*) FROM load_run",
+        "count(*) FROM evaluation",
+    ):
+        assert parte in v, parte
+    assert "for b in oip_poc oip_restaurada" in vuelta
+    restaurar = vuelta.index("restaurar oip_restaurada")
+    comparar = vuelta.index("for b in oip_poc oip_restaurada")
+    borrar = vuelta.index("dropdb -U oip oip_restaurada")
+    assert vuelta.index("pg_dump -Fc -U oip -d oip_poc") < restaurar < comparar < borrar
+    assert comparar < vuelta.index("dropdb -U oip oip_poc")
+    # §1.7 ya no borra oip_poc antes de la prueba.
+    assert "dropdb -U oip oip_poc" not in _seccion_del_runbook("### 1.7")
