@@ -184,8 +184,8 @@ Esperado (lo mismo que da `RepositorioMemoria`): `config cargar` imprime `"creat
 primera vez (y `false` si se repite, mismo `sha256`); `b34a.jsonl` da `loaded: 2`, `rejected: 2`
 (`CAMPO OBLIGATORIO FALTANTE (exchangeRate)` en el renglón 2 y `TIPO DE REGISTRO DESCONOCIDO`
 en el 4); `local_comparable__b34b.csv` da `loaded: 3`, `rejected: 1`
-(`CAMPO OBLIGATORIO FALTANTE (condition)` en el renglón 5). Al terminar:
-`podman exec oip-db dropdb -U oip oip_poc`.
+(`CAMPO OBLIGATORIO FALTANTE (condition)` en el renglón 5). `oip_poc` se conserva para la
+prueba de restauración de §1.10 y se borra al final de esa prueba.
 
 ### 1.8 Pruebas de integración contra la base de Rocky
 
@@ -221,12 +221,61 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
 
 - **Imagen:** `podman tag localhost/oip-core:rollback-<fecha> localhost/oip-core:latest`.
 - **Esquema sin datos:** `deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade <revisión>`.
-- **Con datos:** restaurar el respaldo en una base limpia:
+- **Con datos:** restaurar el respaldo en una base limpia con el procedimiento de TimescaleDB
+  para respaldos lógicos (`pg_dump -Fc`). La base destino tiene que tener la extensión
+  `timescaledb` creada **antes** de restaurar y en la **misma versión** que la base de origen
+  (con la misma imagen de `oip-db`, lo es). Después se llama `timescaledb_pre_restore()`, se
+  restaura y se llama `timescaledb_post_restore()`. Sin esos dos pasos la restauración puede
+  fallar o dejar las hypertables (TAB-05 a TAB-07) incompletas.
 
   ```bash
-  podman exec oip-db dropdb -U oip oip     # solo si se decidió volver atrás
-  podman exec oip-db createdb -U oip oip
-  podman exec -i oip-db pg_restore -U oip -d oip < ~/oip/respaldos/<archivo>.dump
+  restaurar() {  # restaurar <base destino> <archivo .dump>
+    podman exec oip-db createdb -U oip "$1"
+    podman exec oip-db psql -U oip -d "$1" -v ON_ERROR_STOP=1 \
+      -c "CREATE EXTENSION IF NOT EXISTS timescaledb" \
+      -c "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'" \
+      -c "SELECT timescaledb_pre_restore()"
+    podman exec -i oip-db pg_restore -U oip -d "$1" < "$2"
+    podman exec oip-db psql -U oip -d "$1" -v ON_ERROR_STOP=1 \
+      -c "SELECT timescaledb_post_restore()"
+  }
+
+  # Versión de la extensión en el origen: debe ser la misma que imprime restaurar.
+  podman exec oip-db psql -U oip -d oip -At \
+    -c "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'"
+
+  # Vuelta atrás real, solo si se decidió volver atrás:
+  podman exec oip-db dropdb -U oip oip
+  restaurar oip ~/oip/respaldos/<archivo>.dump
+  ```
+
+  Si al final se lee `errors ignored on restore: N`, la salida completa va a la evidencia y
+  se revisa cada error antes de dar la base por buena; la comparación de abajo decide. Una
+  restauración a medias se borra con `dropdb` y se repite.
+
+- **Prueba de la restauración (23.2, DEC-179).** Un respaldo que nunca se restauró no está
+  probado. En la PoC se restaura el respaldo de `oip_poc` (que ya tiene las cargas de §1.7) en
+  la base desechable `oip_restaurada` y se compara con el origen:
+
+  ```bash
+  d=~/oip/respaldos/"oip_poc-$(date +%Y%m%d-%H%M)-prueba.dump"
+  podman exec oip-db pg_dump -Fc -U oip -d oip_poc > "$d"
+  restaurar oip_restaurada "$d"
+
+  V="SELECT (SELECT version_num FROM alembic_version),
+            (SELECT string_agg(hypertable_name || ':' || num_chunks, ',' ORDER BY hypertable_name)
+               FROM timescaledb_information.hypertables),
+            (SELECT count(*) FROM price_observation),
+            (SELECT count(*) FROM availability_observation),
+            (SELECT count(*) FROM amazon_listing_observation),
+            (SELECT count(*) FROM load_run),
+            (SELECT count(*) FROM evaluation)"
+  for b in oip_poc oip_restaurada; do podman exec oip-db psql -U oip -d "$b" -At -c "$V"; done
+  #   los dos renglones deben ser idénticos: misma revisión, las tres hypertables con los
+  #   mismos chunks y los mismos conteos
+
+  podman exec oip-db dropdb -U oip oip_restaurada
+  podman exec oip-db dropdb -U oip oip_poc
   ```
 
 - **Configuración:** cargar la versión anterior del YAML con `oip config cargar` (queda en

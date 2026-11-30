@@ -490,15 +490,6 @@ def test_el_runbook_cubre_respaldo_rollback_volumenes_poc_y_notas():
     assert "pytest -m integracion -rxX" in integracion
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "DEFECTO T23-D1: §1.10 restaura un respaldo de TimescaleDB con pg_restore directo, sin "
-        "SELECT timescaledb_pre_restore() antes ni SELECT timescaledb_post_restore() después, "
-        "que es el procedimiento de TimescaleDB para pg_dump/pg_restore. La vuelta atrás con "
-        "datos (DEC-179) puede fallar o quedar incompleta en las hypertables."
-    ),
-)
 def test_la_vuelta_atras_restaura_con_el_procedimiento_de_timescaledb():
     vuelta = _seccion_del_runbook("### 1.10")
     restaurar = vuelta.index("pg_restore")
