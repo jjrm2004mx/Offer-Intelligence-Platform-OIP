@@ -65,7 +65,9 @@ Reglas (todas sus cifras salen de PAR-08, ``price_reference``; ninguna está en 
   ``retailers.<código>.chain``), ni otra sucursal ni la tienda en línea. Excepción: si la
   oferta es una **liquidación en sucursal** (``isClearance`` y ``purchaseMode = tienda``),
   las publicaciones **en línea** de su cadena (``purchaseMode`` distinto de ``tienda``) sí
-  cuentan para el precio; para el mínimo de comercios de RN-012 nunca cuentan (B32).
+  cuentan para el precio, pero solo con su **precio normal**: si su observación más reciente
+  está en liquidación (``isClearance``), la publicación sale (DEC-293; RN-002 §4.1, "el
+  precio normal en línea"). Para el mínimo de comercios de RN-012 nunca cuentan (B32).
 - **Cadenas del mercado hoy** (RN-012 §4, "comercios"): las cadenas distintas de la evaluada
   entre las publicaciones que dan el precio de mercado hoy (design.md §10.4).
 - **Mínimo registrado** (S-22): el precio diario más bajo del producto en todos los
@@ -522,12 +524,25 @@ def _cuenta_su_cadena(
     )
 
 
+def _precio_normal_de_su_cadena(
+    observacion: Observacion, evaluada: str, contexto: ContextoEvaluacion
+) -> bool:
+    """DEC-293: en la excepción de liquidación en sucursal, una publicación de la misma
+    cadena cuenta solo con su precio normal (RN-002 §4.1): si su observación más reciente
+    está en liquidación (``isClearance``), no cuenta. Las de otra cadena no cambian."""
+    if cadena_de(observacion.retailer_code, contexto) != evaluada:
+        return True
+    return observacion.is_clearance is not True
+
+
 def mercado_hoy(contexto: ContextoEvaluacion) -> MercadoHoy | None:
     """Precio de mercado hoy (RN-002 v2 §4.1; design.md §10.4; DEC-261, DEC-216) y sus cadenas.
 
     Sin las publicaciones de la cadena de la oferta, salvo su tienda en línea en una
-    liquidación en sucursal (``_cuenta_su_cadena``). Esa excepción da precio, pero su cadena
-    no entra en ``otras_cadenas`` (RN-012: comercios = cadenas distintas de la evaluada).
+    liquidación en sucursal (``_cuenta_su_cadena``), y de ella solo el precio normal: su
+    observación más reciente no debe estar en liquidación (DEC-293). Esa excepción da precio,
+    pero su cadena no entra en ``otras_cadenas`` (RN-012: comercios = cadenas distintas de la
+    evaluada).
     De cada publicación del producto, sin la publicación de la oferta evaluada, se toma
     primero la observación más reciente con antigüedad de ``market_today_max_age_hours`` o
     menos (de 0 a ese límite, incluido; con el mismo ``extractedAt``, desempata el id) y
@@ -559,10 +574,13 @@ def mercado_hoy(contexto: ContextoEvaluacion) -> MercadoHoy | None:
         if anterior is None or clave > (anterior.observacion.extracted_at, anterior.id):
             mas_recientes[registrada.id_publicacion] = registrada
     # 2. Después, el filtro: si la más reciente no cumple, la publicación sale.
+    # DEC-293: de la misma cadena, solo si la más reciente no está en liquidación (la
+    # anterior no la sustituye, como en el filtro de S-03).
     que_cumplen = [
         r
         for r in mas_recientes.values()
         if _cumple_el_filtro_del_mercado_hoy(r.observacion, contexto)
+        and _precio_normal_de_su_cadena(r.observacion, evaluada, contexto)
     ]
     if not que_cumplen:
         return None

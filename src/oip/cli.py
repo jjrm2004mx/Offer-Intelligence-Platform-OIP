@@ -3,8 +3,12 @@
 - ``oip config cargar <archivo.yaml> [--instante ISO]``: valida la configuración y registra
   su versión (TAB-01); idempotente por ``sha256``. ``--instante`` fija ``loaded_at``; sin
   él, el reloj (DEC-278). Así una carga pasada se reproduce con ``oip cargar --instante``
-  aunque ese instante sea anterior al registro original. Una versión ya registrada (mismo
-  ``sha256``) conserva su ``loaded_at``.
+  aunque ese instante sea anterior al registro original. ``--instante`` solo fija
+  ``loaded_at`` en una base donde la versión todavía no está: una versión ya registrada
+  (mismo ``sha256``) se devuelve como está y conserva su ``loaded_at`` (DEC-288 a). Si ya
+  estaba con otro ``loaded_at`` que el de ``--instante``, lo avisa en la salida de errores y
+  sale con 1; con el mismo, sale con 0 (DEC-288 b). ``loaded_at`` nunca se mueve. La salida
+  (JSON) lleva ``loadedAt``, en UTC.
 - ``oip cargar <archivo> [--instante ISO]``: carga un archivo JSON Lines o CSV (CMP-08) con
   la configuración activa a ese instante, evalúa al final cada observación nueva de un origen
   de compra (CMP-21, T21) e imprime el reporte de carga (CTR-05) en JSON.
@@ -24,7 +28,8 @@ recalcular`` no lee el reloj: el instante es el de la evaluación guardada.
 
 Los mensajes de error no llevan la URL de la base, la contraseña ni el contenido de un
 renglón (RNF-8, DEC-181). Salida: 0 si terminó (en ``recalcular``, si coincide), 1 si no se
-pudo hacer (en ``recalcular``, también si no coincide), 2 si los argumentos no son válidos
+pudo hacer (en ``recalcular``, también si no coincide; en ``config cargar --instante``, también
+si la versión ya estaba con otro ``loaded_at``, DEC-288), 2 si los argumentos no son válidos
 (también un id que no es un UUID).
 """
 
@@ -125,7 +130,10 @@ def main(
             return _recalcular(argumentos.id, repositorio(), salida)
         instante = argumentos.instante if argumentos.instante is not None else reloj()
         if argumentos.comando == "config":
-            return _config_cargar(argumentos.archivo, repositorio(), instante, salida)
+            fijado = argumentos.instante is not None
+            return _config_cargar(
+                argumentos.archivo, repositorio(), instante, fijado, salida, errores
+            )
         return _cargar(argumentos.archivo, repositorio(), instante, salida, errores)
     except ErrorConfiguracion as error:
         for mensaje in error.errores:
@@ -142,17 +150,33 @@ def main(
 
 
 def _config_cargar(
-    archivo: Path, repo: Repositorio, cargada_en: dt.datetime, salida: TextIO
+    archivo: Path,
+    repo: Repositorio,
+    cargada_en: dt.datetime,
+    fijado: bool,
+    salida: TextIO,
+    errores: TextIO,
 ) -> int:
+    """Registra la versión. ``fijado``: ``cargada_en`` viene de ``--instante`` (DEC-288)."""
     configuracion = cargar_configuracion(archivo)
     version, nueva = repo.guardar_version_configuracion(configuracion, cargada_en=cargada_en)
+    guardada_en = version.cargada_en.astimezone(dt.UTC)
     resultado = {
         "configVersionId": version.id,
         "version": version.configuracion.version,
         "sha256": version.configuracion.sha256,
         "created": nueva,
+        "loadedAt": guardada_en.isoformat(),
     }
     print(json.dumps(resultado, ensure_ascii=False), file=salida)
+    if fijado and not nueva and guardada_en != cargada_en.astimezone(dt.UTC):
+        # DEC-288 b: la versión ya estaba con otro loaded_at; no se mueve (RNF-3).
+        print(
+            "oip: la versión ya está registrada con otro loaded_at (loadedAt en la salida); "
+            "--instante no lo cambia",
+            file=errores,
+        )
+        return 1
     return 0
 
 

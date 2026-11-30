@@ -13,7 +13,9 @@ design.md §6:
    la regla de DEC-242: en la publicación de un particular, ``availability.state`` debe ser
    ``listed`` (REQ §6 punto 1); otro código cuenta como valor no válido del campo, en la
    posición de ``availability`` (DEC-234 punto 2, DEC-237, DEC-239);
-3. precio > 0 con 2 decimales como máximo → ``PRECIO INVÁLIDO``;
+3. precio > 0 con 2 decimales como máximo → ``PRECIO INVÁLIDO``; en la ficha de Amazon,
+   también un ``amazonListing.buyBoxPrice`` ≤ 0 (``null`` = sin oferta hoy, S-02; DEC-292
+   punto 1);
 4. dominio autorizado del comercio (``http`` o ``https``, arquitectura §10) o, en la
    publicación de un particular, enlace ``https`` de una plataforma permitida, con su
    prefijo de ruta si la plataforma lo configura (PAR-09; DEC-212), comparado sobre la
@@ -219,7 +221,7 @@ def _primer_rechazo(
         return motivo_campo_faltante(_CAMPO_EXTRAIDA), _CAMPO_EXTRAIDA
     if observacion.es_particular and observacion.availability.state != EstadoDisponibilidad.LISTED:
         return motivo_campo_faltante(CAMPO_ESTADO), CAMPO_ESTADO
-    if observacion.precio_invalido:
+    if observacion.precio_invalido or _boton_no_positivo(observacion):
         return MotivoRechazo.PRECIO_INVALIDO.value, None
     if not _enlace_autorizado(observacion, configuracion):
         return MotivoRechazo.DOMINIO_NO_AUTORIZADO.value, None
@@ -227,6 +229,14 @@ def _primer_rechazo(
     if ciudad is not None and ciudad not in configuracion.private_sellers.cities:
         return MotivoRechazo.CIUDAD_NO_CONFIGURADA.value, None
     return None
+
+
+def _boton_no_positivo(observacion: Observacion) -> bool:
+    """DEC-292 punto 1: en la ficha de Amazon, un botón de compra (``buyBoxPrice``) que
+    viene y es ≤ 0 es un precio inválido (REQ §3.2 paso 1, "precio > 0"; como DEC-276).
+    ``null`` o ausente es "sin oferta hoy" (S-02), no un precio inválido."""
+    ficha = observacion.amazon_listing
+    return ficha is not None and ficha.buy_box_price is not None and ficha.buy_box_price <= 0
 
 
 def _zona(configuracion: Configuracion) -> dt.tzinfo:

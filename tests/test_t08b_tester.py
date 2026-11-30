@@ -440,6 +440,7 @@ def test_reporte_ctr_05_sin_contenido_de_los_renglones():
         "rejectedByReason",
         "rejections",
         "citiesToRegister",
+        "unknownTaxLocations",  # DEC-292 punto 2
     }
     for rechazo in reporte.a_json()["rejections"]:
         assert set(rechazo) == {"line", "recordType", "reason"}
