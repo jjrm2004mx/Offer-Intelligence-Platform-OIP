@@ -885,8 +885,13 @@ def test_la_0004_sube_y_baja(motor_vacio):
     assert revision() == _0003
     assert _escala_price_usd(motor_vacio) == (14, 4, "numeric")
 
+    # La cabeza ya no es la 0004 (T27 agregó la 0005): se compara con la cabeza real.
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    cabeza = ScriptDirectory.from_config(Config(str(RAIZ / "alembic.ini"))).get_current_head()
     _alembic(motor_vacio, command.upgrade, "head")
-    assert revision() == _0004
+    assert revision() == cabeza
     assert _escala_price_usd(motor_vacio) == (None, None, "numeric")
 
 
