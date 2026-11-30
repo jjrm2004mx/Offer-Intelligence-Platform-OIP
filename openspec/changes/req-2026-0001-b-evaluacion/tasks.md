@@ -491,7 +491,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T16, T17, T08c. **Estimación:** 3 h.
 - **DoD:** común.
 
-- [ ] 28.1 Implementar DEC-288, DEC-292 y DEC-293 y verificar sus pruebas
+- [x] 28.1 Implementar DEC-288, DEC-292 y DEC-293 y verificar sus pruebas
 
 ## Matriz de cobertura
 

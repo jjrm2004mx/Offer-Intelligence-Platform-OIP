@@ -243,6 +243,7 @@ def test_el_reporte_tiene_los_campos_de_ctr_05(repo):
         "rejectedByReason",
         "rejections",
         "citiesToRegister",
+        "unknownTaxLocations",  # DEC-292 punto 2
     ]
     assert reporte.a_json()["fileName"] == "mezcla.jsonl"
     assert reporte.a_json()["rejections"] == [
