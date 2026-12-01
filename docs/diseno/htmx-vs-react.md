@@ -90,10 +90,12 @@ mapa, registro de visitas sin señal) o una app nativa. Entonces React o React N
 
 ## 5. Si se elige A: lo mínimo para empezar
 
-- Dependencias de la parte C: `fastapi`, `uvicorn` y `jinja2`. Hoy
-  `tests/test_t01_tester.py` fija la lista exacta de la parte B y prohíbe clientes HTTP; el
-  `design.md` de la parte C debe actualizar esa lista, y `httpx` (lo necesita el `TestClient`)
-  solo puede ir en `[dev]`, nunca entre las dependencias del Core (DEC-173).
+- Dependencias de la parte C: `fastapi`, `uvicorn` y `jinja2`, sin extras. Hoy
+  `tests/test_t01_tester.py` fija la lista exacta de la parte B y prohíbe clientes HTTP.
+  Agregarlas es decisión de Jesús (decisión 2 de [preguntas-para-jesus.md](preguntas-para-jesus.md),
+  que también compara la opción sin dependencias nuevas); si la aprueba, la prueba se actualiza
+  en el mismo PR de la UI, con la justificación. `httpx` (lo necesita el `TestClient`) solo
+  puede ir en `[dev]`, nunca entre las dependencias del Core (DEC-173).
 - `htmx` y la librería de la gráfica **servidos por OIP**, con versión y huella fijas, sin CDN
   (como Inter, DEC-190); licencias revisadas al fijar la versión.
 - Un `.css` con los tokens de la guía §2.3; plantillas con escape automático y `StrictUndefined`.

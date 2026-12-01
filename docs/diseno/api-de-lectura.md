@@ -286,4 +286,8 @@ cifras toca `oip.dinero`: **cambio de dinero**, también con revisión independi
 - C13 es prueba de host: la hace Jesús con el runbook (REQ §12).
 - Datos sintéticos; ninguna prueba abre una URL ni nombra un comercio fuera de la configuración.
 - `httpx` (para el `TestClient`) solo en `[dev]`; `tests/test_t01_tester.py` sigue impidiendo
-  clientes HTTP entre las dependencias del Core.
+  clientes HTTP entre las dependencias del Core. Si Jesús aprueba FastAPI (decisión 2 de
+  [preguntas-para-jesus.md](preguntas-para-jesus.md)), su lista fija se actualiza en el mismo PR
+  de la UI, con la justificación.
+- Si se aprueba recalcular el desglose de costos al leer (decisión 3), una prueba por escenario
+  de la parte B comprueba que las partes suman exactamente los totales guardados.

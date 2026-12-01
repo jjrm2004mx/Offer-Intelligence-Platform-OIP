@@ -62,8 +62,9 @@ pantalla escribe en la base.
 ### Lo que el REQ pide al tablero
 
 El REQ-2026-0001 v2.9 (§3.3 punto 5, escenario C12) pide un tablero que hoy es Metabase
-(DEC-024). Si la UI propia lo sustituye (pregunta 1 de
-[preguntas-para-jesus.md](preguntas-para-jesus.md)), debe cubrir esto:
+(DEC-024). La postura de Jesús es que la UI propia lo reemplace y que Metabase quede como puente
+hasta la UI v1 (borrador DEC-299, decisión 4 de [preguntas-para-jesus.md](preguntas-para-jesus.md)).
+La UI debe cubrir esto:
 
 | Lo que pide el REQ | Pantalla | ¿El motor ya da el dato? |
 |---|---|---|
@@ -74,7 +75,7 @@ El REQ-2026-0001 v2.9 (§3.3 punto 5, escenario C12) pide un tablero que hoy es 
 | Solo referencia | Oportunidades, pestaña | Sí, con la evaluación vigente de §7 punto 1 |
 | "Ya no recomendado" | Oportunidades, bloque | Sí |
 | Oportunidades **en espera** (el viaje no paga, C3) | Oportunidades, bloque | No: el viaje es de la parte C |
-| **"Ya no disponible"** | Oportunidades, bloque | No: RN-009 §11 dice cuándo (se agotó o subió el precio), pero falta el mecanismo de la parte C (§7 punto 11) |
+| **"Ya no disponible"** | Oportunidades, bloque | No: pasa a la pista de datos (scraper) y no bloquea la UI (§7 punto 11) |
 | "Aviso no entregado" (C11) | Oportunidades, marca | No: los avisos son de la parte C |
 | Exportación a CSV con los mismos filtros | Toda lista | Sí (la da la API de lectura) |
 
@@ -111,8 +112,9 @@ rinde arriba. Es la pantalla de inicio.
   el tablero y en el resumen, sin aviso inmediato (REQ §3.2.5, DEC-204).
 - Una pestaña **"Solo referencia"**: ofertas con descuento real de 20 % a menos de 25 %, que
   según RN-003 solo se ven en el tablero (necesita un dato que falta, §7 punto 1).
-- Cuando exista la parte C: los bloques **"En espera"** (el viaje no alcanza el mínimo de su
-  zona, C3) y **"Ya no disponible"**, y la marca **"aviso no entregado"** (C11).
+- Cuando existan sus datos: los bloques **"En espera"** (el viaje no alcanza el mínimo de su
+  zona, C3; parte C) y **"Ya no disponible"** (pista de datos), y la marca **"aviso no
+  entregado"** (C11; parte C).
 - Un cambio de vista: **Vigentes** (por omisión: la evaluación vigente de cada publicación) o
   **Historial** (todas las evaluaciones en un rango de fechas), como pide el REQ §3.3 punto 5.
 - Sin oportunidades: el estado vacío "Sin oportunidades hoy", dicho con calma (guía §6).
@@ -191,8 +193,8 @@ YA NO RECOMENDADAS (últimas 24 h)                                           nin
 ```
 
 **Datos que faltan:** nombre, zona y distancia de la sucursal; nombre del artículo; la
-evaluación vigente para "Solo referencia"; "en espera", "ya no disponible" y el estado de los
-avisos (parte C). Ver §7.
+evaluación vigente para "Solo referencia"; "en espera" y el estado de los avisos (parte C) y
+"ya no disponible" (pista de datos). Ver §7.
 
 ---
 
@@ -226,8 +228,9 @@ motivos, las referencias de precio, los números de cada canal y los datos que u
    del aviso viene del otro canal (S-33), se muestran por separado el canal con mejor ganancia
    total y el canal con mejor nivel, como pide el REQ para los avisos (§3.3 punto 4).
 6. **Desglose del margen** (componente "Desglose de cifras", guía §6): precio de venta − costo de
-   venta − costo de compra = margen neto; − devoluciones − castigo = margen ajustado. Hoy solo
-   hay totales (§7 punto 2).
+   venta − costo de compra = margen neto; − devoluciones − castigo = margen ajustado. Hoy solo se
+   guardan los totales; la propuesta es recalcular los componentes al leer (§7 punto 2,
+   decisión 3 de las preguntas).
 7. **Datos usados:** las observaciones usadas con su fecha (`observations_used`) y, de cada una,
    precio, tienda, vendedor y disponibilidad; las fichas de Amazon (ranking, vendedores nuevos,
    botón de compra); comparables, estimados, MSRP y demanda local; la versión de la
@@ -460,8 +463,8 @@ RENGLÓN  TIPO DE REGISTRO        MOTIVO                                     QU�
 
 | # | Dato | Pantallas | Hoy | Propuesta | Qué toca |
 |---|---|---|---|---|---|
-| 1 | **Evaluación vigente por publicación**, con cualquier resultado | Revisión manual, Artículos, "Solo referencia" | `open_opportunity` y `oportunidades_abiertas(instante)` aplican el orden de DEC-291, pero solo devuelven `NIVEL_ASIGNADO` | Llevar la consulta temporal de `oportunidades_abiertas(instante)` a una sola función con el filtro de resultado como opción; una vista nueva solo serviría para "ahora" | Persistencia, no el motor |
-| 2 | **Desglose de costos**: impuesto, envío y traslado de la compra; comisión y envío de Amazon; traslado de entrega | Detalle | El motor los calcula (`TipoMonto`) pero solo guarda `purchase_cost` y `selling_cost` | En el MVP, solo totales; si hace falta, guardar los componentes junto al canal | Motor y migración: **dinero, revisión independiente** |
+| 1 | **Evaluación vigente por publicación**, con cualquier resultado | Revisión manual, Artículos, "Solo referencia" | `open_opportunity` y `oportunidades_abiertas(instante)` aplican el orden de DEC-291, pero solo devuelven `NIVEL_ASIGNADO` | Llevar la consulta temporal de `oportunidades_abiertas(instante)` a una sola función con el filtro de resultado como opción; una vista nueva solo serviría para "ahora" | Persistencia, no el motor; dentro de la UI v1 |
+| 2 | **Desglose de costos**: impuesto, envío y traslado de la compra; comisión y envío de Amazon; traslado de entrega | Detalle | El motor los calcula con funciones públicas de `oip.evaluacion.canales`, pero solo guarda `purchase_cost` y `selling_cost` | Recalcularlo al leer con esas funciones y la entrada guardada, y mostrarlo solo si suma los totales guardados | Solo la capa de lectura; guardarlo (la alternativa) toca motor y migración: **dinero, revisión independiente** |
 | 3 | **Nombre, zona y distancia de la sucursal** | Oportunidades, Artículos | Solo `listing.store_code` | Configuración de tiendas con km, tiempo y zona (es de la parte C) | Configuración |
 | 4 | **Nombre del artículo** | Todas | `product` no tiene nombre | Marca y modelo; si no hay, el título de la última observación | Solo la UI |
 | 5 | **Cuánto le falta a una revisión manual** (p. ej. observaciones o comparables) | Revisión manual, Detalle | No se guarda | Guardarlo en la evaluación, o mostrar los datos crudos y el parámetro sin afirmar el conteo | Motor |
@@ -470,14 +473,16 @@ RENGLÓN  TIPO DE REGISTRO        MOTIVO                                     QU�
 | 8 | **Artículos que sigo** | Artículos | No existe; el seguimiento de publicaciones lo planifica la parte A | Lista de seguimiento | Parte A |
 | 9 | **Origen "Worker"** en las cargas | Cargas | Aún no hay entregas del Worker | Conteos por entrega | Parte A |
 | 10 | **"En espera"** y **"aviso no entregado"** | Oportunidades | No existen: el viaje (RN-008) y los avisos son de la parte C | Los produce la parte C; la UI solo los muestra | Parte C |
-| 11 | **"Ya no disponible"** | Oportunidades | RN-009 §11 ya dice cuándo: la oportunidad se agotó o subió el precio, y se marca en el tablero sin aviso. Falta el mecanismo: qué dato lo dispara y cómo se relaciona con la evaluación de la observación nueva | Definir el mecanismo en la parte C, fiel a RN-009 §11 | Parte C |
+| 11 | **"Ya no disponible"** | Oportunidades | RN-009 §11 ya dice cuándo: la oportunidad se agotó o subió el precio, y se marca en el tablero sin aviso. Falta el mecanismo: qué dato lo dispara | Lo define la pista de datos (scraper), fiel a RN-009 §11; no bloquea la UI | Pista de datos |
 
-Los puntos 1, 2, 5, 7 y 11 son decisiones para el 7 de dic. (preguntas 5, 6, 8, 15 y 7 de
-[preguntas-para-jesus.md](preguntas-para-jesus.md)).
+Los puntos 2, 5 y 7 son decisiones para el 7 de dic. (decisión 3 y preguntas 8 y 15 de
+[preguntas-para-jesus.md](preguntas-para-jesus.md)); el 1 ya está dentro de la UI v1 (falta
+decidir cómo, pregunta 7) y el 11 pasó a la pista de datos.
 
 ## 8. Etiquetas que la guía de estilo todavía no cubre
 
-El motor produce códigos que la guía (§7) no tiene en su mapa de apariencia:
+El motor produce códigos que la guía (§7) no tiene en su mapa de apariencia. Entran en la UI v1
+(pregunta 13 de [preguntas-para-jesus.md](preguntas-para-jesus.md)):
 
 | Código | Etiqueta propuesta | Apariencia propuesta |
 |---|---|---|

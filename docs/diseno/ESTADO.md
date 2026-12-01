@@ -15,8 +15,13 @@ Actualizado: 2026-12-01.
 - [htmx-vs-react.md](htmx-vs-react.md): comparación para este caso; recomienda HTMX.
 - [api-de-lectura.md](api-de-lectura.md): puerto de lectura, endpoints de solo lectura con
   ejemplos, seguridad y pruebas.
-- [preguntas-para-jesus.md](preguntas-para-jesus.md): 15 decisiones con opciones y
-  recomendación.
+- [preguntas-para-jesus.md](preguntas-para-jesus.md): las 4 decisiones esenciales (HTMX o React,
+  FastAPI, desglose de costos y la DEC de Metabase) y 11 más, con opciones y recomendación.
+- Posturas de Jesús del 1 de dic. ya incorporadas: la UI propia reemplaza a Metabase como
+  tablero de la parte C, con Metabase de puente hasta la UI v1 (borrador DEC-299, sin nueva
+  versión del REQ ni de la arquitectura); el desglose se recalcula al leer con el motor puro;
+  FastAPI es decisión suya; "ya no disponible" pasa a la pista de datos; la evaluación vigente y
+  los 6 códigos sin estilo entran en la UI v1.
 
 ## Paso actual
 
@@ -27,10 +32,10 @@ corregidas (lectura a un instante, "ya no disponible" según RN-009 §11, lo que
 
 ## Pendiente
 
-1. Sesión del 7 de dic.: decidir las preguntas, empezando por la 1 (¿la UI propia reemplaza a
-   Metabase como el tablero de la parte C?).
-2. Registrar las respuestas como DEC. Si la UI reemplaza a Metabase: nueva versión del REQ
-   (parte C: §3.3 punto 5, §6, §8 y §10) y de la arquitectura (§9.1 y §12).
+1. Sesión del 7 de dic.: decidir primero las 4 esenciales y después las demás.
+2. Registrar las respuestas como DEC. La de Metabase va con el número del borrador (DEC-299) si
+   sigue libre; sin nueva versión del REQ ni de la arquitectura (el REQ se actualiza después,
+   solo si hace falta).
 3. Inspección de la parte C y su propuesta de OpenSpec (`oip-analista`, `oip-disenador`), con
    estos documentos como insumo.
 4. Si se acepta la propuesta del mapa §8, guía de estilo v1.1 con los códigos que hoy no cubre.
@@ -42,5 +47,6 @@ corregidas (lectura a un instante, "ya no disponible" según RN-009 §11, lo que
 - `demo/sql/reporting.sql` vive en el PR #72 (todavía no está en `main`): se cita, no se copia.
 - Las cifras de bocetos y ejemplos son de la demo sintética del Inc. 1; `…` marca un dato que la
   demo no publica.
-- Cambios futuros que llevan revisión independiente: formato de cifras en `oip.dinero` y desglose
-  de costos (dinero); acceso, autenticación y rol de lectura (seguridad).
+- Cambios futuros que llevan revisión independiente: formato de cifras en `oip.dinero` y, si se
+  elige guardarlo, el desglose de costos (dinero); acceso, autenticación y rol de lectura
+  (seguridad).
