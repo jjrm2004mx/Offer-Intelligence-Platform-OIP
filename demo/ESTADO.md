@@ -48,20 +48,21 @@ Verificación de la tarea 1, sobre el commit `11c833b` (ya en `origin`):
 
 Jesús corre los pasos en Rocky (`/home/Agente/oip-pruebas`) con `MB_PUERTO=3200`. `estado`
 ya corrió y mostró el 3100 ocupado. Falta confirmar hasta dónde llegaron `base`, `cargar` y
-`verificar`. `lector`, `metabase` y `tablero` siguen pendientes. Desde la raíz del clon:
+`verificar`. `lector`, `metabase` y `tablero` siguen pendientes. Siempre desde el clon (desde
+`~` git dice "no es un repositorio git"):
 
 ```bash
-git checkout demo/inc1.sh && git pull --ff-only
-chmod +x demo/inc1.sh
+cd /home/Agente/oip-pruebas && git status --short --branch   # rama feat/inc1-ver-el-motor
+git checkout demo/inc1.sh && git pull --ff-only && chmod +x demo/inc1.sh
 export MB_PUERTO=3200
 demo/inc1.sh estado       # "cargas: 1" = base y cargar ya corrieron: sigue con verificar
 demo/inc1.sh base         # solo si oip_demo no existe o no tiene cargas
 demo/inc1.sh cargar       # ídem
-demo/inc1.sh verificar    # debe decir COINCIDE
-demo/inc1.sh lector
-demo/inc1.sh metabase
-demo/inc1.sh tablero      # imprime http://localhost:3200/public/dashboard/<id>
+demo/inc1.sh verificar && demo/inc1.sh lector && demo/inc1.sh metabase && demo/inc1.sh tablero
 ```
+
+La última línea se detiene en el primer paso que falle; `tablero` imprime
+`http://localhost:3200/public/dashboard/<id>`.
 
 ## Qué falta
 
