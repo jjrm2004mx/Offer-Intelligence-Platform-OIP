@@ -1,0 +1,56 @@
+# Estado del Inc. 1 "Ver el motor" (para retomar)
+
+Rama `feat/inc1-ver-el-motor`, PR #72 (sin merge; el merge es de Jesús), issue #71.
+Actualizado: 2026-11-30, después del cambio de puerto de Metabase.
+
+## Qué se hizo
+
+- PR #72 con la nota de alcance, 25 renglones sintéticos, `demo/inc1.sh`, las vistas
+  `reporting.*` con el rol de solo lectura, el script del tablero, el README y el guion.
+- Los datos se simularon en local con el motor real y `RepositorioMemoria`: dan lo esperado
+  (2 oportunidades, 2 descartadas, 2 en revisión manual y 4 rechazos; tabla en `README.md`).
+- Revisión de seguridad: un hallazgo MEDIUM (el lector hereda los permisos de `PUBLIC`). Se
+  corrigió dentro de `oip_demo`; lo que toca a `oip` quedó como pendiente de Jesús en la nota.
+- En Rocky el puerto 3100 está ocupado por otro servicio. Ahora el puerto de Metabase se da
+  con `MB_PUERTO` (3100 si no se da), siempre en `127.0.0.1`:
+  - `estado` muestra el puerto y si está libre, en uso por la demo u ocupado.
+  - `metabase` se detiene si el puerto está ocupado y vuelve a crear el contenedor si existía
+    con otro puerto.
+  - `tablero` imprime el enlace con ese puerto y se niega si no coincide con el de Metabase.
+  - Se probó con `podman`, `ss` y `curl` simulados en Git Bash; falta la prueba en Rocky.
+
+## En qué paso vamos
+
+Jesús corre los pasos en Rocky (`/home/Agente/oip-pruebas`) con `MB_PUERTO=3200`. `estado`
+ya corrió y mostró el 3100 ocupado. Falta confirmar hasta dónde llegaron `base`, `cargar` y
+`verificar`. `lector`, `metabase` y `tablero` siguen pendientes.
+
+## Qué falta
+
+1. Que `verificar` diga COINCIDE en Rocky. Si no: alto, comparar contra la tabla de
+   `README.md` y explicar la diferencia; no ajustar los datos sin avisar.
+2. `lector`, `metabase` y `tablero` con `MB_PUERTO=3200`. Después, abrir el tablero por el túnel
+   `ssh -N -L 3200:127.0.0.1:3200 Agente@10.187.21.30`.
+3. Actualizar `docs/incrementos/inc1-ver-el-motor.md` con lo probado en Rocky y el resultado
+   (sin contraseñas). Después, commit y push.
+4. Que Jesús decida el pendiente de seguridad: `REVOKE` en `oip` o una regla en `pg_hba.conf`.
+5. Merge del PR #72: solo Jesús.
+
+## Avisos para los pasos que faltan
+
+- **`lector`**: en la prueba del rol, la línea de `evaluation` puede salir como `ERROR:
+  permission denied for schema public`. Se espera así: el lector ya no puede usar el esquema
+  `public`. El paso termina bien.
+- **`tablero`**: si falla con `Metabase respondió ... en PUT /api/setting/enable-public-sharing`,
+  es porque ese ajuste ya viene fijado por variable de entorno; la corrección es quitar esa
+  llamada.
+- Correcciones preparadas y **no subidas** (por la instrucción de no cambiar nada más que el
+  puerto); se suben si aparece el error o si Jesús lo pide:
+  1. La prueba del rol en `lector`, sin el `ERROR` de arriba (pregunta por el catálogo).
+  2. `tablero.py`: sin el `PUT` de `enable-public-sharing` y sin el campo `color` al crear la
+     colección.
+  3. `CONNECTION LIMIT` del lector de 5 a 20: Metabase puede abrir hasta 15 conexiones y, con
+     5, una tarjeta podría fallar con `too many connections for role`.
+  4. `crear_secreto` sin `--label`, por si el `podman` de Rocky no lo acepta en `secret create`.
+  5. La frase "Por qué" con "Canal: Venta local" en lugar de "Vendiendo en Venta local".
+  6. El comando para borrar la imagen de Metabase, con su digest.
