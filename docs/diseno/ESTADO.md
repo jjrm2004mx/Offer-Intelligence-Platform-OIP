@@ -1,6 +1,6 @@
 # Estado del diseño de la UI (borrador para el 7 de dic.)
 
-Rama `docs/diseno-ui-borrador`, PR nuevo (sin merge; el merge es de Jesús), issue #71.
+Rama `docs/diseno-ui-borrador`, PR #74 (sin merge; el merge es de Jesús), issue #71.
 Actualizado: 2026-12-01.
 
 ## Hecho
@@ -20,7 +20,10 @@ Actualizado: 2026-12-01.
 
 ## Paso actual
 
-Borrador listo para que Jesús lo lea antes de la sesión del 7 de dic.
+Borrador listo (PR #74) para que Jesús lo lea antes de la sesión del 7 de dic. Ya pasó una
+revisión independiente de exactitud contra el código y el REQ; sus cinco observaciones están
+corregidas (lectura a un instante, "ya no disponible" según RN-009 §11, lo que guarda
+`opportunity_outcome`, "sin historial suficiente" y la validación de comercios).
 
 ## Pendiente
 
