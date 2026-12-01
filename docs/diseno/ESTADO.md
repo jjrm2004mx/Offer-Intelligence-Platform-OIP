@@ -1,0 +1,43 @@
+# Estado del diseño de la UI (borrador para el 7 de dic.)
+
+Rama `docs/diseno-ui-borrador`, PR nuevo (sin merge; el merge es de Jesús), issue #71.
+Actualizado: 2026-12-01.
+
+## Hecho
+
+- Lectura de las fuentes, para usar solo datos que el motor ya produce: `src/oip/catalogos.py`,
+  `src/oip/persistencia/tablas.py` y las migraciones `0001` a `0005`, `demo/sql/reporting.sql`
+  (PR #72), las RN-001 a RN-018, la guía de estilo, la arquitectura (§9.2 y §12) y el
+  REQ-2026-0001 v2.9 (§3.3 y §10, parte C).
+- [mapa-de-pantallas.md](mapa-de-pantallas.md): cinco pantallas (Oportunidades, Detalle "cómo
+  se evaluó", Artículos, Revisión manual, Cargas y rechazos), con campos del motor, bocetos y los
+  datos que faltan.
+- [htmx-vs-react.md](htmx-vs-react.md): comparación para este caso; recomienda HTMX.
+- [api-de-lectura.md](api-de-lectura.md): puerto de lectura, endpoints de solo lectura con
+  ejemplos, seguridad y pruebas.
+- [preguntas-para-jesus.md](preguntas-para-jesus.md): 15 decisiones con opciones y
+  recomendación.
+
+## Paso actual
+
+Borrador listo para que Jesús lo lea antes de la sesión del 7 de dic.
+
+## Pendiente
+
+1. Sesión del 7 de dic.: decidir las preguntas, empezando por la 1 (¿la UI propia reemplaza a
+   Metabase como el tablero de la parte C?).
+2. Registrar las respuestas como DEC. Si la UI reemplaza a Metabase: nueva versión del REQ
+   (parte C: §3.3 punto 5, §6, §8 y §10) y de la arquitectura (§9.1 y §12).
+3. Inspección de la parte C y su propuesta de OpenSpec (`oip-analista`, `oip-disenador`), con
+   estos documentos como insumo.
+4. Si se acepta la propuesta del mapa §8, guía de estilo v1.1 con los códigos que hoy no cubre.
+5. Merge de este PR: solo Jesús.
+
+## Avisos
+
+- Solo documentos: ningún cambio en `src/`, `config/`, migraciones ni pruebas.
+- `demo/sql/reporting.sql` vive en el PR #72 (todavía no está en `main`): se cita, no se copia.
+- Las cifras de bocetos y ejemplos son de la demo sintética del Inc. 1; `…` marca un dato que la
+  demo no publica.
+- Cambios futuros que llevan revisión independiente: formato de cifras en `oip.dinero` y desglose
+  de costos (dinero); acceso, autenticación y rol de lectura (seguridad).
