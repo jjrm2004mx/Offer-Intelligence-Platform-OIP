@@ -1,7 +1,33 @@
 # Estado del Inc. 1 "Ver el motor" (para retomar)
 
 Rama `feat/inc1-ver-el-motor`, PR #72 (sin merge; el merge es de Jesús), issue #71.
-Actualizado: 2026-11-30, después del cambio de puerto de Metabase.
+Actualizado: 2026-12-01, después de verificar el puerto configurable (tarea 1 del bloque del
+1 de diciembre).
+
+## Bloque del 2026-12-01
+
+| Tarea | Estado | Dónde |
+|---|---|---|
+| 1. Verificar el puerto configurable | Hecha: todo estaba; no hubo que cambiar código | Este PR (#72) |
+| 2. Reglas fijas del agente (`.github/copilot-instructions.md`) | Pendiente | Rama `chore/copilot-instructions`, PR nuevo |
+| 3. Borrador de diseño de la UI (7 de dic.) | Pendiente | Rama `docs/diseno-ui-borrador`, PR nuevo; estado en `docs/diseno/ESTADO.md` |
+
+Verificación de la tarea 1, sobre el commit `11c833b` (ya en `origin`):
+
+- `demo/inc1.sh` usa `MB_PUERTO="${MB_PUERTO:-3100}"` (número de 1024 a 65535) y `estado`
+  muestra `127.0.0.1:<puerto>` y si está libre, en uso por la demo u ocupado.
+- `demo/metabase/tablero.py` imprime el enlace con el mismo puerto: `tablero` le pasa
+  `MB_PUERTO` al contenedor y se niega si no coincide con el que publica Metabase.
+- `demo/README.md` y `demo/guion-inc1.md` explican `MB_PUERTO=3200` y el túnel
+  `ssh -N -L 3200:127.0.0.1:3200 Agente@10.187.21.30`.
+- Metabase solo se publica en `127.0.0.1` (`--publish "127.0.0.1:${MB_PUERTO}:3000"`); ninguna
+  otra interfaz.
+- La nota `docs/incrementos/inc1-ver-el-motor.md` todavía dice `127.0.0.1:3100`: se corrige junto
+  con lo probado en Rocky (punto 3 de "Qué falta").
+- Pruebas en este equipo (Windows): `ruff` en verde; `pytest` da 6146 que pasan y 19 que fallan
+  por el entorno, ninguna del motor: `time.tzset` no existe en Windows (t09), rutas con `\` y el
+  `bash` de WSL sin distribución (t23), y un archivo local sin seguimiento en `.tmp/oip/` que
+  revisa t05. En la CI (Linux) corren todas.
 
 ## Qué se hizo
 
@@ -23,7 +49,20 @@ Actualizado: 2026-11-30, después del cambio de puerto de Metabase.
 
 Jesús corre los pasos en Rocky (`/home/Agente/oip-pruebas`) con `MB_PUERTO=3200`. `estado`
 ya corrió y mostró el 3100 ocupado. Falta confirmar hasta dónde llegaron `base`, `cargar` y
-`verificar`. `lector`, `metabase` y `tablero` siguen pendientes.
+`verificar`. `lector`, `metabase` y `tablero` siguen pendientes. Desde la raíz del clon:
+
+```bash
+git checkout demo/inc1.sh && git pull --ff-only
+chmod +x demo/inc1.sh
+export MB_PUERTO=3200
+demo/inc1.sh estado       # "cargas: 1" = base y cargar ya corrieron: sigue con verificar
+demo/inc1.sh base         # solo si oip_demo no existe o no tiene cargas
+demo/inc1.sh cargar       # ídem
+demo/inc1.sh verificar    # debe decir COINCIDE
+demo/inc1.sh lector
+demo/inc1.sh metabase
+demo/inc1.sh tablero      # imprime http://localhost:3200/public/dashboard/<id>
+```
 
 ## Qué falta
 
