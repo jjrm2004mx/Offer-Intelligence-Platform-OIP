@@ -1,8 +1,7 @@
 # Estado del Inc. 1 "Ver el motor" (para retomar)
 
 Rama `feat/inc1-ver-el-motor`, PR #72 (sin merge; el merge es de Jesús), issue #71.
-Actualizado: 2026-12-01, después de la tarea 2 del bloque del 1 de diciembre (reglas fijas del
-agente).
+Actualizado: 2026-12-01, al cerrar el bloque del 1 de diciembre (tareas 1 a 3).
 
 ## Bloque del 2026-12-01
 
@@ -10,7 +9,7 @@ agente).
 |---|---|---|
 | 1. Verificar el puerto configurable | Hecha: todo estaba; no hubo que cambiar código | Este PR (#72) |
 | 2. Reglas fijas del agente (`.github/copilot-instructions.md`) | Hecha, sin merge | Rama `chore/copilot-instructions`, PR #73 |
-| 3. Borrador de diseño de la UI (7 de dic.) | En curso | Rama `docs/diseno-ui-borrador`, PR nuevo; estado en `docs/diseno/ESTADO.md` |
+| 3. Borrador de diseño de la UI (7 de dic.) | Hecha, sin merge | Rama `docs/diseno-ui-borrador`, PR #74; estado en `docs/diseno/ESTADO.md` |
 
 Verificación de la tarea 1, sobre el commit `11c833b` (ya en `origin`):
 
