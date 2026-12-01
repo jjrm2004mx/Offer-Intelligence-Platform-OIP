@@ -1,7 +1,8 @@
 # Estado del Inc. 1 "Ver el motor" (para retomar)
 
 Rama `feat/inc1-ver-el-motor`, PR #72 (sin merge; el merge es de Jesús), issue #71.
-Actualizado: 2026-12-01, al cerrar el bloque del 1 de diciembre (tareas 1 a 3).
+Actualizado: 2026-12-01, después de la prueba en Rocky (corrección del puerto publicado en
+`tablero`).
 
 ## Bloque del 2026-12-01
 
@@ -42,14 +43,27 @@ Verificación de la tarea 1, sobre el commit `11c833b` (ya en `origin`):
   - `metabase` se detiene si el puerto está ocupado y vuelve a crear el contenedor si existía
     con otro puerto.
   - `tablero` imprime el enlace con ese puerto y se niega si no coincide con el de Metabase.
-  - Se probó con `podman`, `ss` y `curl` simulados en Git Bash; falta la prueba en Rocky.
+  - Se probó con `podman`, `ss` y `curl` simulados en Git Bash. La simulación no detectó que la
+    plantilla `{{.HostIp}}` no existe en el podman de Rocky: se vio en Rocky y se corrigió a
+    `{{.HostIP}}` (y sin ocultar el error de `podman container inspect`).
 
 ## En qué paso vamos
 
-Jesús corre los pasos en Rocky (`/home/Agente/oip-pruebas`) con `MB_PUERTO=3200`. `estado`
-ya corrió y mostró el 3100 ocupado. Falta confirmar hasta dónde llegaron `base`, `cargar` y
-`verificar`. `lector`, `metabase` y `tablero` siguen pendientes. Siempre desde el clon (desde
-`~` git dice "no es un repositorio git"):
+En Rocky (2026-12-01, `MB_PUERTO=3200`) la cadena llegó hasta `tablero`: `verificar` dio
+COINCIDE, `lector` terminó bien y Metabase responde en `127.0.0.1:3200`. `tablero` se negó con
+"publicado en ningún puerto": la plantilla de `podman container inspect` usaba `{{.HostIp}}`, que
+el podman de Rocky no conoce (el campo es `HostIP`; `HostIp` llegó después, podman#29164), y el
+error quedaba oculto. Ya está corregido en `demo/inc1.sh`. Metabase sigue arriba, así que basta
+con actualizar el clon y correr `estado` y `tablero`:
+
+```bash
+cd /home/Agente/oip-pruebas && git checkout demo/inc1.sh && git pull --ff-only && chmod +x demo/inc1.sh
+export MB_PUERTO=3200
+demo/inc1.sh estado       # "publicado en 127.0.0.1:3200" y "en uso por oip-demo-metabase (la demo)"
+demo/inc1.sh tablero      # imprime http://localhost:3200/public/dashboard/<id>
+```
+
+Desde cero, siempre desde el clon (desde `~` git dice "no es un repositorio git"):
 
 ```bash
 cd /home/Agente/oip-pruebas && git status --short --branch   # rama feat/inc1-ver-el-motor
@@ -61,19 +75,16 @@ demo/inc1.sh cargar       # ídem
 demo/inc1.sh verificar && demo/inc1.sh lector && demo/inc1.sh metabase && demo/inc1.sh tablero
 ```
 
-La última línea se detiene en el primer paso que falle; `tablero` imprime
-`http://localhost:3200/public/dashboard/<id>`.
+La última línea se detiene en el primer paso que falle.
 
 ## Qué falta
 
-1. Que `verificar` diga COINCIDE en Rocky. Si no: alto, comparar contra la tabla de
-   `README.md` y explicar la diferencia; no ajustar los datos sin avisar.
-2. `lector`, `metabase` y `tablero` con `MB_PUERTO=3200`. Después, abrir el tablero por el túnel
+1. `tablero` con la corrección de la plantilla. Después, abrir el tablero por el túnel
    `ssh -N -L 3200:127.0.0.1:3200 Agente@10.187.21.30`.
-3. Actualizar `docs/incrementos/inc1-ver-el-motor.md` con lo probado en Rocky y el resultado
+2. Actualizar `docs/incrementos/inc1-ver-el-motor.md` con lo probado en Rocky y el resultado
    (sin contraseñas). Después, commit y push.
-4. Que Jesús decida el pendiente de seguridad: `REVOKE` en `oip` o una regla en `pg_hba.conf`.
-5. Merge del PR #72: solo Jesús.
+3. Que Jesús decida el pendiente de seguridad: `REVOKE` en `oip` o una regla en `pg_hba.conf`.
+4. Merge del PR #72: solo Jesús.
 
 ## Avisos para los pasos que faltan
 

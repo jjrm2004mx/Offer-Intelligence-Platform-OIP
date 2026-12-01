@@ -55,11 +55,12 @@ existe_secreto() { podman secret inspect "$1" >/dev/null 2>&1; }
 paso() { printf '\n== %s\n' "$*"; }
 # Algo escucha en ese puerto (en 127.0.0.1 o en otra interfaz).
 puerto_ocupado() { [[ -n "$(ss -Hltn "sport = :${MB_PUERTO}")" ]]; }
-# "127.0.0.1:<puerto>" que publica el contenedor de Metabase, aunque esté detenido.
+# "127.0.0.1:<puerto>" que publica el contenedor de Metabase, aunque esté detenido. La plantilla
+# usa el campo de Go (HostIP): {{.HostIp}} solo existe en podman reciente (podman#29164).
 puerto_publicado() {
     podman container inspect --format \
-        '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}' \
-        "${MB_CONTENEDOR}" 2>/dev/null || true
+        '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostIP}}:{{.HostPort}}{{end}}{{end}}' \
+        "${MB_CONTENEDOR}" || true
 }
 
 estado() {
