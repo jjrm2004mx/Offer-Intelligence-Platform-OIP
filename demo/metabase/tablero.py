@@ -7,6 +7,8 @@ Corre dentro de la imagen del Core, en la red oip-core (lo lanza ``demo/inc1.sh 
   esquema ``reporting`` (DEC-180).
 - Vuelve a crear las preguntas y el tablero (idempotente: archiva los anteriores de su
   colección) y crea el enlace público del tablero.
+- El enlace impreso usa ``MB_PUERTO`` (3100 si no viene), el puerto que publica Metabase en
+  127.0.0.1 del servidor; ``demo/inc1.sh tablero`` se lo pasa al contenedor.
 
 Las contraseñas llegan como podman secrets montados en ``/run/secrets`` y nunca se imprimen
 (RNF-8). Solo habla con Metabase por la red interna: ninguna llamada sale a internet.
@@ -15,6 +17,7 @@ Las contraseñas llegan como podman secrets montados en ``/run/secrets`` y nunca
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -23,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 METABASE = "http://oip-demo-metabase:3000"
+PUERTO = os.environ.get("MB_PUERTO", "3100")
 ADMIN = "admin@oip-demo.local"
 NOMBRE_BASE = "OIP demo (solo lectura)"
 COLECCION = "OIP – DEMO"
@@ -224,7 +228,7 @@ def main() -> int:
     )
     mb.llamar("PUT", f"/api/dashboard/{tablero['id']}", {"dashcards": tarjetas})
     enlace = mb.llamar("POST", f"/api/dashboard/{tablero['id']}/public_link")
-    print(f"Tablero listo: http://localhost:3100/public/dashboard/{enlace['uuid']}")
+    print(f"Tablero listo: http://localhost:{PUERTO}/public/dashboard/{enlace['uuid']}")
     return 0
 
 

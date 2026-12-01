@@ -3,6 +3,12 @@
 Para quien presenta. Lenguaje de negocio. Antes de empezar: el túnel abierto y el tablero
 **"OIP – DEMO (datos de muestra)"** en pantalla.
 
+**Preparación (solo quien presenta, no se dice en la demo).** Metabase usa el puerto 3100 del
+servidor. Si está ocupado, se levanta en otro con `MB_PUERTO=3200 demo/inc1.sh metabase` (y el
+mismo valor en `tablero`; ver `demo/README.md`). El túnel lleva ese puerto en los dos lados:
+`ssh -N -L 3200:127.0.0.1:3200 Agente@10.187.21.30`, y el tablero se abre en
+`http://localhost:3200/public/dashboard/...`, el enlace que imprimió `tablero`.
+
 ## 0:00 – 0:30 · De qué se trata
 
 > "Esto es OIP por dentro. Le dimos al sistema una lista de ofertas de tiendas de Estados

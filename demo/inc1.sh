@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # Demo del Inc. 1 "Ver el motor" (issue #71; docs/incrementos/inc1-ver-el-motor.md).
 #
-#   demo/inc1.sh estado      git, imagen, migración y oip_demo (no cambia nada)
+#   demo/inc1.sh estado      git, imagen, migración, oip_demo y el puerto (no cambia nada)
 #   demo/inc1.sh base        crea oip_demo si no existe, la migra y registra la configuración
 #   demo/inc1.sh cargar      carga demo/datos/inc1-ver-el-motor.jsonl a un instante fijo
 #   demo/inc1.sh verificar   compara lo cargado con lo esperado (demo/README.md)
 #   demo/inc1.sh lector      vistas reporting.* y el rol de solo lectura oip_demo_lector
-#   demo/inc1.sh metabase    levanta Metabase en 127.0.0.1:3100
+#   demo/inc1.sh metabase    levanta Metabase en 127.0.0.1:<MB_PUERTO>
 #   demo/inc1.sh tablero     arma el tablero e imprime su enlace
 #   demo/inc1.sh apagar      detiene Metabase (conserva todo)
 #   demo/inc1.sh borrar      borra TODO lo de la demo (no toca oip)
+#
+# MB_PUERTO: puerto de Metabase, siempre en 127.0.0.1 (3100 si no se da). Si está ocupado, usa
+# otro con el mismo valor en estado, metabase y tablero (o export MB_PUERTO=3200 una vez):
+#   MB_PUERTO=3200 demo/inc1.sh metabase
 #
 # Reglas (CLAUDE.md §2): solo la base oip_demo; nunca la base oip, su volumen oip-db-datos, el
 # secreto oip_db_password ni ~/oip/respaldos. Ninguna contraseña se imprime: viven en podman
@@ -30,7 +34,12 @@ INSTANTE_CARGA="2026-11-30T09:00:00-08:00"
 
 MB_CONTENEDOR=oip-demo-metabase
 MB_VOLUMEN=oip-demo-metabase-datos
-MB_PUERTO=3100
+# Siempre en 127.0.0.1 (DEC-178); solo cambia el número.
+MB_PUERTO="${MB_PUERTO:-3100}"
+if [[ ! "${MB_PUERTO}" =~ ^[1-9][0-9]{3,4}$ ]] || (( MB_PUERTO < 1024 || MB_PUERTO > 65535 )); then
+    echo "MB_PUERTO: un número de 1024 a 65535 (3100 si no se da)" >&2
+    exit 2
+fi
 MB_IMAGEN="docker.io/metabase/metabase:v0.65.7.4@sha256:ded17382dc43fc267958010035f61b0e446cf715edc943ec3df49dd30a20e611"
 SECRETOS=(oip_demo_lector_password oip_demo_mb_admin_password oip_demo_mb_cifrado)
 ETIQUETA="oip.demo=inc1"
@@ -44,6 +53,14 @@ existe_base() {
 }
 existe_secreto() { podman secret inspect "$1" >/dev/null 2>&1; }
 paso() { printf '\n== %s\n' "$*"; }
+# Algo escucha en ese puerto (en 127.0.0.1 o en otra interfaz).
+puerto_ocupado() { [[ -n "$(ss -Hltn "sport = :${MB_PUERTO}")" ]]; }
+# "127.0.0.1:<puerto>" que publica el contenedor de Metabase, aunque esté detenido.
+puerto_publicado() {
+    podman container inspect --format \
+        '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}' \
+        "${MB_CONTENEDOR}" 2>/dev/null || true
+}
 
 estado() {
     paso "Repo"
@@ -61,11 +78,19 @@ estado() {
     else
         echo "no existe (la crea: demo/inc1.sh base)"
     fi
-    paso "Puerto ${MB_PUERTO}"
-    if ss -ltn "sport = :${MB_PUERTO}" | grep -q LISTEN; then
-        echo "OCUPADO"
-    else
+    paso "Puerto de Metabase: 127.0.0.1:${MB_PUERTO} (MB_PUERTO; 3100 si no se da)"
+    local publicado=""
+    if podman container exists "${MB_CONTENEDOR}"; then
+        publicado="$(puerto_publicado)"
+        echo "${MB_CONTENEDOR} ya existe, publicado en ${publicado:-ningún puerto}"
+    fi
+    if ! puerto_ocupado; then
         echo "libre"
+    elif [[ "${publicado}" == "127.0.0.1:${MB_PUERTO}" && "$(podman container inspect \
+            --format '{{.State.Running}}' "${MB_CONTENEDOR}")" == "true" ]]; then
+        echo "en uso por ${MB_CONTENEDOR} (la demo)"
+    else
+        echo "OCUPADO por otro servicio: usa otro, por ejemplo MB_PUERTO=3200 demo/inc1.sh estado"
     fi
 }
 
@@ -178,10 +203,21 @@ metabase() {
     for s in "${SECRETOS[@]}"; do
         existe_secreto "${s}" || { echo "falta el secreto ${s}: demo/inc1.sh lector" >&2; exit 1; }
     done
+    if podman container exists "${MB_CONTENEDOR}" \
+            && [[ "$(puerto_publicado)" != "127.0.0.1:${MB_PUERTO}" ]]; then
+        # Su configuración vive en el volumen ${MB_VOLUMEN}: recrear el contenedor no la toca.
+        paso "${MB_CONTENEDOR} estaba en '$(puerto_publicado)': se vuelve a crear en 127.0.0.1:${MB_PUERTO}"
+        podman rm -f "${MB_CONTENEDOR}" >/dev/null
+    fi
     if podman container exists "${MB_CONTENEDOR}"; then
         paso "Arrancando ${MB_CONTENEDOR} (ya existía)"
         podman start "${MB_CONTENEDOR}" >/dev/null
     else
+        if puerto_ocupado; then
+            echo "127.0.0.1:${MB_PUERTO} está ocupado por otro servicio. Usa otro puerto, por ejemplo:" >&2
+            echo "  MB_PUERTO=3200 demo/inc1.sh metabase" >&2
+            exit 1
+        fi
         paso "Imagen de Metabase (fijada por digest)"
         podman image exists "${MB_IMAGEN}" || podman pull "${MB_IMAGEN}"
         podman volume exists "${MB_VOLUMEN}" \
@@ -216,11 +252,21 @@ metabase() {
 
 tablero() {
     podman container exists "${MB_CONTENEDOR}" || { echo "primero: demo/inc1.sh metabase" >&2; exit 1; }
+    local publicado
+    publicado="$(puerto_publicado)"
+    if [[ "${publicado}" != "127.0.0.1:${MB_PUERTO}" ]]; then
+        echo "Metabase está publicado en ${publicado:-ningún puerto}, no en 127.0.0.1:${MB_PUERTO}." >&2
+        echo "Usa el mismo puerto que en metabase: MB_PUERTO=${publicado##*:} demo/inc1.sh tablero" >&2
+        exit 1
+    fi
+    # MB_PUERTO solo sirve para que el enlace impreso apunte al puerto correcto.
     podman run --rm --network oip-core --read-only --security-opt no-new-privileges \
+        --env "MB_PUERTO=${MB_PUERTO}" \
         --secret oip_demo_lector_password,type=mount,target=/run/secrets/oip_demo_lector_password \
         --secret oip_demo_mb_admin_password,type=mount,target=/run/secrets/oip_demo_mb_admin_password \
         --volume "${raiz}/demo/metabase:/tablero:ro,Z" \
         localhost/oip-core:latest python /tablero/tablero.py
+    echo "Túnel desde Windows: ssh -N -L ${MB_PUERTO}:127.0.0.1:${MB_PUERTO} ${USER:-$(id -un)}@<servidor>"
 }
 
 apagar() {
@@ -252,7 +298,7 @@ borrar() {
 case "${1:-}" in
     estado|base|cargar|verificar|lector|metabase|tablero|apagar|borrar) "$1" ;;
     *)
-        sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

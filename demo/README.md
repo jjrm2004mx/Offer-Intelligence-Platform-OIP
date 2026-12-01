@@ -21,12 +21,12 @@ cd /home/Agente/oip-pruebas
 git fetch origin && git switch feat/inc1-ver-el-motor && git pull --ff-only
 chmod +x demo/inc1.sh            # por si el clon no conserva el permiso
 
-demo/inc1.sh estado              # 1. git, imagen, migración en head y oip_demo
+demo/inc1.sh estado              # 1. git, imagen, migración en head, oip_demo y el puerto
 demo/inc1.sh base                # 2. crea oip_demo si falta, la migra y registra la configuración
 demo/inc1.sh cargar              # 3. oip cargar del archivo de demo a 2026-11-30T09:00-08:00
 demo/inc1.sh verificar           # 4. debe decir COINCIDE; si no, alto y revisar
 demo/inc1.sh lector              # 5. secretos, vistas reporting.* y rol de solo lectura
-demo/inc1.sh metabase            # 6. Metabase en 127.0.0.1:3100
+demo/inc1.sh metabase            # 6. Metabase en 127.0.0.1:$MB_PUERTO (3100 si no se da)
 demo/inc1.sh tablero             # 7. imprime el enlace del tablero
 ```
 
@@ -38,14 +38,33 @@ demo/inc1.sh tablero             # 7. imprime el enlace del tablero
 - Metabase guarda su configuración en H2, dentro de su propio volumen
   (`oip-demo-metabase-datos`), y entra a `oip_demo` como `oip_demo_lector` por la red `oip-core`.
 
+### Si el puerto 3100 está ocupado
+
+`estado` dice qué puerto usa Metabase y si está libre, en uso por la demo u ocupado por otro
+servicio. Para usar otro, da `MB_PUERTO` con el **mismo valor** en `estado`, `metabase` y
+`tablero` (o `export MB_PUERTO=3200` una vez en la sesión). Siempre queda en `127.0.0.1`:
+
+```bash
+MB_PUERTO=3200 demo/inc1.sh estado
+MB_PUERTO=3200 demo/inc1.sh metabase
+MB_PUERTO=3200 demo/inc1.sh tablero
+```
+
+Si el contenedor de Metabase ya existía con otro puerto, `metabase` lo vuelve a crear en el
+nuevo; su configuración sigue en el volumen. `tablero` se niega si el puerto no coincide con el
+que publica Metabase, para no imprimir un enlace equivocado.
+
 ## Abrir el tablero desde Windows
 
+El túnel lleva el mismo puerto en los dos lados (3100, o el de `MB_PUERTO`):
+
 ```powershell
-ssh -N -L 3100:127.0.0.1:3100 Agente@10.187.21.30
+ssh -N -L 3100:127.0.0.1:3100 Agente@10.187.21.30     # puerto por omisión
+ssh -N -L 3200:127.0.0.1:3200 Agente@10.187.21.30     # con MB_PUERTO=3200
 ```
 
 Con el túnel abierto, abre en el navegador el enlace que imprimió `demo/inc1.sh tablero`
-(`http://localhost:3100/public/dashboard/<id>`). Es de solo lectura y no pide usuario. Fuera
+(`http://localhost:<puerto>/public/dashboard/<id>`). Es de solo lectura y no pide usuario. Fuera
 del túnel no existe: Metabase solo escucha en `127.0.0.1` de Rocky (DEC-178).
 
 ## Resultados esperados
