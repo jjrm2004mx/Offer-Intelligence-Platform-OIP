@@ -5,13 +5,17 @@
 # - La URL va sin contraseña; la contraseña sale del podman secret montado (RNF-8,
 #   design.md §5): oip.persistencia.repositorios.conexion.url_de_conexion.
 # - Antes de arrancarlo: respaldo con pg_dump y etiqueta :rollback-<fecha> de la imagen
-#   (docs/operacion/runbook.md). El servicio HTTP de la parte C (oip-api) llevará
-#   Requires=oip-migraciones.service y After=oip-migraciones.service.
+#   (docs/operacion/runbook.md). Cuando exista el servicio HTTP de la parte C (oip-api), se
+#   evaluará Requisite=oip-migraciones.service + After=oip-migraciones.service (que no lance
+#   las migraciones, solo exija que ya corrieron) y una dependencia directa de oip-db; hay que
+#   probarlo en systemd 257 antes de adoptarlo (T23-1, #34).
 # - Sin [Install] a propósito: no corre sola al arrancar el host; se lanza a mano después del
 #   respaldo (systemctl --user start oip-migraciones).
 [Unit]
 Description=OIP: migraciones de la base (una sola ejecución)
-Requires=oip-db.service
+# Wants= y no Requires=: con Requires=, `restart oip-db` reiniciaba también esta unidad
+# (RemainAfterExit=yes) y corría `upgrade head` sin el respaldo de §1.5 (T23-1, #34).
+Wants=oip-db.service
 After=oip-db.service
 
 [Container]

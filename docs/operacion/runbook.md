@@ -134,6 +134,15 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
    journalctl --user -u oip-migraciones --no-pager -n 50
    ```
 
+   `oip-migraciones` depende de `oip-db` con `Wants=` + `After=`, no con `Requires=` (T23-1,
+   #34). Por eso:
+
+   - Reiniciar `oip-db` (`systemctl --user restart oip-db`) **ya no vuelve a migrar**.
+   - El `status` de `oip-migraciones` puede seguir en `active (exited)` aunque `oip-db` se haya
+     reiniciado o caído después; solo dice que la última migración terminó bien.
+   - Tras reiniciar el host, `oip-migraciones` no corre sola (no tiene `[Install]`): las
+     migraciones se lanzan a mano, **después del respaldo** del paso 3.
+
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
    (debe decir `0005_tab12_por_observacion (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
