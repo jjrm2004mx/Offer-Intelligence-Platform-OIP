@@ -39,7 +39,16 @@ Reglas que fija aquí la parte B:
   (R-20, RNF-11, DEC-181): solo números de renglón, tipos, motivos y nombres de campo. La
   única excepción es ``citiesToRegister``: los **códigos** de ciudad que dieron ``CIUDAD
   NO CONFIGURADA``, que el reporte pide dar de alta (REQ §6), y los **códigos** de
-  ``taxLocation`` de ``unknownTaxLocations`` (DEC-292 punto 2, abajo).
+  ``taxLocation`` de ``unknownTaxLocations`` (DEC-292 punto 2, abajo). Los dos se exponen
+  solo si son un código válido (DEC-303): ``^[a-z0-9]+([_-][a-z0-9]+)*$`` y a lo más 64
+  caracteres. Si no, la ciudad no entra en ``citiesToRegister`` (el renglón ya está en
+  ``rejections``) y el aviso de ubicación lleva el renglón con ``taxLocation`` en ``null``.
+- **Costo de compra que no cabe** (DEC-304): una observación de un origen de compra cuyo
+  costo de compra (``costo_compra``: precio, impuesto, envío y recogida, como lo guarda la
+  evaluación) pasa de ``TOPE_MONTO`` (``numeric(12,2)``, CTR-02) se rechaza en su renglón
+  con ``PRECIO INVÁLIDO``, como la última barrera de ``price.current`` (DEC-274), antes de
+  guardarla: así la carga no se cae al evaluar y deja su reporte. Una ficha de Amazon no se
+  evalúa como oferta (DEC-203) y no pasa por este tope.
 - **Ubicación de impuesto desconocida** (DEC-292 punto 2): una observación guardada cuyo
   ``taxLocation`` viene y no está en PAR-07 (``taxes.locations``) sigue usando la tasa de
   respaldo (DEC-220), pero el reporte la avisa en ``unknownTaxLocations`` con su renglón y
@@ -82,6 +91,7 @@ from pydantic.alias_generators import to_camel
 
 from oip.catalogos import Identificacion, MotivoRechazo, TipoRegistro, motivo_campo_faltante
 from oip.configuracion import Configuracion
+from oip.dinero import cabe_en_monto
 from oip.entradas._archivos import (
     CAMPO_TIPO,
     ErrorDeArchivo,
@@ -103,6 +113,7 @@ from oip.entradas.capturas import (
 from oip.entradas.capturas import motivo_de_rechazo as motivo_de_captura
 from oip.entradas.contrato import Observacion, gtin_valido
 from oip.entradas.validacion import url_autorizada, url_canonica, validar
+from oip.evaluacion.canales import costo_compra
 from oip.evaluacion.contexto import ObservacionRegistrada
 from oip.persistencia.ensamblador import evaluar_carga, reevaluar_carga
 from oip.persistencia.repositorios import (
@@ -145,6 +156,18 @@ _TIPO_DESCONOCIDO = MotivoRechazo.TIPO_DE_REGISTRO_DESCONOCIDO.value
 _PRECIO_INVALIDO = MotivoRechazo.PRECIO_INVALIDO.value
 _CIUDAD_NO_CONFIGURADA = MotivoRechazo.CIUDAD_NO_CONFIGURADA.value
 
+#: Código que el reporte puede devolver (DEC-303): el patrón ``Codigo`` de la configuración
+#: y a lo más ``_LARGO_CODIGO`` caracteres.
+_CODIGO = re.compile(r"[a-z0-9]+(?:[_-][a-z0-9]+)*")
+_LARGO_CODIGO = 64
+
+
+def _codigo_expuesto(texto: str | None) -> str | None:
+    """``texto`` si es un código que el reporte puede devolver (DEC-303); si no, ``None``."""
+    if type(texto) is not str or len(texto) > _LARGO_CODIGO:
+        return None
+    return texto if _CODIGO.fullmatch(texto) else None
+
 
 # --- Reporte de carga (CTR-05) ------------------------------------------------------------
 
@@ -161,10 +184,11 @@ class RechazoDelReporte:
 @dataclasses.dataclass(frozen=True, slots=True)
 class AvisoUbicacion:
     """Aviso del reporte (DEC-292 punto 2): el renglón de una observación guardada y su
-    ``taxLocation``, que no está en PAR-07 (se usa la tasa de respaldo, DEC-220)."""
+    ``taxLocation``, que no está en PAR-07 (se usa la tasa de respaldo, DEC-220). La
+    ubicación es ``None`` si no es un código válido (DEC-303): el aviso va sin el código."""
 
     renglon: int
-    ubicacion: str
+    ubicacion: str | None
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -590,11 +614,15 @@ class _Proceso:
             motivo = validacion.motivo_rechazo or _TIPO_DESCONOCIDO  # Validacion lleva uno
             ciudad = None
             if motivo == _CIUDAD_NO_CONFIGURADA:
-                ciudad = str(datos.get("pickupLocation")).strip()
+                ciudad = _codigo_expuesto(str(datos.get("pickupLocation")).strip())
             self._rechazar(numero, tipo, motivo, validacion.campo, ciudad)
             return
         if observacion.blocked:
             # Arquitectura §8: una consulta bloqueada no genera observación (DEC-274, lectura).
+            return
+        if self._costo_no_cabe(observacion):
+            # DEC-304: rechazo controlado antes de guardar (como DEC-274).
+            self._rechazar(numero, tipo, _PRECIO_INVALIDO)
             return
         nueva = self._observacion_nueva(observacion)
         try:
@@ -610,7 +638,21 @@ class _Proceso:
             self.nuevas.append(nueva.registrada.id)
             ubicacion = observacion.tax_location
             if ubicacion is not None and ubicacion not in self.config.taxes.locations:
-                self.ubicaciones_desconocidas.append(AvisoUbicacion(numero, ubicacion))
+                self.ubicaciones_desconocidas.append(
+                    AvisoUbicacion(numero, _codigo_expuesto(ubicacion))
+                )
+
+    def _costo_no_cabe(self, observacion: Observacion) -> bool:
+        """``True`` si la observación de un origen de compra tiene un costo de compra que no
+        cabe en ``numeric(12,2)`` (DEC-304). Si el precio o el envío ya no caben en su
+        columna, decide la última barrera del repositorio con su campo (DEC-274)."""
+        if observacion.es_ficha_amazon:
+            return False  # DEC-203: no se evalúa como oferta
+        envio = observacion.shipping.to_me_cost if observacion.shipping is not None else None
+        if not all(cabe_en_monto(m) for m in (observacion.price.current, envio) if m is not None):
+            return False
+        costo = costo_compra(observacion, self.config)
+        return costo is not None and not cabe_en_monto(costo.total)
 
     def _observacion_nueva(self, observacion: Observacion) -> ObservacionNueva:
         url = url_canonica(observacion.product_url)
@@ -700,7 +742,8 @@ class _Proceso:
             return
         if isinstance(captura, ComparableLocal):
             if captura.city not in self.config.private_sellers.cities:
-                self._rechazar(numero, tipo, _CIUDAD_NO_CONFIGURADA, ciudad=captura.city)
+                ciudad = _codigo_expuesto(captura.city)
+                self._rechazar(numero, tipo, _CIUDAD_NO_CONFIGURADA, ciudad=ciudad)
                 return
         id_producto, producto, identificadores = self._producto_de_captura(tipo, captura)
         nueva = CapturaNueva(

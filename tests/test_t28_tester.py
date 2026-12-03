@@ -348,7 +348,8 @@ def test_dec_292_2_el_aviso_coincide_con_la_tasa_que_se_usa():
         assert (i in avisadas) is (not en_par07), datos["taxLocation"]
         if i in avisadas:
             assert tasa == impuestos.fallback_rate_pct == D("7.75")
-    assert avisadas == {3: "CHULA_VISTA", 4: "chula-vista", 6: "zona_inexistente"}
+    # DEC-303 (T30): "CHULA_VISTA" no es un código válido; se avisa el renglón sin el código.
+    assert avisadas == {3: None, 4: "chula-vista", 6: "zona_inexistente"}
 
 
 def test_dec_292_2_por_csv_y_por_la_cli(tmp_path):

@@ -528,7 +528,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T28. **Estimación:** 3 h.
 - **DoD:** común.
 
-- [ ] 30.1 Normalizar el exponente, controlar el desborde y filtrar los códigos del reporte, y verificar sus pruebas
+- [x] 30.1 Normalizar el exponente, controlar el desborde y filtrar los códigos del reporte, y verificar sus pruebas
 
 ## 31. T31 — `canal_elegido` y `nivel` coherentes con el estado (DEC-306, DEC-309)
 
