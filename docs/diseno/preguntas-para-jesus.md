@@ -4,21 +4,24 @@
 interfaz propia de OIP: primero las **4 esenciales** y debajo las demás, cada una con opciones
 y una recomendación. Salen de [mapa-de-pantallas.md](mapa-de-pantallas.md),
 [htmx-vs-react.md](htmx-vs-react.md) y [api-de-lectura.md](api-de-lectura.md).
-**Estado:** BORRADOR · 2026-12-01 · issue #71. Incluye las posturas de Jesús del 1 de dic.
+**Estado:** BORRADOR · 2026-12-03 · issue #71. Incluye las posturas de Jesús del 1 y 3 de dic.
 **Después de la sesión:** cada respuesta se registra como DEC en
-`docs/proceso/registro-de-decisiones.md` y entra por el proceso (REQ, inspección, OpenSpec).
+`docs/proceso/registro-de-decisiones.md` y el incremento de la UI se describe en una nota de
+alcance con pruebas, sin el proceso formal.
 
 **Ya decidido, no se vuelve a abrir:** la guía de estilo (DEC-184 a DEC-190), los niveles y su
 orden (RN-009), el formato de las cifras (DEC-060) y que nada consulta comercios desde la casa
 (DEC-041).
 
-**Posturas de Jesús (2026-12-01), ya reflejadas abajo:**
+**Posturas de Jesús (2026-12-01 y 2026-12-03), ya reflejadas abajo:**
 
 - La UI propia reemplaza a Metabase como tablero de la parte C y Metabase queda como puente
   hasta la UI v1, sin nueva versión del REQ ni de la arquitectura (decisión 4).
 - El desglose de costos se recalcula al leer, con el motor puro (decisión 3).
 - FastAPI frente a la prueba que fija las dependencias es decisión de Jesús; si la aprueba, la
-  prueba se actualiza en el mismo PR de la UI, con la justificación (decisión 2).
+  prueba se actualiza en el mismo PR de la UI, con la justificación (decisión 2). El 2026-12-03
+  Jesús se inclina por la opción a (FastAPI, Uvicorn y Jinja2 sin extras; `httpx` solo en
+  `[dev]`). Sigue siendo una postura, no una DEC, hasta la sesión del 7 de dic.
 - La evaluación vigente con cualquier resultado y los 6 códigos sin estilo entran en la UI v1
   (preguntas 7 y 13).
 - "Ya no disponible" pasa a la pista de datos (scraper) y no bloquea la UI (al final).
@@ -39,7 +42,8 @@ VPN.
 `tests/test_t01_tester.py` fija la lista exacta de dependencias de la parte B (`pydantic`,
 `pyyaml`, `sqlalchemy`, `psycopg`, `alembic`, `tzdata`) y prohíbe clientes HTTP, directos y
 transitivos (RNF-6, DEC-173). Todo servidor web fuera de la biblioteca estándar cambia esa
-lista. **Es decisión de Jesús.**
+lista. **Es decisión de Jesús.** Postura del 2026-12-03: se inclina por la opción a (no es una
+DEC hasta el 7 de dic.).
 
 | Opción | Qué entra | A favor | En contra |
 |---|---|---|---|

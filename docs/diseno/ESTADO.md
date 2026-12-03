@@ -1,7 +1,7 @@
 # Estado del diseño de la UI (borrador para el 7 de dic.)
 
 Rama `docs/diseno-ui-borrador`, PR #74 (sin merge; el merge es de Jesús), issue #71.
-Actualizado: 2026-12-01.
+Actualizado: 2026-12-03.
 
 ## Hecho
 
@@ -22,6 +22,9 @@ Actualizado: 2026-12-01.
   versión del REQ ni de la arquitectura); el desglose se recalcula al leer con el motor puro;
   FastAPI es decisión suya; "ya no disponible" pasa a la pista de datos; la evaluación vigente y
   los 6 códigos sin estilo entran en la UI v1.
+- Postura de Jesús del 3 de dic. ya incorporada: se inclina por la opción a de la decisión 2
+  (FastAPI, Uvicorn y Jinja2 sin extras; `httpx` solo en `[dev]`); sigue siendo postura, no DEC,
+  hasta la sesión del 7 de dic.
 
 ## Paso actual
 
@@ -36,8 +39,12 @@ corregidas (lectura a un instante, "ya no disponible" según RN-009 §11, lo que
 2. Registrar las respuestas como DEC. La de Metabase va con el número del borrador (DEC-299) si
    sigue libre; sin nueva versión del REQ ni de la arquitectura (el REQ se actualiza después,
    solo si hace falta).
-3. Inspección de la parte C y su propuesta de OpenSpec (`oip-analista`, `oip-disenador`), con
-   estos documentos como insumo.
+3. Nota de alcance de la UI v1 con sus pruebas (sin REQ, inspección ni OpenSpec), con estos
+   documentos como insumo.
+   - La prueba `tests/test_t01_tester.py` (lista fija de dependencias) se actualiza en el PR de
+     la UI, no en este PR. Debe seguir los extras de las dependencias declaradas:
+     `fastapi[standard]` traería `httpx`, `requests` y `urllib3` sin que la prueba actual falle.
+     No se pueden prohibir los extras: `psycopg[binary]` ya usa uno.
 4. Si se acepta la propuesta del mapa §8, guía de estilo v1.1 con los códigos que hoy no cubre.
 5. Merge de este PR: solo Jesús.
 

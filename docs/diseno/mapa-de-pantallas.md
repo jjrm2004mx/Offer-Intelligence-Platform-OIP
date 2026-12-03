@@ -2,8 +2,9 @@
 
 **Qué es:** el borrador de las pantallas de la primera interfaz propia de OIP, para la sesión de
 diseño del **7 de diciembre de 2026**. Solo lectura y solo con datos que el motor **ya guarda**.
-No es un REQ ni una spec: lo que se decida entra después por el proceso (REQ, inspección y
-OpenSpec, `docs/proceso/flujo-general.md`).
+No es un REQ ni una spec. El proceso formal (REQ, inspección, OpenSpec) está congelado para
+los incrementos: lo que se decida entra como una nota de alcance con pruebas en
+`docs/incrementos/`, como el Inc. 1 (issue #71).
 **Estado:** BORRADOR · 2026-12-01 · issue #71.
 **Fuentes leídas:** `src/oip/catalogos.py` (códigos), `src/oip/persistencia/tablas.py` y
 `migrations/versions/0001` a `0005` (tablas; `head` = `0005_tab12_por_observacion`),
