@@ -483,6 +483,14 @@ Origen: observaciones abiertas del issue de pendientes #34 (REQ-2026-0001 parte 
 | DEC-311 | **Observaciones de T13** (#34, comentario 7176489180), con la recomendación del tester. (1) El marcador `scenario("B9")` de `tests/test_t25_tester.py` pasa a `"B9 (base)"`, el ID de la matriz. (2) `MATERIAL PELIGROSO` es marca del canal Amazon (`evaluation_channel.marks`, no `registro.marcas`) y se agrega a la lista de DEC-267. (3) Se agrega la ubicación `po_box_san_diego: 7.75` a `tests/fixtures/config/base.yaml` y a `config/oip-config.yaml`, y B4 la usa, para que una prueba ejercite la regla del PO Box. (4) La prueba de temporada de juguetes de `test_t13_canales.py` queda como está. (5) Para la trazabilidad de CMP-13 a CMP-15: T13 se cerró sin código productivo, porque B4, B9 (base), B21 y B25 ya se cumplían desde T11, T24 y T25; el PR #51 solo agregó pruebas. | VIGENTE (Jesús, 2026-12-03) | T13, PR #51. REQ §5 (Impuesto, PO Box), DEC-220, S-07 | `tests/test_t25_tester.py`, DEC-267, `base.yaml`, `config/oip-config.yaml`, pruebas de B4 |
 | DEC-312 | **`.gitattributes` fuerza LF en `*.container` y `*.sh`** (`text eol=lf`). El primer despliegue de T23-1 en Rocky copió el `.container` con CRLF por `autocrlf` en Windows (DEC-302). | VIGENTE (Jesús, 2026-12-03) | Despliegue de T23-1 en Rocky | `.gitattributes` |
 
+## 9.22 Etapa 4 de la parte B: lote H10 (2026-12-03)
+
+Origen: cierre del triage del #34 (§9.21). Jesús aprobó el lote el 2026-12-03 en el hilo del proyecto.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-313 | **Se agregan T29, T30, T31 y T32** (proceso) en el hito nuevo H10 "Cierre del triage del #34": T29 (runbook, vuelta atrás y `.gitattributes`: DEC-299 a DEC-301 y DEC-312, 3 h), T30 (montos y códigos del reporte: DEC-303 y DEC-304, 3 h), T31 (`canal_elegido` y `nivel` coherentes con el estado: DEC-306 y DEC-309, 3 h) y T32 (limitaciones del Inc. 1 y observaciones de T20 y T13: DEC-308, DEC-310 y DEC-311, 2 h). Las cuatro dependen de T28 y van en paralelo. Total: 34 tareas, 194 h. La versión nueva del REQ (DEC-287, DEC-307, `acceptedConditions`) no es tarea de `tasks.md`: la lleva Jesús con `oip-analista` | VIGENTE (Jesús, 2026-12-03) | Lo decidido en §9.21 es código, pruebas y operación, y no cabe en un PR del registro | `tasks.md` (T29 a T32, H10, totales) |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

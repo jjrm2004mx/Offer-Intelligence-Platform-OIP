@@ -15,8 +15,9 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 | H7 Carga que evalúa, guarda, reevalúa y reproduce | B34 (a) de punta a punta, registro en PostgreSQL recalculable, ≤ 2 s, y reevaluación con "ya no recomendado" | T21, T22 |
 | H8 Desplegado en Rocky | Migraciones probadas en Rocky (PoC de DEC-179) y carga de un archivo con Podman, con evidencia en el PR | T23 |
 | H9 Cierre de observaciones de H5 y H7 | `oip cargar` aplica las listas por marca o producto; la oportunidad abierta no se cierra por una observación vieja ni por empate; entradas y regla de cadena cerradas | T26, T27, T28 |
+| H10 Cierre del triage del #34 | Runbook que se detiene al primer fallo y revierte la configuración sin sorpresas; montos y códigos del reporte leídos igual en `validar` y `cargar`; `canal_elegido` y `nivel` coherentes con el estado; limitaciones del Inc. 1 y observaciones de T13 escritas | T29, T30, T31, T32 |
 
-**Ruta crítica:** T01 → T02 → T04 → T09 → T10 → T11 → T20 → T21 → T22 → T23 (72 h). En paralelo: T03 (después de T01), T05 → T06 y T07 → T08a → T08b → T08c (después de T04), T24 y T25 (después de T11) y T12 a T19 (después de T11; T12 a T16 y T18 esperan además a T24, y T13, T16 y T18 a T25). T26, T27 y T28 después de T22 (T28 además después de T16 y T17), y T19 espera además a T26. Total: 30 tareas, 183 h. T08 se partió en T08a y T08b, y se agregaron T24 y T25, por las observaciones del issue #34 (DEC-273). T08c se agregó al cerrar H2, por las observaciones del #34 sobre T08a y T08b (DEC-281). T26, T27 y T28 se agregaron al cerrar H5 y H7 (DEC-296).
+**Ruta crítica:** T01 → T02 → T04 → T09 → T10 → T11 → T20 → T21 → T22 → T23 (72 h). En paralelo: T03 (después de T01), T05 → T06 y T07 → T08a → T08b → T08c (después de T04), T24 y T25 (después de T11) y T12 a T19 (después de T11; T12 a T16 y T18 esperan además a T24, y T13, T16 y T18 a T25). T26, T27 y T28 después de T22 (T28 además después de T16 y T17), y T19 espera además a T26. T29 a T32 después de T28, en paralelo entre sí. Total: 34 tareas, 194 h. T08 se partió en T08a y T08b, y se agregaron T24 y T25, por las observaciones del issue #34 (DEC-273). T08c se agregó al cerrar H2, por las observaciones del #34 sobre T08a y T08b (DEC-281). T26, T27 y T28 se agregaron al cerrar H5 y H7 (DEC-296). T29 a T32 se agregaron al cerrar el triage del #34 (DEC-313).
 
 **Definition of Done común** (todas las tareas): comportamientos esperados con prueba en verde (los escenarios con `@pytest.mark.scenario("<ID de la matriz>")`); `ruff check .` y `ruff format --check .` limpios; `bash scripts/check-egress.sh src` en verde; sin secretos ni datos personales en código, logs, pruebas o commits; sin `float` en montos; gates de GitHub Actions en verde; commits con `Refs: #2` y `Change: req-2026-0001-b-evaluacion`; PR revisado y fusionado por Jesús (G4).
 
@@ -492,6 +493,76 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **DoD:** común.
 
 - [x] 28.1 Implementar DEC-288, DEC-292 y DEC-293 y verificar sus pruebas
+
+## 29. T29 — Runbook, vuelta atrás y `.gitattributes` (DEC-299 a DEC-301, DEC-312)
+
+- **Objetivo:** que el runbook de Rocky se detenga al primer fallo, que la vuelta atrás de la configuración funcione y que la evidencia del despliegue no pueda salir vacía.
+- **Capacidad:** operación. **Escenarios:** ninguno; prueba de host (la hace Jesús con el runbook).
+- **Alcance:**
+  - DEC-299: `design.md` (Migration Plan, punto 3) y runbook §1.10 dicen que para volver a una configuración anterior se carga su contenido con un `version` nuevo; recargar el YAML viejo no lo reactiva (DEC-288, CTR-07).
+  - DEC-300: en `restaurar`, `|| return 1` en `createdb` y en el `psql` previo; la vuelta atrás comprueba que `dropdb` terminó bien antes de llamar a `restaurar`.
+  - DEC-301: evidencia de §1.11 con número de líneas > 0; `PGPASSFILE` temporal 0600 en `$XDG_RUNTIME_DIR` en lugar de `PGPASSWORD`; PoC de migraciones antes de la primera migración (o en una base vacía); etiqueta `:rollback-%Y%m%d-%H%M` (o comprobar que no exista); restauración del respaldo en una base desechable como evidencia; conteo por cada tabla de `oip.persistencia.tablas.metadata`; `echo "pg_restore: $?"` dentro de `restaurar`; `python3 --version` ≥ 3.12 en Rocky 10.2 (sin instalar `python3.12` aparte) y "Rocky 10.2" donde diga otra versión.
+  - DEC-312: `.gitattributes` con `*.container text eol=lf` y `*.sh text eol=lf`.
+- **Fuera de alcance:** `Requisite=` para `oip-api` (parte C, DEC-302); cambios de código del Core.
+- **Construye (design.md):** CMP-23, RNF-8, RNF-10
+- **Comportamientos esperados:** las pruebas de `tests/test_t23_despliegue.py` y `tests/test_t23_tester.py` cubren lo que se pueda revisar sin host (texto del runbook, `.gitattributes`, `|| return 1`); Jesús corre en Rocky la restauración en una base desechable y la vuelta atrás de la configuración, con evidencia en el PR.
+- **Guía de implementación:** los bloques de comandos empiezan con `cd` al clon del repo; no usar la plantilla `{{.HostIp}}` de podman.
+- **Depende de:** T23, T28. **Estimación:** 3 h.
+- **DoD:** común; evidencia de Jesús en el PR.
+
+- [ ] 29.1 Corregir el runbook, `design.md` y `deploy/` (DEC-299 a DEC-301) y agregar `.gitattributes` (DEC-312), y verificar sus pruebas
+- [ ] 29.2 Correr en Rocky la restauración en una base desechable y la vuelta atrás de la configuración, y verificar la evidencia en el PR
+
+## 30. T30 — Montos y códigos del reporte de carga (DEC-303, DEC-304)
+
+- **Objetivo:** que `validar` y `cargar` lean igual los montos, que un desborde no tumbe la carga sin reporte y que el reporte no devuelva texto libre.
+- **Capacidad:** `carga-y-validacion`. **Escenarios:** ninguno propio; B34 (a), (b) y (c) siguen en verde.
+- **Alcance:**
+  - DEC-304 (ceros finales): `_numeric` de `persistencia/repositorios/_columnas.py` normaliza el exponente cuando el valor tiene a lo más 2 decimales significativos (`1.230` → `1.23`, `10.000` → `10.00`), igual que `validar` (DEC-257).
+  - DEC-304 (desborde): un monto cuyo `purchase_cost` (precio más impuesto) no cabe en `numeric(12,2)` se rechaza de forma controlada en el renglón, con su motivo en el reporte CTR-05, en vez de un `ValueError` sin control; el tope se documenta en CTR-02.
+  - DEC-303: `taxLocation` y `citiesToRegister` se exponen en el reporte solo si cumplen `^[a-z0-9]+([_-][a-z0-9]+)*$` y miden a lo más 64 caracteres; si no, el aviso dice el renglón sin el código.
+- **Fuera de alcance:** cambiar el contrato de ingesta 3.1.
+- **Construye (design.md):** CMP-02, CMP-08, CMP-20, CTR-02, CTR-05
+- **Comportamientos esperados:** una prueba por punto: `1.230` y `10.000` pasan `validar` y `cargar` (JSON Lines y CSV); `price.current = 9999999999.99` con impuesto da rechazo controlado y la carga deja su reporte; `taxLocation` válido aparece en el aviso y uno con espacios, mayúsculas o largo de más avisa sin el código. Integración contra PostgreSQL para Rocky.
+- **Guía de implementación:** los motivos solo llevan el código y el campo (R-20); las pruebas de T08b, T21 y T28 no se debilitan.
+- **Depende de:** T28. **Estimación:** 3 h.
+- **DoD:** común.
+
+- [ ] 30.1 Normalizar el exponente, controlar el desborde y filtrar los códigos del reporte, y verificar sus pruebas
+
+## 31. T31 — `canal_elegido` y `nivel` coherentes con el estado (DEC-306, DEC-309)
+
+- **Objetivo:** que un registro descartado o en revisión manual no guarde canal elegido y que un canal por revisar no guarde nivel.
+- **Capacidad:** `resultado-y-reevaluacion` y `canales-y-margen`. **Escenarios:** B19 (regresión); los demás siguen en verde.
+- **Alcance:**
+  - DEC-306: el motor deja `canal_elegido` en nulo fuera de `NIVEL_ASIGNADO` y `SIN_NIVEL`, y `RegistroEvaluacion` lo exige como invariante (`ValueError`).
+  - DEC-309: `EvaluacionCanal` rechaza con `ValueError` un canal `POR_REVISAR` con `nivel` no nulo; se ajustan `test_precedencia.py`, `test_t18_descartadas.py` y `test_t18_tester.py`.
+  - `docs/diseno/mapa-de-pantallas.md` y `docs/diseno/api-de-lectura.md`: el Detalle de una descartada o en revisión manual no muestra canal elegido.
+- **Fuera de alcance:** la UI (parte C); reescribir registros ya guardados (un `input_snapshot` viejo se sigue leyendo).
+- **Construye (design.md):** CMP-09, CMP-15, CMP-17, CTR-06
+- **Comportamientos esperados:** B19 queda `DESCARTADA · EVITAR` con `canal_elegido` nulo; un `RegistroEvaluacion` `DESCARTADA` o `REVISION_MANUAL` con canal elegido da `ValueError`; un canal `POR_REVISAR` con nivel da `ValueError`; `recalcular` de un registro viejo con canal elegido en una descartada sigue funcionando (se documenta si difiere).
+- **Guía de implementación:** `design.md` §10.6 cita DEC-306; las pruebas ajustadas cambian solo el dato inválido, no lo que verifican.
+- **Depende de:** T28. **Estimación:** 3 h.
+- **DoD:** común.
+
+- [ ] 31.1 Aplicar las dos invariantes en el motor y los tipos, ajustar las tres pruebas y los documentos de diseño, y verificar la suite completa
+
+## 32. T32 — Limitaciones del Inc. 1 y observaciones de T20 y T13 (DEC-308, DEC-310, DEC-311)
+
+- **Objetivo:** dejar escrito lo que el Inc. 1 no cubre y cerrar las observaciones menores de T20 y T13.
+- **Capacidad:** documentación y pruebas. **Escenarios:** B4 y B9 (base) (regresión).
+- **Alcance:**
+  - DEC-308: `design.md` documenta las tres limitaciones del Inc. 1 ("evitar siempre" por producto y sin reevaluar, carga que falla a la mitad, cargas concurrentes) y lo que queda para la parte A.
+  - DEC-310: `design.md` TAB-10 nombra `valor_referencia_usados` (T20-3) y §9 escribe la convención de las causas de por revisar registradas en un canal cerrado (T20-5).
+  - DEC-311: marcador `scenario("B9 (base)")` en `tests/test_t25_tester.py`; `design.md` lista `MATERIAL PELIGROSO` entre las marcas del canal Amazon (DEC-267); ubicación `po_box_san_diego: 7.75` en `tests/fixtures/config/base.yaml` y `config/oip-config.yaml`, y B4 la usa.
+- **Fuera de alcance:** construir las limitaciones (parte A); la versión nueva del REQ (DEC-287, DEC-307, `acceptedConditions`).
+- **Construye (design.md):** TAB-10, §9, §10, PAR-07
+- **Comportamientos esperados:** B4 con `taxLocation: po_box_san_diego` da $2.09 y $29.09; una prueba que cambie la tasa del PO Box cambia B4; B9 (base) sigue en verde con su marcador; `openspec validate --all --no-interactive` limpio.
+- **Guía de implementación:** el cambio a `config/oip-config.yaml` es configuración de producción: lo revisa Jesús en el PR.
+- **Depende de:** T28. **Estimación:** 2 h.
+- **DoD:** común.
+
+- [ ] 32.1 Escribir las limitaciones y las convenciones en `design.md` y aplicar los puntos 1 a 3 de DEC-311, y verificar B4 y B9 (base)
 
 ## Matriz de cobertura
 
