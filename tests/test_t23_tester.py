@@ -270,9 +270,10 @@ def test_las_migraciones_corren_una_vez_despues_de_oip_db_y_no_al_arrancar_el_ho
     assert "Install" not in secciones, "sin [Install]: no migra sola sin respaldo (DEC-179)"
     # Decisión de Jesús en T23-1 (#34): Wants= y ningún Requires=, para que `restart oip-db`
     # no reinicie esta unidad ni corra `upgrade head` sin el respaldo de §1.5.
-    assert "oip-db.service" in _uno(nombre, "Unit", "Wants").split()
-    assert _valores(nombre, "Unit", "Requires") == []
-    assert "oip-db.service" in _uno(nombre, "Unit", "After").split()
+    assert _valores(nombre, "Unit", "Wants") == ["oip-db.service"]
+    for clave in ("Requires", "BindsTo", "PartOf", "Requisite"):
+        assert _valores(nombre, "Unit", clave) == [], clave
+    assert _valores(nombre, "Unit", "After") == ["oip-db.service"]
     assert _uno(nombre, "Service", "Type") == "oneshot"
     assert _uno(nombre, "Container", "Image") == "localhost/oip-core:latest"
     assert _uno(nombre, "Container", "Pull") == "never"

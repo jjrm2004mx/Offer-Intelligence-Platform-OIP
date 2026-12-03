@@ -134,10 +134,12 @@ def test_oip_db_espera_por_tcp_en_127_0_0_1():
 
 def test_las_migraciones_son_una_sola_ejecucion_despues_de_oip_db():
     nombre = "oip-migraciones.container"
-    # Wants= y no Requires=: reiniciar oip-db no debe volver a migrar sin respaldo (T23-1).
+    # Wants= y After= son la única relación con oip-db: sin Requires, BindsTo, PartOf ni
+    # Requisite, reiniciar oip-db no debe volver a migrar sin respaldo (T23-1, #34).
     assert _valores(nombre, "Unit", "Wants") == ["oip-db.service"]
-    assert _valores(nombre, "Unit", "Requires") == []
     assert _valores(nombre, "Unit", "After") == ["oip-db.service"]
+    for clave in ("Requires", "BindsTo", "PartOf", "Requisite"):
+        assert _valores(nombre, "Unit", clave) == [], clave
     assert _valores(nombre, "Service", "Type") == ["oneshot"]
     assert _valores(nombre, "Container", "Exec") == ["alembic -c /app/alembic.ini upgrade head"]
     assert _valores(nombre, "Container", "Image") == ["localhost/oip-core:latest"]
