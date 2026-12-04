@@ -565,7 +565,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 
 - [x] 32.1 Escribir las limitaciones y las convenciones en `design.md` y aplicar los puntos 1 a 3 de DEC-311, y verificar B4 y B9 (base)
 
-## 33. T33 — Limpieza de H10: runbook, `.gitattributes`, CTR-06 y pruebas (DEC-315, DEC-316, DEC-319, DEC-320)
+## 33. T33 — Limpieza de H10: runbook, `.gitattributes`, CTR-06, configuración y pruebas (DEC-315, DEC-316, DEC-319, DEC-320, DEC-323)
 
 - **Objetivo:** cerrar las observaciones menores de H10 en el runbook, la documentación, el demo y las pruebas.
 - **Capacidad:** operación, documentación y pruebas. **Escenarios:** B4, B9 (b) y B19 (regresión).
@@ -574,10 +574,11 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
   - DEC-316: runbook (§1.7 en `( set -euo pipefail ... )`; §1.8 con `trap 'rm -f "$pgpass"' EXIT` y la frase de linger corregida; marcadores `ARCHIVO.dump`; los `*-prueba.dump` fuera de `~/oip/respaldos/`) y `design.md` (Migration Plan, punto 2: `:rollback-<fecha>-<hora>`).
   - DEC-319: CTR-06 escribe la segunda excepción (`chosen_channel` fuera de `NIVEL_ASIGNADO` y `SIN_NIVEL` se lee nulo); `demo/sql/reporting.sql` muestra el canal elegido solo con `CASE WHEN e.result IN ('NIVEL_ASIGNADO','SIN_NIVEL')`; se corrige el comentario de `test_t18_descartadas.py`.
   - DEC-320: la aserción de DEC-267 vuelve a la prueba de B4 base de `test_t13_canales.py`; `test_t22_reevaluacion.py` usa `scenario("B9 (b)")`; se corrigen los dos comentarios de `taxes` en `config/oip-config.yaml` sin cambiar valores ni `version`; se marca la casilla 29.1.
-- **Fuera de alcance:** el CHECK en la base (parte A); confirmar la tasa del PO Box en la CDTFA; cambios de código del Core.
+  - DEC-323: `po_box_san_diego` de `config/oip-config.yaml` lleva `source: CDTFA (CP 92174, San Diego: 7.25% estatal + 0.50% TransNet)` y `effective_date: 2026-01-01`, sigue en 7.75%, y `version` sube porque cambia el contenido (TAB-01).
+- **Fuera de alcance:** el CHECK en la base (parte A); las tasas de Chula Vista y National City; cambios de código del Core.
 - **Construye (design.md):** CMP-23, CTR-06, RNF-8, RNF-10
-- **Comportamientos esperados:** las pruebas de `tests/test_t23_despliegue.py`, `tests/test_t23_tester.py` y `tests/test_t29_*.py` cubren el texto nuevo del runbook y `.gitattributes`; la prueba de B4 base vuelve a comprobar que `MATERIAL PELIGROSO` no está en `registro.marcas`; ninguna prueba queda con `scenario("B9")` a secas; la configuración de producción carga igual (mismo `version`); `openspec validate --all --no-interactive` limpio.
-- **Guía de implementación:** los bloques de comandos empiezan con `cd` al clon del repo; el cambio a `config/oip-config.yaml` solo toca comentarios y lo revisa Jesús en el PR; las pruebas ajustadas no se debilitan.
+- **Comportamientos esperados:** las pruebas de `tests/test_t23_despliegue.py`, `tests/test_t23_tester.py` y `tests/test_t29_*.py` cubren el texto nuevo del runbook y `.gitattributes`; la prueba de B4 base vuelve a comprobar que `MATERIAL PELIGROSO` no está en `registro.marcas`; ninguna prueba queda con `scenario("B9")` a secas; la configuración de producción carga con su `version` nueva y B4 sigue dando $2.09 y $29.09; `openspec validate --all --no-interactive` limpio.
+- **Guía de implementación:** los bloques de comandos empiezan con `cd` al clon del repo; el cambio a `config/oip-config.yaml` toca comentarios y la fuente del PO Box, y lo revisa Jesús en el PR; las pruebas ajustadas no se debilitan.
 - **Depende de:** T32. **Estimación:** 3 h.
 - **DoD:** común.
 
