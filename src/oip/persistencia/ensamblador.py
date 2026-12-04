@@ -30,6 +30,14 @@ Une el repositorio (CMP-20) con el motor puro (CMP-17):
   referencias de precio cambió: la oferta sale exacta del ``input_snapshot`` de la
   evaluación anterior (DEC-265) y todo lo demás del repositorio al ``instante`` (design.md
   §10 punto 5 y Pendiente 6).
+- **Registro que no cabe** (DEC-317; amplía DEC-304): si un valor del registro de una
+  evaluación o de sus canales (TAB-10 y TAB-11; por ejemplo ``evaluation_channel.net_margin``)
+  no cabe en su columna, el repositorio levanta ``ValorNoCabe`` **antes** de escribir, así
+  que no queda nada a medias. Con ``al_no_caber``, ``evaluar_carga``, ``reevaluar_carga`` y
+  ``reevaluar_por_observacion`` no guardan ese registro, avisan con el id de la observación
+  que lo originó (la oferta evaluada, la pendiente de DEC-284 o la observación nueva que
+  disparó la reevaluación) y siguen con las demás; quien carga (CMP-08) lo convierte en el
+  rechazo de su renglón. Sin ``al_no_caber``, el error sigue subiendo, como antes.
 - **Recalcular** (RNF-3, CTR-06): ``recalcular`` deserializa el ``input_snapshot`` de una
   evaluación guardada, vuelve a evaluar y compara con el registro guardado. Un registro
   ``RECHAZADA_VALIDACION`` no tiene ``input_snapshot`` y no se recalcula (DEC-250).
@@ -57,7 +65,7 @@ from oip.evaluacion.contexto import (
     ObservacionRegistrada,
     RegistroEvaluacion,
 )
-from oip.persistencia.repositorios import Repositorio, VersionConfiguracion
+from oip.persistencia.repositorios import Repositorio, ValorNoCabe, VersionConfiguracion
 
 __all__ = [
     "Diferencia",
@@ -271,6 +279,50 @@ def _contexto_de_la_oferta(
 
 # --- Evaluar y guardar ----------------------------------------------------------------------
 
+#: Tablas del registro de una evaluación (TAB-10 y TAB-11): un valor que no cabe en una de
+#: ellas es un rechazo controlado de su renglón (DEC-317).
+_TABLAS_DEL_REGISTRO = frozenset({"evaluation", "evaluation_channel"})
+
+
+def _guardar(
+    repositorio: Repositorio,
+    registro: RegistroEvaluacion,
+    origen: UUID,
+    al_no_caber: Callable[[UUID], None] | None,
+) -> bool:
+    """Guarda el registro (una transacción). Si no cabe en TAB-10 o TAB-11 (DEC-317) y hay
+    ``al_no_caber``, no guarda nada, lo llama con ``origen`` y devuelve ``False``; si no,
+    el error sigue subiendo."""
+    try:
+        repositorio.guardar_evaluacion(registro)
+    except ValorNoCabe as error:
+        if al_no_caber is None or error.tabla not in _TABLAS_DEL_REGISTRO:
+            raise
+        al_no_caber(origen)
+        return False
+    return True
+
+
+def _registro_de(
+    repositorio: Repositorio,
+    id_observacion: UUID,
+    instante: dt.datetime,
+    version: VersionConfiguracion,
+    *,
+    id_carga: UUID | None,
+    nuevo_id: Callable[[], UUID],
+) -> RegistroEvaluacion:
+    """El registro del motor para la observación guardada, sin guardarlo."""
+    contexto = armar_contexto(
+        repositorio,
+        id_observacion,
+        instante,
+        version,
+        id_evaluacion=nuevo_id(),
+        id_carga=id_carga,
+    )
+    return motor.evaluar(contexto)
+
 
 def evaluar_observacion(
     repositorio: Repositorio,
@@ -284,15 +336,9 @@ def evaluar_observacion(
     """Evalúa la observación guardada ``id_observacion`` al ``instante`` y guarda su registro
     (TAB-10 y TAB-11) en una transacción; devuelve el registro guardado. ``nuevo_id`` da el
     id de la evaluación."""
-    contexto = armar_contexto(
-        repositorio,
-        id_observacion,
-        instante,
-        version,
-        id_evaluacion=nuevo_id(),
-        id_carga=id_carga,
+    registro = _registro_de(
+        repositorio, id_observacion, instante, version, id_carga=id_carga, nuevo_id=nuevo_id
     )
-    registro = motor.evaluar(contexto)
     repositorio.guardar_evaluacion(registro)
     return registro
 
@@ -305,10 +351,13 @@ def evaluar_carga(
     *,
     id_carga: UUID | None = None,
     nuevo_id: Callable[[], UUID] = uuid4,
+    al_no_caber: Callable[[UUID], None] | None = None,
 ) -> tuple[RegistroEvaluacion, ...]:
     """Evalúa, en el orden dado (el del archivo), cada observación nueva de una carga que
     sea de un origen de compra, y guarda cada registro. Una ficha de Amazon no se evalúa
-    como oferta (DEC-203). Devuelve los registros guardados, en el mismo orden."""
+    como oferta (DEC-203). Devuelve los registros guardados, en el mismo orden. Con
+    ``al_no_caber``, un registro que no cabe en la base no se guarda, se avisa con el id de
+    su oferta y se sigue (DEC-317)."""
     _exigir_instante(instante)
     _exigir_version(version)
     registros: list[RegistroEvaluacion] = []
@@ -318,16 +367,11 @@ def evaluar_carga(
             raise EvaluacionNoEncontrada(f"observación {id_observacion}: no está guardada")
         if registrada.observacion.es_ficha_amazon:
             continue  # DEC-203: la ficha de Amazon solo puede disparar reevaluaciones (T22).
-        registros.append(
-            evaluar_observacion(
-                repositorio,
-                id_observacion,
-                instante,
-                version,
-                id_carga=id_carga,
-                nuevo_id=nuevo_id,
-            )
+        registro = _registro_de(
+            repositorio, id_observacion, instante, version, id_carga=id_carga, nuevo_id=nuevo_id
         )
+        if _guardar(repositorio, registro, id_observacion, al_no_caber):
+            registros.append(registro)
     return tuple(registros)
 
 
@@ -342,6 +386,7 @@ def reevaluar_por_observacion(
     *,
     id_carga: UUID | None = None,
     nuevo_id: Callable[[], UUID] = uuid4,
+    al_no_caber: Callable[[UUID], None] | None = None,
 ) -> tuple[RegistroEvaluacion, ...]:
     """Reevalúa las oportunidades abiertas del producto de la observación guardada
     ``id_observacion`` (también una ficha de Amazon) cuyas referencias de precio cambió, al
@@ -353,7 +398,9 @@ def reevaluar_por_observacion(
     evaluación anterior (DEC-265) y, si alguna referencia cambió con y sin la observación,
     guarda la reevaluación (evaluación anterior, referencias cambiadas y
     ``no_longer_recommended``). ``nuevo_id`` solo se llama para una reevaluación que se
-    guarda. Devuelve las reevaluaciones guardadas."""
+    guarda. Devuelve las reevaluaciones guardadas. Con ``al_no_caber``, una reevaluación que
+    no cabe en la base no se guarda, se avisa con ``id_observacion`` y se sigue con las
+    demás oportunidades (DEC-317)."""
     _exigir_instante(instante)
     _exigir_version(version)
     nueva = repositorio.leer_observacion(id_observacion)
@@ -376,8 +423,8 @@ def reevaluar_por_observacion(
             continue
         contexto = dataclasses.replace(contexto, id_evaluacion=nuevo_id())
         registro = reevaluacion.reevaluar(anterior, contexto, cambiadas)
-        repositorio.guardar_evaluacion(registro)
-        registros.append(registro)
+        if _guardar(repositorio, registro, id_observacion, al_no_caber):
+            registros.append(registro)
     return tuple(registros)
 
 
@@ -389,6 +436,7 @@ def reevaluar_carga(
     *,
     id_carga: UUID | None = None,
     nuevo_id: Callable[[], UUID] = uuid4,
+    al_no_caber: Callable[[UUID], None] | None = None,
 ) -> tuple[RegistroEvaluacion, ...]:
     """La reevaluación después de una carga (design.md §2; REQ §3.2.5), al ``instante``:
 
@@ -402,7 +450,10 @@ def reevaluar_carga(
        dispara la reevaluación como cualquier observación nueva (DEC-291; REQ §3.1 punto 10).
 
     Devuelve los registros guardados, en ese orden. Una evaluación que falla detiene la
-    reevaluación (DEC-284 no aísla cada evaluación)."""
+    reevaluación (DEC-284 no aísla cada evaluación), salvo un registro que no cabe en la base
+    con ``al_no_caber`` (DEC-317): no se guarda, se avisa con el id de la observación que lo
+    originó y se sigue. Una pendiente así sigue sin evaluación (la intenta la carga
+    siguiente) y no dispara reevaluaciones en el paso 2."""
     _exigir_instante(instante)
     _exigir_version(version)
     registros: list[RegistroEvaluacion] = []
@@ -410,16 +461,12 @@ def reevaluar_carga(
     for pendiente in repositorio.observaciones_sin_evaluacion(instante=instante):
         if pendiente.id is None or pendiente.observacion.es_ficha_amazon:
             continue  # DEC-203: una ficha de Amazon no se evalúa como oferta.
-        registros.append(
-            evaluar_observacion(
-                repositorio,
-                pendiente.id,
-                instante,
-                version,
-                id_carga=id_carga,
-                nuevo_id=nuevo_id,
-            )
+        registro = _registro_de(
+            repositorio, pendiente.id, instante, version, id_carga=id_carga, nuevo_id=nuevo_id
         )
+        if not _guardar(repositorio, registro, pendiente.id, al_no_caber):
+            continue  # DEC-317: sigue pendiente.
+        registros.append(registro)
         pendientes.append(pendiente.id)
     for id_observacion in (*pendientes, *ids_observaciones):
         registros.extend(
@@ -430,6 +477,7 @@ def reevaluar_carga(
                 version,
                 id_carga=id_carga,
                 nuevo_id=nuevo_id,
+                al_no_caber=al_no_caber,
             )
         )
     return tuple(registros)

@@ -31,6 +31,18 @@ from oip.evaluacion._canonico import a_json, desde_json
 
 Fila = dict[str, Any]
 
+
+class ValorNoCabe(ValueError):
+    """Un valor que no cabe en su columna (``numeric(p,s)`` o un entero; DEC-304, DEC-317).
+    Es un ``ValueError`` con el mismo mensaje de siempre (la tabla y la columna, sin el
+    valor); ``tabla`` y ``columna`` dicen dónde, para que quien guarda una evaluación pueda
+    rechazar su renglón de forma controlada (DEC-317) sin leer el mensaje."""
+
+    def __init__(self, ruta: str, tipo: str) -> None:
+        self.tabla, _, self.columna = ruta.partition(".")
+        super().__init__(f"{ruta}: no cabe en {tipo}")
+
+
 # --- Normalización (la misma en memoria y en PostgreSQL) ----------------------------------
 
 #: Bits de cada tipo entero de PostgreSQL, del más específico al general (decisión 19 del
@@ -62,7 +74,7 @@ def _numeric(valor: Decimal, tipo: Numeric, ruta: str) -> Decimal:
             decimales = decimales[:escala]
             texto = signo + entero + ("." + decimales if decimales else "")
         if len(entero.lstrip("0")) > precision - escala:
-            raise ValueError(f"{ruta}: no cabe en numeric({precision},{escala})")
+            raise ValorNoCabe(ruta, f"numeric({precision},{escala})")
         if escala and len(decimales) < escala:
             texto += ("" if decimales else ".") + "0" * (escala - len(decimales))
     return Decimal(texto)
@@ -97,7 +109,7 @@ def _valor(columna: Any, valor: Any, ruta: str) -> Any:
             raise TypeError(f"{ruta}: se esperaba un entero")
         bits, nombre = next((b, n) for clase, b, n in _BITS if isinstance(tipo, clase))
         if not -(2 ** (bits - 1)) <= valor < 2 ** (bits - 1):
-            raise ValueError(f"{ruta}: no cabe en {nombre}")
+            raise ValorNoCabe(ruta, nombre)
         return valor
     if isinstance(tipo, Boolean):
         if type(valor) is not bool:

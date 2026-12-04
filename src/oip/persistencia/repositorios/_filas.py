@@ -209,6 +209,29 @@ def cambios_reporte(fila_actual: Mapping[str, Any], reporte: ReporteCarga) -> Fi
     return {n: normalizada[n] for n in nombres}
 
 
+def cambios_rechazo_al_evaluar(fila_actual: Mapping[str, Any], rechazo: RechazoCarga) -> Fila:
+    """Las columnas del reporte que cambia el rechazo de un renglón ya cargado cuyo registro
+    de evaluación no cabe en la base (DEC-317), ya normalizadas: un cargado menos, un
+    rechazado más y su motivo contado. La carga debe estar terminada (su reporte ya escrito)
+    y tener un renglón cargado."""
+    if not isinstance(rechazo, RechazoCarga):
+        raise TypeError("rechazo: se esperaba RechazoCarga")
+    if fila_actual["finished_at"] is None:
+        raise ValueError("load_run: la carga no ha terminado")
+    if fila_actual["loaded"] < 1:
+        raise ValueError("load_run.loaded: no hay un renglón cargado que rechazar")
+    por_motivo = dict(desde_json(fila_actual["rejected_by_reason"], Mapping[str, int]))
+    por_motivo[rechazo.motivo] = por_motivo.get(rechazo.motivo, 0) + 1
+    fila = dict(fila_actual)
+    fila.update(
+        loaded=fila_actual["loaded"] - 1,
+        rejected=fila_actual["rejected"] + 1,
+        rejected_by_reason=a_json(dict(sorted(por_motivo.items())), Mapping[str, int]),
+    )
+    normalizada = normalizar(tablas.load_run, fila)
+    return {n: normalizada[n] for n in ("loaded", "rejected", "rejected_by_reason")}
+
+
 def fila_rechazo_carga(rechazo: RechazoCarga) -> Fila:
     if not isinstance(rechazo, RechazoCarga):
         raise TypeError("rechazo: se esperaba RechazoCarga")

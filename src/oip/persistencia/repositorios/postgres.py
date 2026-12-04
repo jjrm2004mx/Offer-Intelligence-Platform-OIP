@@ -420,6 +420,30 @@ class RepositorioPostgres:
 
         self._correr(tx)
 
+    def rechazar_al_evaluar(
+        self, rechazo: RechazoCarga, registro: RegistroRechazo | None = None
+    ) -> None:
+        filas = [(tablas.load_rejection, _filas.fila_rechazo_carga(rechazo))]
+        if registro is not None:
+            _filas.mismo_renglon(rechazo, registro)
+            filas.append((tablas.evaluation, _filas.fila_registro_rechazo(registro)))
+        t = tablas.load_run
+
+        def tx(c: Connection) -> None:
+            cargas = _filas_para_actualizar(c, t, t.c.id == rechazo.id_carga)
+            if not cargas:
+                raise ValueError("rechazar_al_evaluar: la carga no existe")
+            cambios = _filas.cambios_rechazo_al_evaluar(cargas[0], rechazo)
+            for tabla, fila in filas:
+                _insertar(c, tabla, fila)
+            c.execute(
+                t.update()
+                .where(t.c.id == rechazo.id_carga)
+                .values(**{n: _bind(t, n, v) for n, v in cambios.items()})
+            )
+
+        self._correr(tx)
+
     def leer_carga(self, id_carga: UUID) -> CargaGuardada | None:
         _filas.exigir_tipo(id_carga, UUID, "id_carga")
         t, r = tablas.load_run, tablas.load_rejection

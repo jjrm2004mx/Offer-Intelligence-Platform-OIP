@@ -598,7 +598,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T30. **Estimación:** 3 h.
 - **DoD:** común.
 
-- [ ] 34.1 Aplicar el rechazo controlado de los montos que no caben y el rechazo del envío negativo, y verificar sus pruebas
+- [x] 34.1 Aplicar el rechazo controlado de los montos que no caben y el rechazo del envío negativo, y verificar sus pruebas
 
 ## Matriz de cobertura
 

@@ -15,7 +15,8 @@ design.md §6:
    posición de ``availability`` (DEC-234 punto 2, DEC-237, DEC-239);
 3. precio > 0 con 2 decimales como máximo → ``PRECIO INVÁLIDO``; en la ficha de Amazon,
    también un ``amazonListing.buyBoxPrice`` ≤ 0 (``null`` = sin oferta hoy, S-02; DEC-292
-   punto 1);
+   punto 1); y un ``shipping.toMeCost`` < 0, que bajaría el costo de compra (cero sigue
+   siendo válido; DEC-318);
 4. dominio autorizado del comercio (``http`` o ``https``, arquitectura §10) o, en la
    publicación de un particular, enlace ``https`` de una plataforma permitida, con su
    prefijo de ruta si la plataforma lo configura (PAR-09; DEC-212), comparado sobre la
@@ -221,7 +222,11 @@ def _primer_rechazo(
         return motivo_campo_faltante(_CAMPO_EXTRAIDA), _CAMPO_EXTRAIDA
     if observacion.es_particular and observacion.availability.state != EstadoDisponibilidad.LISTED:
         return motivo_campo_faltante(CAMPO_ESTADO), CAMPO_ESTADO
-    if observacion.precio_invalido or _boton_no_positivo(observacion):
+    if (
+        observacion.precio_invalido
+        or _boton_no_positivo(observacion)
+        or _envio_negativo(observacion)
+    ):
         return MotivoRechazo.PRECIO_INVALIDO.value, None
     if not _enlace_autorizado(observacion, configuracion):
         return MotivoRechazo.DOMINIO_NO_AUTORIZADO.value, None
@@ -237,6 +242,14 @@ def _boton_no_positivo(observacion: Observacion) -> bool:
     ``null`` o ausente es "sin oferta hoy" (S-02), no un precio inválido."""
     ficha = observacion.amazon_listing
     return ficha is not None and ficha.buy_box_price is not None and ficha.buy_box_price <= 0
+
+
+def _envio_negativo(observacion: Observacion) -> bool:
+    """DEC-318: un envío hacia mí (``shipping.toMeCost``) que viene y es < 0 es un precio
+    inválido, como ``buyBoxPrice`` ≤ 0 (DEC-292 punto 1): bajaría el costo de compra. Cero
+    (también ``-0.00``) es válido; ausente o ``null``, sin envío."""
+    envio = observacion.shipping
+    return envio is not None and envio.to_me_cost is not None and envio.to_me_cost < 0
 
 
 def _zona(configuracion: Configuracion) -> dt.tzinfo:

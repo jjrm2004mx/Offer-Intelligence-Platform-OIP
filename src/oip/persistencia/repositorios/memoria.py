@@ -356,6 +356,23 @@ class RepositorioMemoria:
             raise ErrorDeIntegridad(restriccion)
         fila.update(actualizada)
 
+    def rechazar_al_evaluar(
+        self, rechazo: RechazoCarga, registro: RegistroRechazo | None = None
+    ) -> None:
+        filas = [(tablas.load_rejection, _filas.fila_rechazo_carga(rechazo))]
+        if registro is not None:
+            _filas.mismo_renglon(rechazo, registro)
+            filas.append((tablas.evaluation, _filas.fila_registro_rechazo(registro)))
+        carga = self._t(tablas.load_run).por_pk(rechazo.id_carga)
+        if carga is None:
+            raise ValueError("rechazar_al_evaluar: la carga no existe")
+        actualizada = {**carga, **_filas.cambios_rechazo_al_evaluar(carga, rechazo)}
+        restriccion = _checks.violado(tablas.load_run.name, actualizada)
+        if restriccion is not None:
+            raise ErrorDeIntegridad(restriccion)
+        self._escribir(filas)  # valida todo antes de agregar: o queda todo o nada
+        carga.update(actualizada)
+
     def leer_carga(self, id_carga: UUID) -> CargaGuardada | None:
         _filas.exigir_tipo(id_carga, UUID, "id_carga")
         fila = self._t(tablas.load_run).por_pk(id_carga)
