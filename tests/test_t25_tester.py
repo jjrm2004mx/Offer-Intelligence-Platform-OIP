@@ -515,7 +515,7 @@ def _target_99() -> ObservacionRegistrada:
     return _obs("99.00", "cx", momento=_momento_b1(horas_antes=10), publicacion=PUB_TARGET)
 
 
-@pytest.mark.scenario("B9")
+@pytest.mark.scenario("B9 (base)")
 def test_b9_competencia_mas_barata():
     registro = motor.evaluar(_contexto_b1(_target_99()))
     assert registro.referencias.precio_mercado_hoy == D("99.00")

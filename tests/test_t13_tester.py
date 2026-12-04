@@ -511,8 +511,8 @@ _B4 = {
 
 
 def _oferta_b4(**cambios) -> ObservacionRegistrada:
-    """B4: "Walmart en línea" (cadena ``tienda-prueba``, envío al PO Box: ``taxLocation`` con
-    la tasa de prueba 7.75% de REQ §5), perfumes y belleza, 0.3 kg, código confirmado,
+    """B4: "Walmart en línea" (cadena ``tienda-prueba``, envío al PO Box: ``taxLocation`` del
+    PO Box de San Diego, 7.75% de REQ §5; DEC-311), perfumes y belleza, 0.3 kg, código confirmado,
     vendido por el comercio, $27.00 sin tachado, "disponible confirmada" hace 1 h."""
     argumentos = {
         "momento": _hace(1),
@@ -520,7 +520,7 @@ def _oferta_b4(**cambios) -> ObservacionRegistrada:
         "ident": ID_B4_OFERTA,
         "estado": "in_stock_confirmed",
         "modo": "envio",
-        "tax_location": "tienda_prueba",
+        "tax_location": "po_box_san_diego",
         **_B4,
     }
     argumentos.update(cambios)

@@ -151,11 +151,13 @@ shipping:                            # REQ §5 y S-06
   quotes: []
   shipping_to_me_default: 0.00
 
-taxes:                               # REQ §5: la tienda de prueba a 7.75%; Chula Vista y National City 8.75% (B31)
+taxes:                               # REQ §5: la tienda de prueba a 7.75%; Chula Vista y National City 8.75% (B31); PO Box
+                                     # de San Diego 7.75% (envío al PO Box, B4; DEC-311)
   locations:
     tienda_prueba: {rate_pct: 7.75, source: valor de prueba REQ §5, effective_date: 2026-01-01}
     chula_vista: {rate_pct: 8.75, source: CDTFA (sintético), effective_date: 2026-01-01}
     national_city: {rate_pct: 8.75, source: CDTFA (sintético), effective_date: 2026-01-01}
+    po_box_san_diego: {rate_pct: 7.75, source: REQ §5 PO Box San Diego (sintético), effective_date: 2026-01-01}
   fallback_rate_pct: 7.75
   private_sellers_exempt: true
 

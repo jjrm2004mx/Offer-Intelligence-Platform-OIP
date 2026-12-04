@@ -355,13 +355,20 @@ def _contexto_b2(oferta=None):
 # --- B4 -----------------------------------------------------------------------------------
 
 _PERFUME = {"title": "Perfume de prueba", "brand": "MarcaPerfume", "model": "PF-1"}
+#: Ubicación del impuesto del PO Box de San Diego (PAR-07; REQ §5, Impuesto; DEC-311).
+PO_BOX = "po_box_san_diego"
+_RENGLON_PO_BOX = (
+    "    po_box_san_diego: {rate_pct: 7.75, source: REQ §5 PO Box San Diego (sintético), "
+    "effective_date: 2026-01-01}\n"
+)
 
 
 def _oferta_b4(**cambios) -> ObservacionRegistrada:
-    """B4: en línea (envío al PO Box, tasa de respaldo), belleza, 0.3 kg, vendido por el
-    comercio, $27.00, "disponible confirmada"."""
+    """B4: en línea (envío al PO Box: ``taxLocation`` del PO Box de San Diego, 7.75%; REQ §5,
+    DEC-311), belleza, 0.3 kg, vendido por el comercio, $27.00, "disponible confirmada"."""
     datos = {
         "gtin": "036000291476",
+        "taxLocation": PO_BOX,
         "weightKg": "0.3",
         "category": "beauty",
         "price": {"current": "27.00", "currency": "USD"},
@@ -438,6 +445,46 @@ def test_b4_perfume_restringido_venta_local_recomendable():
     assert registro.resultado is Resultado.NIVEL_ASIGNADO
     assert registro.canal_elegido is Canal.LOCAL
     assert (registro.nivel_aviso, registro.canal_aviso) == (Nivel.RECOMENDABLE, Canal.LOCAL)
+
+
+def _config_b4_con_tasas(*, po_box: str = "7.75", respaldo: str = "7.75"):
+    """CONFIG_B4 con otra tasa del PO Box o del respaldo (PAR-07)."""
+    return _config(
+        _listas(productos_peligrosos="[{brand: MarcaPerfume, model: PF-1}]"),
+        (_RENGLON_PO_BOX, _RENGLON_PO_BOX.replace("rate_pct: 7.75", f"rate_pct: {po_box}")),
+        ("  fallback_rate_pct: 7.75\n", f"  fallback_rate_pct: {respaldo}\n"),
+    )
+
+
+@pytest.mark.scenario("B4")
+def test_b4_usa_la_tasa_del_po_box():
+    """DEC-311: B4 (envío al PO Box) usa la ubicación ``po_box_san_diego`` de PAR-07 y no la de
+    respaldo: impuesto 27 × 7.75% = 2.0925 → $2.09; compra $29.09."""
+    impuestos = CONFIG_B4.contenido.taxes
+    assert impuestos.locations[PO_BOX].rate_pct == D("7.75")
+    oferta = _oferta_b4()
+    assert oferta.observacion.tax_location == PO_BOX
+    compra = canales.costo_compra(oferta.observacion, CONFIG_B4.contenido)
+    assert (compra.impuesto, compra.total) == (D("2.09"), D("29.09"))
+
+
+@pytest.mark.scenario("B4")
+def test_b4_cambia_si_cambia_la_tasa_del_po_box():
+    """DEC-311: si la tasa del PO Box cambia, B4 lo detecta. Con 8.75%: impuesto
+    27 × 8.75% = 2.3625 → $2.36; compra $29.36; neto local 49.50 − 29.36 − 9.50 = $10.64."""
+    registro = motor.evaluar(_contexto_b4(configuracion=_config_b4_con_tasas(po_box="8.75")))
+    assert registro.costo_compra == D("29.36")
+    local = _canal(registro, Canal.LOCAL)
+    assert local.margen_neto == D("10.64")
+
+
+@pytest.mark.scenario("B4")
+def test_b4_no_cambia_si_cambia_solo_la_tasa_de_respaldo():
+    """DEC-311 y DEC-220: con la ubicación del PO Box cargada, la tasa de respaldo no se usa en
+    B4: con un respaldo de 9% la compra sigue en $29.09."""
+    registro = motor.evaluar(_contexto_b4(configuracion=_config_b4_con_tasas(respaldo="9")))
+    assert registro.costo_compra == D("29.09")
+    assert _canal(registro, Canal.LOCAL).margen_neto == D("10.91")
     # DEC-267: las marcas de canal van solo en el canal.
     assert Marca.MATERIAL_PELIGROSO.value not in registro.marcas
 
