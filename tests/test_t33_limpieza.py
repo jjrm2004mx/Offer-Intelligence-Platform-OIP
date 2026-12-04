@@ -153,10 +153,12 @@ def test_ninguna_prueba_queda_con_el_marcador_de_b9_a_secas():
         assert a_secas not in archivo.read_text(encoding="utf-8"), archivo.name
 
 
-@pytest.mark.scenario("B9 (b)")
+@pytest.mark.scenario("B9 (base)")
 def test_b9_b_de_t22_lleva_el_id_de_la_matriz_y_sigue_en_verde():
+    """DEC-325 (T35) precisa DEC-320 (2): la prueba de Target a $99 comprueba el último punto
+    de B9 base del REQ, así que su marcador es ``B9 (base)`` (antes, ``B9 (b)``)."""
     funcion = t22.test_b9_otra_cadena_a_99_reevalua_b1_y_el_aviso_sigue_en_muy_recomendable
-    assert _marcadores(funcion) == ["B9 (b)"]
+    assert _marcadores(funcion) == ["B9 (base)"]
     funcion()
 
 

@@ -280,8 +280,12 @@ def test_dec_317_es_reproducible_con_los_mismos_ids():
 @pytest.mark.parametrize("nombre_repo", REPOS)
 def test_dec_317_desborde_al_reevaluar_suma_y_consistencia(request, nombre_repo):
     """Con B1 (T22) abierta, una ficha cuyo botón de compra está en el tope hace que la
-    ganancia total de B1 (3 unidades) no quepa: la reevaluación no se guarda, el renglón de
-    la ficha se rechaza una sola vez y la carga sigue; B1 sigue abierta con su evaluación."""
+    ganancia total de B1 (3 unidades) no quepa: la reevaluación no se guarda y la carga
+    sigue; B1 sigue abierta con su evaluación.
+
+    DEC-327 (T35) cambia lo que fijaba T34: el renglón de la ficha que disparó la
+    reevaluación ya no se rechaza (antes: ``rejections`` con el renglón 1 y su
+    ``RECHAZADA_VALIDACION``); se carga normalmente."""
     from test_t34_montos_y_envio import _abrir_oportunidad, _ficha_al_tope_t22, _otra_t22
 
     repo = _repo(request, nombre_repo)
@@ -297,9 +301,8 @@ def test_dec_317_desborde_al_reevaluar_suma_y_consistencia(request, nombre_repo)
         nuevo_id=esc.ids,
     )
     salida = reporte.a_json()
-    assert salida["rejections"] == [
-        {"line": 1, "recordType": OBSERVATION, "reason": PRECIO_INVALIDO}
-    ]
+    assert salida["rejections"] == []  # DEC-327; antes, el renglón 1 con PRECIO INVÁLIDO
+    assert (salida["loaded"], salida["rejected"]) == (2, 0)
     _afirmar_suma_y_reporte_guardado(repo, reporte, 2)
     assert reporte.reevaluaciones == ()
     abiertas = repo.oportunidades_abiertas(instante=t22.T1, id_producto=t22.PRODUCTO)
@@ -307,7 +310,7 @@ def test_dec_317_desborde_al_reevaluar_suma_y_consistencia(request, nombre_repo)
     evaluaciones = _filas(repo, tablas.evaluation)
     assert all(f["previous_evaluation_id"] is None for f in evaluaciones)
     rechazadas = [f for f in evaluaciones if f["result"] == "RECHAZADA_VALIDACION"]
-    assert [(f["load_run_id"], f["line_number"]) for f in rechazadas] == [(reporte.id_carga, 1)]
+    assert rechazadas == []  # DEC-327; antes, el de (carga, renglón 1)
     # Solo se agregaron los canales de la otra oferta evaluada.
     (id_eval,) = reporte.evaluaciones
     nuevos = [f for f in _filas(repo, tablas.evaluation_channel) if f["evaluation_id"] == id_eval]

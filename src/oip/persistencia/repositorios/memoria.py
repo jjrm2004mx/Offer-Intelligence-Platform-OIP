@@ -257,6 +257,12 @@ class RepositorioMemoria:
             raise ErrorRepositorio(_filas.OBSERVACION_INCOMPLETA)
         return _filas.observacion_de_filas(precio, disponibilidad, publicacion, ficha)
 
+    def _rechazada_al_evaluar(self, id_observacion: UUID) -> bool:
+        """DEC-326: su renglón se rechazó al evaluar (hay un ``RECHAZADA_VALIDACION`` con el
+        id de la observación; ``rechazar_al_evaluar``)."""
+        fila = self._t(tablas.evaluation).por_pk(id_observacion)
+        return fila is not None and fila["result"] == Resultado.RECHAZADA_VALIDACION.value
+
     def leer_observacion(self, id_: UUID) -> ObservacionRegistrada | None:
         _filas.exigir_tipo(id_, UUID, "id_")
         filas = [f for f in self._t(tablas.price_observation).filas if f["observation_id"] == id_]
@@ -275,6 +281,7 @@ class RepositorioMemoria:
             if f["product_id"] == id_producto
             and f["observed_at"] <= limite
             and (inicio is None or f["observed_at"] >= inicio)
+            and not self._rechazada_al_evaluar(f["observation_id"])
         ]
         filas.sort(key=lambda f: (f["observed_at"], f["observation_id"]))
         return tuple(self._registrada(f) for f in filas)
@@ -294,6 +301,8 @@ class RepositorioMemoria:
             id_ = f["observation_id"]
             if f["observed_at"] > limite or id_ in evaluadas or id_ in fichas:
                 continue
+            if self._rechazada_al_evaluar(id_):
+                continue  # DEC-326: no es pendiente
             if id_ not in primera or f["observed_at"] < primera[id_]["observed_at"]:
                 primera[id_] = f
         filas = sorted(primera.values(), key=lambda f: (f["observed_at"], f["observation_id"]))

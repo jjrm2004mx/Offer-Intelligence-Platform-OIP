@@ -126,6 +126,14 @@ def filas_evaluacion(registro: RegistroEvaluacion) -> list[tuple[Table, Fila]]:
     return filas
 
 
+def comprobar_evaluacion(registro: RegistroEvaluacion) -> None:
+    """Arma las filas de TAB-10 y TAB-11 del registro **sin escribir nada** y levanta lo
+    mismo que ``guardar_evaluacion`` antes de escribir por un valor que no cabe en su columna
+    (``ValorNoCabe``, DEC-317). Sirve para saber, antes de guardar ninguna evaluación de una
+    carga, qué renglones se rechazan al evaluar (DEC-326)."""
+    filas_evaluacion(registro)
+
+
 def fila_registro_rechazo(registro: RegistroRechazo) -> Fila:
     """TAB-10 de un rechazo de validación (DEC-250): nada del renglón."""
     if not isinstance(registro, RegistroRechazo):

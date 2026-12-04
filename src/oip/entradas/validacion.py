@@ -15,8 +15,12 @@ design.md §6:
    posición de ``availability`` (DEC-234 punto 2, DEC-237, DEC-239);
 3. precio > 0 con 2 decimales como máximo → ``PRECIO INVÁLIDO``; en la ficha de Amazon,
    también un ``amazonListing.buyBoxPrice`` ≤ 0 (``null`` = sin oferta hoy, S-02; DEC-292
-   punto 1); y un ``shipping.toMeCost`` < 0, que bajaría el costo de compra (cero sigue
-   siendo válido; DEC-318);
+   punto 1); un ``shipping.toMeCost`` < 0, que bajaría el costo de compra (cero sigue
+   siendo válido; DEC-318); y, en un renglón de **CSV** (``desde_csv``), un monto
+   (``price.current``, ``price.was``, ``shipping.toMeCost``, ``msrp.value``,
+   ``amazonListing.buyBoxPrice``) escrito en notación científica (``5e1``, ``5E+1``,
+   ``1e0``, ``-1E-2``): en un CSV es más probable un error que un precio (DEC-328; CTR-03).
+   JSON Lines no cambia;
 4. dominio autorizado del comercio (``http`` o ``https``, arquitectura §10) o, en la
    publicación de un particular, enlace ``https`` de una plataforma permitida, con su
    prefijo de ruta si la plataforma lo configura (PAR-09; DEC-212), comparado sobre la
@@ -51,6 +55,7 @@ from zoneinfo import ZoneInfo
 
 from oip.catalogos import EstadoDisponibilidad, MotivoRechazo, Resultado, motivo_campo_faltante
 from oip.configuracion import Configuracion
+from oip.dinero import leer_monto
 from oip.entradas._comun import RegistroInvalido, ausente, obtener
 from oip.entradas.contrato import Observacion, es_publicacion_de_particular, leer_observacion
 
@@ -75,6 +80,14 @@ _PUNTO_CODIFICADO = re.compile("%2e", re.IGNORECASE)
 _SEPARADOR_CODIFICADO = re.compile("%(?:2f|5c|25)", re.IGNORECASE)
 #: Campo de la fecha y hora de la extracción, con el nombre que tiene en el archivo.
 _CAMPO_EXTRAIDA = "extractedAt"
+#: Montos de una observación que en CSV no pueden ir en notación científica (DEC-328).
+_MONTOS_SIN_NOTACION_CIENTIFICA = (
+    "price.current",
+    "price.was",
+    "shipping.toMeCost",
+    "msrp.value",
+    "amazonListing.buyBoxPrice",
+)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -105,25 +118,34 @@ class Validacion:
         return Resultado.RECHAZADA_VALIDACION if self.rechazada else None
 
 
-def validar(datos: Mapping[str, Any], configuracion: Configuracion) -> Validacion:
+def validar(
+    datos: Mapping[str, Any], configuracion: Configuracion, *, desde_csv: bool = False
+) -> Validacion:
     """Paso 1 completo sobre un registro ya decodificado y sin ``recordType``.
 
     Primero la forma del contrato y los obligatorios (``leer_observacion``, con la regla de
     ``listed`` del particular y la zona de ``general.timezone`` para ``extractedAt``,
     DEC-280), luego ``motivo_de_rechazo``. Nunca levanta por un registro inválido: lo
     devuelve como rechazo.
+
+    ``desde_csv`` dice que el registro es un renglón de un CSV (CTR-03; lo pasa el cargador):
+    entonces un monto en notación científica es un precio inválido, en el lugar del precio
+    del orden de design.md §6 (DEC-328). En JSON Lines (el valor por defecto) no cambia.
     """
     if not isinstance(configuracion, Configuracion):
         raise TypeError("se esperaba la configuración validada (Configuracion)")
     if not isinstance(datos, Mapping):
         raise TypeError("la observación debe ser un mapa de campos")
+    if type(desde_csv) is not bool:
+        raise TypeError("desde_csv: se esperaba un bool")
     try:
         observacion = leer_observacion(
             datos, no_validos=_estado_no_listado(datos), zona=_zona(configuracion)
         )
     except RegistroInvalido as error:
         return Validacion(motivo_rechazo=error.motivo, campo=error.campo)
-    rechazo = _primer_rechazo(observacion, configuracion)
+    cientifica = desde_csv and _monto_en_notacion_cientifica(datos)
+    rechazo = _primer_rechazo(observacion, configuracion, cientifica=cientifica)
     if rechazo is not None:
         motivo, campo = rechazo
         return Validacion(motivo_rechazo=motivo, campo=campo)
@@ -214,9 +236,10 @@ def url_canonica(url: str) -> str:
 
 
 def _primer_rechazo(
-    observacion: Observacion, configuracion: Configuracion
+    observacion: Observacion, configuracion: Configuracion, *, cientifica: bool = False
 ) -> tuple[str, str | None] | None:
-    """(motivo, campo) del primer fallo en el orden de design.md §6, o ``None``."""
+    """(motivo, campo) del primer fallo en el orden de design.md §6, o ``None``.
+    ``cientifica``: un monto del renglón de CSV venía en notación científica (DEC-328)."""
     if not _cabe_en_la_zona(observacion.extracted_at, _zona(configuracion)):
         # DEC-280: extractedAt es un obligatorio del contrato y va antes que lo demás.
         return motivo_campo_faltante(_CAMPO_EXTRAIDA), _CAMPO_EXTRAIDA
@@ -224,6 +247,7 @@ def _primer_rechazo(
         return motivo_campo_faltante(CAMPO_ESTADO), CAMPO_ESTADO
     if (
         observacion.precio_invalido
+        or cientifica
         or _boton_no_positivo(observacion)
         or _envio_negativo(observacion)
     ):
@@ -250,6 +274,24 @@ def _envio_negativo(observacion: Observacion) -> bool:
     (también ``-0.00``) es válido; ausente o ``null``, sin envío."""
     envio = observacion.shipping
     return envio is not None and envio.to_me_cost is not None and envio.to_me_cost < 0
+
+
+def _monto_en_notacion_cientifica(datos: Mapping[str, Any]) -> bool:
+    """DEC-328: algún monto de ``_MONTOS_SIN_NOTACION_CIENTIFICA`` del renglón de CSV es un
+    número escrito con exponente (``5e1``, ``5E+1``, ``1e0``, ``-1E-2``; también con otros
+    dígitos que ``Decimal`` acepta, como ``٥e1``). ``50``, ``50.00`` y ``0`` no lo son. Un
+    texto que no es un número finito no cuenta aquí: lo rechaza ya su regla. Solo mira el
+    texto de la celda; no lo devuelve."""
+    for campo in _MONTOS_SIN_NOTACION_CIENTIFICA:
+        valor = obtener(datos, campo)
+        if not isinstance(valor, str) or not any(e in valor for e in "eE"):
+            continue
+        try:
+            leer_monto(valor)
+        except ValueError:
+            continue  # no es un número: CAMPO OBLIGATORIO FALTANTE o PRECIO INVÁLIDO
+        return True
+    return False
 
 
 def _zona(configuracion: Configuracion) -> dt.tzinfo:

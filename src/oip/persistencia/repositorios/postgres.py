@@ -327,6 +327,7 @@ class RepositorioPostgres:
         condiciones = [
             _P.c.product_id == id_producto,
             _P.c.observed_at <= _filas.instante_utc(instante),
+            ~_rechazada_al_evaluar(),
         ]
         if desde is not None:
             condiciones.append(_P.c.observed_at >= _filas.instante_utc(desde, "desde"))
@@ -341,6 +342,7 @@ class RepositorioPostgres:
             _P.c.observed_at <= _filas.instante_utc(instante),
             _F.c.observation_id.is_(None),
             ~evaluada,
+            ~_rechazada_al_evaluar(),
         )
         # Una observación, una vez (la de su primer observed_at, como ``leer_observacion``).
         vistas: set[UUID] = set()
@@ -525,6 +527,18 @@ class RepositorioPostgres:
             return self._evaluaciones(c, list(c.execute(consulta).scalars()))
 
         return tuple(self._correr(tx))  # type: ignore[arg-type]
+
+
+def _rechazada_al_evaluar() -> Any:
+    """DEC-326: la observación de TAB-05 tiene un ``RECHAZADA_VALIDACION`` con su id (su
+    renglón se rechazó al evaluar; ``rechazar_al_evaluar``). Es una búsqueda por la clave
+    primaria de ``evaluation``."""
+    e = tablas.evaluation
+    return (
+        select(e.c.id)
+        .where(e.c.id == _P.c.observation_id, e.c.result == Resultado.RECHAZADA_VALIDACION.value)
+        .exists()
+    )
 
 
 def _registrada(f: Mapping[str, Any]) -> ObservacionRegistrada:

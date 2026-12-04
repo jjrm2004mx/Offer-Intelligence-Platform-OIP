@@ -7,9 +7,9 @@ Una prueba (o un grupo parametrizado) por comportamiento esperado de ``tasks.md`
   ficha de Amazon con el mismo ``gtin`` y ``buyBoxPrice = 1.00`` dan un margen neto que no
   cabe en ``numeric(12,2)``: rechazo controlado del renglón de la oferta (``PRECIO
   INVÁLIDO``, sin campo, como DEC-304) y la carga deja su reporte CTR-05, por JSON Lines y
-  por CSV. Lo mismo cuando el desborde aparece al reevaluar (``evaluation_channel.
-  total_profit`` de una oportunidad abierta): se rechaza el renglón de la observación que
-  disparó la reevaluación. Nada queda a medias: sin filas de ``evaluation`` ni de
+  por CSV. Cuando el desborde aparece al reevaluar (``evaluation_channel.total_profit`` de
+  una oportunidad abierta), la reevaluación no se guarda y, desde DEC-327 (T35), el renglón
+  que la disparó se carga (T34 lo rechazaba). Nada queda a medias: sin filas de ``evaluation`` ni de
   ``evaluation_channel`` del registro que no cupo, y lo de los demás renglones se conserva.
 - DEC-318: ``shipping.toMeCost = -1.230`` da ``PRECIO INVÁLIDO`` en ``validar`` y en
   ``cargar`` (JSON Lines y CSV); ``0`` se acepta.
@@ -260,9 +260,11 @@ def test_dec_317_desborde_al_evaluar_da_rechazo_controlado_por_json_lines():
     (evaluacion,) = reporte.evaluaciones
     assert repo.leer_evaluacion(evaluacion).id_observacion_oferta == _id_de(repo, otra)
     assert repo.leer_observacion(_id_de(repo, renglones[2])) is not None
-    # La observación del renglón rechazado se queda guardada, sin evaluación (DEC-284).
+    # La observación del renglón rechazado se queda guardada, sin evaluación. DEC-326 (T35)
+    # cambia lo que fijaba T34: queda marcada como rechazada y ya no es pendiente de DEC-284.
+    assert repo.leer_observacion(_id_de(repo, renglones[1])) is not None
     pendientes = repo.observaciones_sin_evaluacion(instante=INSTANTE)
-    assert _id_de(repo, renglones[1]) in {p.id for p in pendientes}
+    assert _id_de(repo, renglones[1]) not in {p.id for p in pendientes}
 
 
 def test_dec_317_desborde_al_evaluar_por_csv():
@@ -293,10 +295,13 @@ def test_dec_317_la_ficha_antes_que_la_oferta_da_lo_mismo():
 
 
 def test_dec_317_la_carga_siguiente_no_se_cae_con_la_pendiente():
-    """La observación del renglón rechazado queda sin evaluación (DEC-284). Volver a cargar el
-    archivo no la reporta otra vez (es un duplicado y no es un renglón nuevo) ni se cae al
-    reintentarla; cuando su registro ya cabe (otra ficha con el botón de hoy más alto), la
-    reevaluación de una carga posterior la evalúa."""
+    """La observación del renglón rechazado se queda guardada, sin evaluación. Volver a cargar
+    el archivo no la reporta otra vez (es un duplicado y no es un renglón nuevo) ni se cae.
+
+    DEC-326 (T35) cambia lo que fijaba T34: la observación queda marcada como rechazada y ya
+    no es pendiente de DEC-284, así que una carga posterior que haría caber su registro (otra
+    ficha con el botón de hoy más alto) **no** la evalúa. Antes: la tercera carga la evaluaba
+    por la reevaluación, con su costo de compra en el tope."""
     repo = RepositorioMemoria()
     ids = Ids()
     renglones = [_oferta_al_tope(), _ficha_de_un_dolar()]
@@ -307,7 +312,7 @@ def test_dec_317_la_carga_siguiente_no_se_cae_con_la_pendiente():
     otra = _cargar(repo, "o.jsonl", contenido, ids)
     assert (otra.cargados, otra.rechazados, otra.duplicados) == (0, 0, 2)
     assert otra.a_json()["rejections"] == [] and otra.reevaluaciones == ()
-    assert id_oferta in {p.id for p in repo.observaciones_sin_evaluacion(instante=INSTANTE)}
+    assert id_oferta not in {p.id for p in repo.observaciones_sin_evaluacion(instante=INSTANTE)}
     _sin_huerfanas(repo)
 
     ficha_alta = _ficha(
@@ -318,9 +323,8 @@ def test_dec_317_la_carga_siguiente_no_se_cae_con_la_pendiente():
     )
     tercera = _cargar(repo, "f.jsonl", _jsonl({"recordType": OBSERVATION, **ficha_alta}), ids)
     assert (tercera.cargados, tercera.rechazados) == (1, 0)
-    (registro,) = [repo.leer_evaluacion(i) for i in tercera.reevaluaciones]
-    assert registro.id_observacion_oferta == id_oferta
-    assert registro.costo_compra == TOPE_MONTO
+    assert tercera.evaluaciones == () and tercera.reevaluaciones == ()
+    assert _evaluaciones_de(repo, id_oferta) == []
 
 
 def _abrir_oportunidad(esc: t22.Escenario):
@@ -376,24 +380,27 @@ def _otra_t22() -> dict[str, Any]:
 
 
 def _afirmar_desborde_al_reevaluar(esc: t22.Escenario, anterior) -> None:
+    """DEC-327 (T35) cambia lo que fijaba T34: la reevaluación de B1 que no cabe no se guarda,
+    B1 se queda como estaba y el renglón de la ficha que la disparó **se carga** (antes: se
+    rechazaba con ``PRECIO INVÁLIDO``, ``loaded`` 1 y ``rejected`` 1)."""
     renglones = [_ficha_al_tope_t22(), _otra_t22()]
     reporte = cargar(
         "fichas.jsonl", _jsonl(*renglones), esc.repo, esc.version, t22.T1, nuevo_id=esc.ids
     )  # no levanta ValueError
     salida = reporte.a_json()
-    assert (salida["loaded"], salida["rejected"]) == (1, 1)
-    assert salida["rejections"] == [
-        {"line": 1, "recordType": OBSERVATION, "reason": PRECIO_INVALIDO}
-    ]
+    assert (salida["loaded"], salida["rejected"]) == (2, 0)
+    assert salida["rejections"] == [] and salida["rejectedByReason"] == {}
     guardada = esc.repo.leer_carga(reporte.id_carga)
-    assert (guardada.reporte.cargados, guardada.reporte.rechazados) == (1, 1)
-    assert guardada.reporte.rechazados_por_motivo == {PRECIO_INVALIDO: 1}
+    assert (guardada.reporte.cargados, guardada.reporte.rechazados) == (2, 0)
+    assert guardada.reporte.rechazados_por_motivo == {} and guardada.rechazos == ()
     # La reevaluación que no cupo no se guardó: B1 sigue abierta con su evaluación anterior,
-    # sin canales huérfanos; la otra oferta del archivo sí se evaluó.
+    # sin canales huérfanos ni RECHAZADA_VALIDACION; la otra oferta del archivo sí se evaluó.
     assert reporte.reevaluaciones == ()
     abiertas = esc.repo.oportunidades_abiertas(instante=t22.T1, id_producto=t22.PRODUCTO)
     assert [a.id for a in abiertas] == [anterior.id]
-    assert all(f["previous_evaluation_id"] is None for f in _filas(esc.repo, tablas.evaluation))
+    evaluaciones = _filas(esc.repo, tablas.evaluation)
+    assert all(f["previous_evaluation_id"] is None for f in evaluaciones)
+    assert all(f["result"] != "RECHAZADA_VALIDACION" for f in evaluaciones)
     _sin_huerfanas(esc.repo)
     (evaluacion,) = reporte.evaluaciones
     assert esc.repo.leer_evaluacion(evaluacion).id_observacion_oferta == _id_de(
@@ -401,19 +408,30 @@ def _afirmar_desborde_al_reevaluar(esc: t22.Escenario, anterior) -> None:
     )
 
 
-def test_dec_317_desborde_al_reevaluar_da_rechazo_controlado():
+def test_dec_327_desborde_al_reevaluar_no_rechaza_el_renglon():
+    """Antes ``test_dec_317_desborde_al_reevaluar_da_rechazo_controlado`` (T34); DEC-327."""
     esc = t22.Escenario()
     _afirmar_desborde_al_reevaluar(esc, _abrir_oportunidad(esc))
 
 
-def test_dec_317_sin_al_no_caber_el_error_sigue_subiendo():
-    """Quien llama al ensamblador sin ``al_no_caber`` ve el error como antes (T21, T22)."""
+def test_dec_317_sin_al_no_caber_el_error_sigue_subiendo(monkeypatch):
+    """Quien llama al ensamblador sin ``al_no_caber`` ve el error como antes (T21, T22).
+
+    DEC-326 (T35): una observación rechazada al evaluar ya no es pendiente, así que la
+    pendiente de esta prueba se arma como la deja una carga cuya evaluación falló a la mitad
+    (DEC-284): guardada por ``cargar`` sin evaluar (antes se guardaba con la evaluación de
+    ``cargar``, que la rechazaba y la dejaba pendiente). Las aserciones no cambian."""
+    import oip.entradas.cargador as cargador
+
     repo = RepositorioMemoria()
     version, _ = repo.guardar_version_configuracion(CONFIG, cargada_en=CONFIG_EN)
     renglones = [_oferta_al_tope(), _ficha_de_un_dolar()]
-    # Guardadas con cargar, que ya las evalúa con al_no_caber (y rechaza la oferta).
-    _cargar(repo, "o.jsonl", _jsonl(*({"recordType": OBSERVATION, **r} for r in renglones)))
+    with monkeypatch.context() as parche:
+        parche.setattr(cargador, "evaluar_carga", lambda *a, **k: ())
+        parche.setattr(cargador, "reevaluar_carga", lambda *a, **k: ())
+        _cargar(repo, "o.jsonl", _jsonl(*({"recordType": OBSERVATION, **r} for r in renglones)))
     id_oferta = _id_de(repo, renglones[0])
+    assert id_oferta in {p.id for p in repo.observaciones_sin_evaluacion(instante=INSTANTE)}
     with pytest.raises(ValorNoCabe) as error:
         evaluar_carga(repo, [id_oferta], INSTANTE, version, nuevo_id=Ids())
     assert isinstance(error.value, ValueError)
