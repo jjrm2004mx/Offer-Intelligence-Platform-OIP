@@ -428,6 +428,8 @@ def test_b4_perfume_restringido_venta_local_recomendable():
     assert amazon.causas_cerrado == (CausaCanalCerrado.NO_VENDIBLE_EN_AMAZON,)
     assert CausaCanalCerrado.NO_VENDIBLE_EN_AMAZON.value in amazon.marcas
     assert Marca.MATERIAL_PELIGROSO.value in amazon.marcas
+    # DEC-267 y DEC-311 (2): MATERIAL PELIGROSO es marca del canal Amazon, no de la oferta.
+    assert Marca.MATERIAL_PELIGROSO.value not in registro.marcas
     # DEC-224 a: un canal cerrado no tiene nivel_calculado; solo el neto informativo.
     assert amazon.nivel_calculado is None and amazon.nivel is None
     assert amazon.margen_ajustado is None and amazon.unidades is None

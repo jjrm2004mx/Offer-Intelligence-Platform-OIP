@@ -1,6 +1,7 @@
 """Pruebas de T23 que se pueden correr sin Podman: ``deploy/``, el runbook, el logger de
 ``psycopg`` y la guarda de ``0003`` en el SQL sin conexión (CMP-23; RNF-8, RNF-10; DEC-178,
-DEC-179, DEC-272; decisión 32 del #34) y de T29 (DEC-299 a DEC-301, DEC-312).
+DEC-179, DEC-272; decisión 32 del #34), de T29 (DEC-299 a DEC-301, DEC-312) y de T33
+(DEC-315, DEC-316).
 
 Lo que necesita el host (construir la imagen, correr los Quadlets, la PoC y las pruebas de
 integración contra la base de Rocky) es la casilla 23.2 y lo verifica Jesús con
@@ -402,6 +403,24 @@ def test_gitattributes_fuerza_lf_en_container_y_sh():
     assert ["*.sh", "text", "eol=lf"] in reglas
 
 
+def test_gitattributes_fuerza_lf_en_network_volume_y_githooks():
+    """DEC-315: §1.4 paso 6 copia también ``*.network`` y ``*.volume``, y el hook
+    ``.githooks/commit-msg`` no lleva ``.sh``."""
+    reglas = [
+        linea.split()
+        for linea in (RAIZ / ".gitattributes").read_text(encoding="utf-8").splitlines()
+        if linea.strip() and not linea.startswith("#")
+    ]
+    assert ["*.network", "text", "eol=lf"] in reglas
+    assert ["*.volume", "text", "eol=lf"] in reglas
+    assert [".githooks/*", "text", "eol=lf"] in reglas
+    # Cada archivo que §1.4 paso 6 copia tiene su regla.
+    paso_6 = _bloque_con("### 1.4", "~/.config/containers/systemd/")
+    copiados = re.findall(r"deploy/quadlet/[\w.-]+", paso_6)
+    assert {Path(c).suffix for c in copiados} == {".network", ".volume", ".container"}
+    assert "file deploy/quadlet/* deploy/*.sh .githooks/*" in paso_6
+
+
 @pytest.mark.skipif(shutil.which("git") is None, reason="sin git")
 def test_git_aplica_eol_lf_a_los_archivos_que_se_copian_a_rocky():
     archivos = [
@@ -409,6 +428,10 @@ def test_git_aplica_eol_lf_a_los_archivos_que_se_copian_a_rocky():
         "deploy/quadlet/oip-migraciones.container",
         "deploy/oip-contenedor.sh",
         "scripts/check-egress.sh",
+        # DEC-315
+        "deploy/quadlet/oip-core.network",
+        "deploy/quadlet/oip-db-datos.volume",
+        ".githooks/commit-msg",
     ]
     salida = subprocess.run(  # noqa: S603
         ["git", "check-attr", "eol", "--", *archivos],  # noqa: S607
@@ -450,12 +473,34 @@ def test_las_pruebas_de_integracion_usan_un_pgpassfile_temporal_y_no_pgpassword(
     assert 'pgpass="$(mktemp -p "${XDG_RUNTIME_DIR:?}" oip-pgpass.XXXXXX)"' in bloque
     assert "<(podman secret inspect --showsecret" in bloque
     assert 'PGPASSFILE="$pgpass"' in bloque
-    lineas = bloque.splitlines()
+    lineas = [li.strip() for li in bloque.splitlines()]
+    # DEC-316 (B): el borrado es un trap EXIT dentro del subshell, puesto antes de escribir el
+    # secreto; ya no hay un rm suelto que se pierda si se corta el pegado.
+    assert lineas[1].startswith('( pgpass="$(mktemp')
+    trap_en = lineas.index("trap 'rm -f \"$pgpass\"' EXIT")
+    escribir_en = next(i for i, li in enumerate(lineas) if li.startswith("sed "))
+    assert trap_en < escribir_en
+    assert 'rm -f "$pgpass"' not in lineas
     pytest_en = next(i for i, li in enumerate(lineas) if "pytest -m integracion" in li)
-    borrar_en = lineas.index('rm -f "$pgpass"')
-    assert pytest_en < borrar_en
-    # El borrado va suelto: corre aunque pytest falle.
-    assert not lineas[pytest_en].rstrip().endswith(("&&", "||", "\\"))
+    tirar_en = lineas.index("podman exec oip-db dropdb -U oip oip_test")
+    assert pytest_en < tirar_en < lineas.index(")")
+    # Sin set -e y el dropdb suelto: oip_test se tira aunque pytest falle, y el subshell sale
+    # con el código de pytest.
+    assert "set -e" not in bloque
+    assert not lineas[pytest_en].endswith(("&&", "||", "\\"))
+    assert lineas[pytest_en + 1] == "estado=$?"
+    assert lineas[lineas.index(")") - 1] == 'exit "$estado"'
+    assert re.fullmatch(r'echo "[^"]+: \$\?".*', lineas[lineas.index(")") + 1])
+
+
+def test_la_frase_del_pgpassfile_dice_que_con_linger_no_se_vacia_al_cerrar_la_sesion():
+    """DEC-316 (B): con linger (§1.4 paso 1), ``$XDG_RUNTIME_DIR`` sigue al cerrar la sesión."""
+    integracion = " ".join(_seccion("### 1.8").split())
+    assert "se vacía al cerrar la sesión)" not in integracion
+    assert "Con linger (§1.4 paso 1), `$XDG_RUNTIME_DIR` **no se vacía al cerrar la sesión**" in (
+        integracion
+    )
+    assert "`trap 'rm -f \"$pgpass\"' EXIT`" in integracion
 
 
 def test_la_etiqueta_de_rollback_lleva_hora_y_no_sobrescribe_una_existente():
@@ -479,7 +524,9 @@ def test_los_bloques_con_set_e_no_esconden_fallos_en_listas():
     """Con ``set -e``, un comando que falla dentro de ``a && b`` o ``a || b`` no detiene el
     subshell: dentro de esos bloques ningún paso va en una lista."""
     con_set_e = [b for b in _bloques(_texto_runbook()) if "( set -euo pipefail" in b]
-    assert len(con_set_e) == 4  # PoC, prueba de restauración, del respaldo y de configuración
+    # PoC, carga sintética de §1.7 (DEC-316), prueba de restauración, del respaldo y de
+    # configuración.
+    assert len(con_set_e) == 5
     for bloque in con_set_e:
         cuerpo = bloque[bloque.index("( set -euo pipefail") : bloque.rindex("\n)")]
         for linea in cuerpo.splitlines():
@@ -550,7 +597,7 @@ def shell(tmp_path):
 
     def correr(guion: str, falla: str = "") -> tuple[int, str, list[str]]:
         guion = guion.replace(DESDE_EL_CLON, f"cd '{RAIZ}'")
-        guion = re.sub(r"~/oip/respaldos/<[^>]+>\.dump", str(dump), guion)
+        guion = guion.replace("~/oip/respaldos/ARCHIVO.dump", str(dump))  # DEC-316 (C)
         registro.write_text("", encoding="utf-8")
         entorno = {
             "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
@@ -577,7 +624,7 @@ def _definiciones() -> str:
     return _bloque_con("### 1.10", "restaurar() {")
 
 
-def _llamar_restaurar(base: str = "oip_restaurada", archivo: str = "<archivo>") -> str:
+def _llamar_restaurar(base: str = "oip_restaurada", archivo: str = "ARCHIVO") -> str:
     return f'{_definiciones()}\nrestaurar {base} ~/oip/respaldos/{archivo}.dump\necho "fin: $?"\n'
 
 
@@ -638,7 +685,7 @@ def test_restaurar_con_pg_restore_fallido_lo_imprime_cierra_y_devuelve_el_codigo
 def test_restaurar_con_set_e_tambien_imprime_pg_restore(shell):
     guion = (
         f"{_definiciones()}\n( set -euo pipefail\n"
-        "  restaurar x ~/oip/respaldos/<a>.dump\n"
+        "  restaurar x ~/oip/respaldos/ARCHIVO.dump\n"
         '  echo "no llega"\n)\n'
         'echo "sub: $?"\n'
     )
@@ -701,6 +748,45 @@ def test_la_prueba_de_restauracion_se_detiene_al_primer_fallo(shell, falla):
     codigo, salida, llamadas = shell(f"{_definiciones()}\n{bloque}", falla=falla)
     assert "prueba de restauración: 1" in salida
     assert "comparar" not in _pasos(llamadas) and "dropdb" not in _pasos(llamadas)
+
+
+def test_la_prueba_de_restauracion_no_deja_su_volcado_en_los_respaldos(shell, tmp_path):
+    """DEC-316 (E): el ``*-prueba.dump`` va al directorio temporal y se borra con él."""
+    bloque = _bloque_con("### 1.10", "for b in oip_poc oip_restaurada")
+    assert "respaldos" not in bloque
+    codigo, salida, _ = shell(f"{_definiciones()}\n{bloque}")
+    assert "prueba de restauración: 0" in salida
+    respaldos = tmp_path / "oip" / "respaldos"
+    assert [a.name for a in respaldos.iterdir()] == ["oip-prueba.dump"]  # el del fixture
+    assert list((tmp_path / "run").iterdir()) == []
+
+
+def test_los_bloques_del_runbook_no_llevan_marcadores_entre_angulos():
+    """DEC-316 (C): ``<archivo>`` en un comando es una redirección de bash; los marcadores
+    van como ``ARCHIVO.dump``. Ningún comando lleva ``<`` pegado a una palabra (``<archivo>``,
+    ``<base>``); en los comentarios el texto es libre."""
+    for bloque in _bloques(_texto_runbook()):
+        for linea in bloque.splitlines():
+            codigo = linea.split("#", 1)[0]
+            assert not re.search(r"<[^\W\d]", codigo), linea
+    vuelta = _seccion("### 1.10")
+    assert vuelta.count("f=~/oip/respaldos/ARCHIVO.dump") == 2
+    assert "<archivo>" not in _texto_runbook()
+
+
+def test_la_carga_sintetica_va_en_set_e_y_no_carga_si_oip_poc_ya_existia(shell):
+    """DEC-316 (A): si ``createdb oip_poc`` falla, ninguna carga corre en la base existente."""
+    bloque = _bloque_con("### 1.7", "oip cargar /datos/b34a.jsonl")
+    assert bloque.splitlines()[1] == "( set -euo pipefail"
+    codigo, salida, llamadas = shell(bloque, falla="createdb")
+    assert "carga sintética: 1" in salida
+    assert _pasos(llamadas) == ["createdb"]
+    codigo, salida, llamadas = shell(bloque)
+    assert "carga sintética: 0" in salida
+    corridas = [li for li in llamadas if li.startswith("run ")]
+    assert len(corridas) == 4  # upgrade, config cargar y las dos cargas
+    url = "OIP_DATABASE_URL=postgresql://oip@oip-db:5432/oip_poc "
+    assert all(url in f"{c} " for c in corridas)
 
 
 def test_la_prueba_del_respaldo_se_detiene_si_restaurar_falla(shell):

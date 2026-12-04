@@ -18,7 +18,8 @@ Reglas que valen para todos los comandos de este documento:
   está en otra ruta, se cambia ese `cd`.
 - **Un bloque que falla a la mitad no sigue.** Los bloques de varios pasos van dentro de
   `( set -euo pipefail ... )`: el subshell se detiene en el primer comando que falla y la sesión
-  queda abierta. El `echo "...: $?"` de después dice cómo terminó (0 = completo). Dentro de esos
+  queda abierta. §1.8 va en un subshell sin `set -e`, a propósito (ahí se explica por
+  qué). El `echo "...: $?"` de después dice cómo terminó (0 = completo). Dentro de esos
   bloques ningún paso va en una lista con `&&` o `||` (con `set -e`, un fallo ahí no detiene
   nada); la función `restaurar` (§1.10) no depende de `set -e`: cada paso lleva su `|| return 1`.
 
@@ -97,11 +98,12 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
 5. Crear el secreto (§1.3) y el directorio de respaldos:
    `mkdir -p ~/oip/respaldos && chmod 700 ~/oip/respaldos`.
 6. Instalar los Quadlets y arrancar la base. Los Quadlets se copian con LF: `.gitattributes`
-   fuerza `eol=lf` en `*.container` y `*.sh` (DEC-312; trampa T-11), y `file` lo confirma:
+   fuerza `eol=lf` en `*.container`, `*.network`, `*.volume`, `*.sh` y `.githooks/*` (DEC-312,
+   DEC-315; trampa T-11), y `file` lo confirma:
 
    ```bash
    cd ~/oip-pruebas
-   file deploy/quadlet/*.container deploy/*.sh   # ninguno dice "with CRLF line terminators"
+   file deploy/quadlet/* deploy/*.sh .githooks/*   # ninguno dice "with CRLF line terminators"
    mkdir -p ~/.config/containers/systemd
    cp deploy/quadlet/oip-core.network deploy/quadlet/oip-db-datos.volume \
       deploy/quadlet/oip-db.container deploy/quadlet/oip-migraciones.container \
@@ -232,17 +234,22 @@ rechazos guardados (§1.9); en ese caso la vuelta atrás es restaurar el respald
 ### 1.7 Carga sintética en el contenedor (`oip config cargar` y `oip cargar`)
 
 Se hace en la base desechable `oip_poc`, para no dejar datos sintéticos en el historial de
-`oip` (con datos, `0002` ya no se puede bajar):
+`oip` (con datos, `0002` ya no se puede bajar). Va dentro de `( set -euo pipefail ... )`
+(DEC-316): si `oip_poc` ya existe (por ejemplo, de una prueba que falló), `createdb` falla y no
+se repiten las cargas en esa base:
 
 ```bash
 cd ~/oip-pruebas
-podman exec oip-db createdb -U oip oip_poc
-OIP_BASE=oip_poc deploy/oip-contenedor.sh alembic -c /app/alembic.ini upgrade head
-OIP_BASE=oip_poc deploy/oip-contenedor.sh oip config cargar /app/config/oip-config.yaml
-OIP_BASE=oip_poc OIP_DATOS_DIR="$PWD/tests/fixtures/archivos" \
-  deploy/oip-contenedor.sh oip cargar /datos/b34a.jsonl
-OIP_BASE=oip_poc OIP_DATOS_DIR="$PWD/tests/fixtures/archivos" \
-  deploy/oip-contenedor.sh oip cargar /datos/local_comparable__b34b.csv
+( set -euo pipefail
+  podman exec oip-db createdb -U oip oip_poc
+  OIP_BASE=oip_poc deploy/oip-contenedor.sh alembic -c /app/alembic.ini upgrade head
+  OIP_BASE=oip_poc deploy/oip-contenedor.sh oip config cargar /app/config/oip-config.yaml
+  OIP_BASE=oip_poc OIP_DATOS_DIR="$PWD/tests/fixtures/archivos" \
+    deploy/oip-contenedor.sh oip cargar /datos/b34a.jsonl
+  OIP_BASE=oip_poc OIP_DATOS_DIR="$PWD/tests/fixtures/archivos" \
+    deploy/oip-contenedor.sh oip cargar /datos/local_comparable__b34b.csv
+)
+echo "carga sintética: $?"   # 0; si no, se detuvo en el paso que falló y oip_poc queda para revisarla
 ```
 
 Esperado (lo mismo que da `RepositorioMemoria`): `config cargar` imprime `"created": true` la
@@ -269,26 +276,36 @@ python3 -c 'import sys; sys.exit(sys.version_info < (3, 12))' \
 ```
 
 La contraseña va en un `PGPASSFILE` temporal (lo lee libpq), no en `PGPASSWORD` (DEC-301):
-`mktemp` lo crea con permisos 0600 en `$XDG_RUNTIME_DIR` (tmpfs del usuario, se vacía al cerrar
-la sesión), el secreto llega por `<(...)` sin pasar por la pantalla ni por el entorno de los
-procesos, y el archivo se borra al terminar. La URL va sin contraseña.
+`mktemp` lo crea con permisos 0600 en `$XDG_RUNTIME_DIR` (tmpfs del usuario), el secreto llega
+por `<(...)` sin pasar por la pantalla ni por el entorno de los procesos, y el archivo se borra
+al terminar. La URL va sin contraseña. Con linger (§1.4 paso 1), `$XDG_RUNTIME_DIR` **no se
+vacía al cerrar la sesión**: sigue mientras siga el `systemd --user` del usuario y solo se
+vacía al reiniciar. Por eso el borrado no depende de la sesión (DEC-316): el bloque va en un
+subshell y el `trap 'rm -f "$pgpass"' EXIT` borra el archivo al salir de él, también si
+`pytest` falla o se interrumpe con Ctrl-C.
 
 ```bash
 cd ~/oip-pruebas
-pgpass="$(mktemp -p "${XDG_RUNTIME_DIR:?}" oip-pgpass.XXXXXX)"
-sed 's/^/127.0.0.1:5432:oip_test:oip:/' \
-  <(podman secret inspect --showsecret --format '{{.SecretData}}' oip_db_password) > "$pgpass"
-stat -c '%a' "$pgpass"   # 600
-podman exec oip-db createdb -U oip oip_test
-OIP_TEST_DATABASE_URL='postgresql+psycopg://oip@127.0.0.1:5432/oip_test' \
-PGPASSFILE="$pgpass" \
-  .venv/bin/pytest -m integracion -rxX
-rm -f "$pgpass"
-podman exec oip-db dropdb -U oip oip_test
+( pgpass="$(mktemp -p "${XDG_RUNTIME_DIR:?}" oip-pgpass.XXXXXX)"
+  trap 'rm -f "$pgpass"' EXIT
+  sed 's/^/127.0.0.1:5432:oip_test:oip:/' \
+    <(podman secret inspect --showsecret --format '{{.SecretData}}' oip_db_password) > "$pgpass"
+  stat -c '%a' "$pgpass"   # 600
+  podman exec oip-db createdb -U oip oip_test
+  OIP_TEST_DATABASE_URL='postgresql+psycopg://oip@127.0.0.1:5432/oip_test' \
+  PGPASSFILE="$pgpass" \
+    .venv/bin/pytest -m integracion -rxX
+  estado=$?
+  podman exec oip-db dropdb -U oip oip_test
+  exit "$estado"
+)
+echo "pruebas de integración: $?"   # el código de pytest: 0
 ```
 
-Los dos últimos comandos van sueltos a propósito: el archivo se borra y `oip_test` se tira
-aunque `pytest` falle. Si `mktemp` falla, `pgpass` queda vacío y el `sed` no escribe nada.
+Este subshell va sin `set -e` a propósito: `oip_test` se tira aunque `pytest` falle, y el
+código que se imprime es el de `pytest`. El `trap` se pone antes de escribir el secreto, así
+que el archivo no queda en disco aunque el bloque se corte después. Si `mktemp` falla,
+`pgpass` queda vacío y el `sed` no escribe nada.
 
 Se espera `0 failed` y ningún `XPASS`. Con TimescaleDB se salta, por diseño,
 `test_sin_timescaledb_la_0002_falla_y_no_deja_nada_a_medias` (es para PostgreSQL sin la
@@ -370,11 +387,14 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
 
   Vuelta atrás real, solo si se decidió volver atrás. Antes de borrar `oip` se comprueba que el
   respaldo se puede leer y que `dropdb` terminó bien; si `dropdb` falla (por ejemplo, por una
-  conexión abierta), `oip` queda como estaba y **no se llama a `restaurar`** (DEC-300):
+  conexión abierta), `oip` queda como estaba y **no se llama a `restaurar`** (DEC-300).
+  `ARCHIVO` se cambia por el nombre del respaldo antes de correr el bloque (un marcador entre
+  `<` y `>` sería una redirección de bash, DEC-316); si se queda sin cambiar, el archivo no
+  existe, `pg_restore --list` falla y `oip` no se toca:
 
   ```bash
   cd ~/oip-pruebas
-  f=~/oip/respaldos/<archivo>.dump
+  f=~/oip/respaldos/ARCHIVO.dump   # ARCHIVO: el nombre del respaldo que se restaura
   # Versión de la extensión en el origen: debe ser la misma que imprime restaurar.
   podman exec oip-db psql -U oip -d oip -At \
     -c "SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'"
@@ -396,13 +416,15 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
 
 - **Prueba de la restauración (23.2, DEC-179).** Un respaldo que nunca se restauró no está
   probado. En la PoC se restaura el respaldo de `oip_poc` (que ya tiene las cargas de §1.7) en
-  la base desechable `oip_restaurada` y se compara con el origen, tabla por tabla:
+  la base desechable `oip_restaurada` y se compara con el origen, tabla por tabla. El volcado
+  de prueba va al directorio temporal `c`, no a `~/oip/respaldos/`, y se borra con él al final
+  (DEC-316):
 
   ```bash
   cd ~/oip-pruebas
   ( set -euo pipefail
-    d=~/oip/respaldos/"oip_poc-$(date +%Y%m%d-%H%M)-prueba.dump"
     c="$(mktemp -d -p "${XDG_RUNTIME_DIR:?}" oip-comparar.XXXXXX)"
+    d="$c/oip_poc-prueba.dump"
     podman exec oip-db pg_dump -Fc -U oip -d oip_poc > "$d"
     restaurar oip_restaurada "$d"
     for b in oip_poc oip_restaurada; do
@@ -429,7 +451,7 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
   ```bash
   cd ~/oip-pruebas
   ( set -euo pipefail
-    f=~/oip/respaldos/<el respaldo del paso 3 de §1.5>.dump
+    f=~/oip/respaldos/ARCHIVO.dump   # ARCHIVO: el respaldo del paso 3 de §1.5 (su "$f")
     c="$(mktemp -d -p "${XDG_RUNTIME_DIR:?}" oip-comparar.XXXXXX)"
     restaurar oip_respaldo "$f"
     for b in oip oip_respaldo; do
@@ -531,7 +553,7 @@ que tocan la parte B:
 | T-03 | Imágenes colgadas llenan `/home` | `podman image prune -f` en cada despliegue; nunca borrar volúmenes |
 | T-04 | Subred fija en una red | `oip-core.network` sin subred |
 | T-10 | Healthcheck con `curl` en imágenes sin él | `pg_isready` en `oip-db` |
-| T-11 | Scripts con CRLF | `.gitattributes` fuerza LF en `*.sh` y `*.container` (DEC-312), aunque el clon sea de Windows con `autocrlf` |
+| T-11 | Scripts con CRLF | `.gitattributes` fuerza LF en `*.sh`, `*.container`, `*.network`, `*.volume` y `.githooks/*` (DEC-312, DEC-315), aunque el clon sea de Windows con `autocrlf` |
 | T-13 | Reiniciar en vez de migrar | Solo en `oip_poc` y `oip_test`; `oip` se migra con respaldo |
 
 Las demás (T-05 a T-09, T-12, T-14, T-15) no aplican a la parte B; se revisan con la parte C y
