@@ -13,6 +13,7 @@ nombre, sin cambiar su interfaz. Se importa igual: ``from oip.persistencia.repos
 import RepositorioMemoria``.
 """
 
+from oip.persistencia.repositorios._columnas import ValorNoCabe
 from oip.persistencia.repositorios._tipos import (
     CapturaGuardada,
     CapturaNueva,
@@ -60,6 +61,7 @@ __all__ = [
     "Repositorio",
     "RepositorioMemoria",
     "RepositorioPostgres",
+    "ValorNoCabe",
     "VersionConfiguracion",
     "crear_motor",
     "url_de_conexion",

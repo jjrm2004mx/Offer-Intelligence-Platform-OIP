@@ -8,7 +8,9 @@ Reglas comunes (design.md §5):
 - **Transacciones:** cada método que escribe es **una** transacción: o queda todo o nada.
   Un registro de un archivo = una llamada (``guardar_observacion``, ``guardar_captura``,
   ``guardar_rechazo_carga``); una evaluación y sus canales = ``guardar_evaluacion``; el
-  reporte de carga, ``terminar_carga``, al final y aparte.
+  reporte de carga, ``terminar_carga``, al final y aparte; el rechazo de un renglón cuyo
+  registro de evaluación no cabe, con la corrección del reporte,
+  ``rechazar_al_evaluar`` (DEC-317).
 - **Idempotencia:** ``guardar_observacion`` y ``guardar_captura`` devuelven ``False`` y no
   escriben **nada** si la clave (TAB-08) o la huella (TAB-09) ya existe; ``True`` si
   guardaron. ``guardar_version_configuracion`` es idempotente por ``sha256``.
@@ -161,6 +163,16 @@ class Repositorio(Protocol):
 
     def terminar_carga(self, id_carga: UUID, reporte: ReporteCarga) -> None:
         """Escribe el reporte de la carga (CTR-05), en su propia transacción."""
+        ...
+
+    def rechazar_al_evaluar(
+        self, rechazo: RechazoCarga, registro: RegistroRechazo | None = None
+    ) -> None:
+        """Rechaza un renglón ya cargado de una carga terminada cuyo registro de evaluación
+        no cabe en la base (DEC-317): guarda el rechazo y, si se da, su registro
+        ``RECHAZADA_VALIDACION`` (de la misma carga y renglón), y corrige el reporte (un
+        cargado menos, un rechazado más y su motivo contado), en una transacción. Lo ya
+        guardado del renglón (su observación) se queda."""
         ...
 
     def leer_carga(self, id_carga: UUID) -> CargaGuardada | None: ...

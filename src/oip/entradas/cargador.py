@@ -49,6 +49,19 @@ Reglas que fija aquí la parte B:
   con ``PRECIO INVÁLIDO``, como la última barrera de ``price.current`` (DEC-274), antes de
   guardarla: así la carga no se cae al evaluar y deja su reporte. Una ficha de Amazon no se
   evalúa como oferta (DEC-203) y no pasa por este tope.
+- **Registro de la evaluación que no cabe** (DEC-317; amplía DEC-304): si al evaluar o al
+  reevaluar, al final de la carga, un valor del registro de la evaluación o de sus canales
+  (``numeric(12,2)``, por ejemplo ``evaluation_channel.net_margin``) no cabe en la base, ese
+  registro no se guarda (nada a medias: el repositorio lo rechaza antes de escribir) y el
+  renglón de la observación que lo originó (la oferta evaluada o la observación nueva que
+  disparó la reevaluación) se rechaza con ``PRECIO INVÁLIDO``, sin campo (como DEC-304 y
+  DEC-274). El rechazo, su ``RECHAZADA_VALIDACION`` y la corrección del reporte ya escrito
+  (un cargado menos, un rechazado más) van en una transacción (``rechazar_al_evaluar``);
+  la observación del renglón se queda guardada y la carga sigue con las demás. Un renglón
+  se rechaza una sola vez. Una pendiente de otra carga (DEC-284) que no cabe no es un
+  renglón de este archivo: sigue pendiente, sin rechazo en este reporte.
+- **Envío negativo** (DEC-318): ``shipping.toMeCost`` < 0 da ``PRECIO INVÁLIDO`` al leer,
+  en ``validar`` (CMP-07), también en CSV; cero sigue siendo válido.
 - **Ubicación de impuesto desconocida** (DEC-292 punto 2): una observación guardada cuyo
   ``taxLocation`` viene y no está en PAR-07 (``taxes.locations``) sigue usando la tasa de
   respaldo (DEC-220), pero el reporte la avisa en ``unknownTaxLocations`` con su renglón y
@@ -59,7 +72,9 @@ Reglas que fija aquí la parte B:
   origen de compra con el ensamblador (CMP-21, ``evaluar_carga``), para que una captura del
   mismo archivo ya cuente. Una ficha de Amazon no se evalúa como oferta (DEC-203); un
   duplicado o un rechazo, tampoco. Los ids de las evaluaciones guardadas quedan en
-  ``ReporteDeCarga.evaluaciones`` (no son parte de CTR-05).
+  ``ReporteDeCarga.evaluaciones`` (no son parte de CTR-05). Un registro que no cabe
+  rechaza su renglón (DEC-317, arriba); los rechazos del reporte van en el orden del
+  archivo.
 - **Reevaluación al final** (REQ §3.2.5; T22): después de las evaluaciones, el ensamblador
   (``reevaluar_carga``) evalúa las observaciones de un origen de compra que quedaron sin
   evaluación (DEC-284) y reevalúa las oportunidades abiertas cuyas referencias cambió cada
@@ -370,23 +385,38 @@ def cargar(
         ),
     )
     # design.md §2: las evaluaciones, después de cargar todo el archivo, en su orden.
+    # DEC-317: un registro que no cabe en la base rechaza su renglón y la carga sigue.
     evaluaciones = evaluar_carga(
-        repositorio, proceso.nuevas, instante, version, id_carga=carga.id, nuevo_id=nuevo_id
+        repositorio,
+        proceso.nuevas,
+        instante,
+        version,
+        id_carga=carga.id,
+        nuevo_id=nuevo_id,
+        al_no_caber=proceso.no_cabe,
     )
     # REQ §3.2.5 y DEC-284: la reevaluación, después de las evaluaciones.
     reevaluaciones = reevaluar_carga(
-        repositorio, proceso.nuevas, instante, version, id_carga=carga.id, nuevo_id=nuevo_id
+        repositorio,
+        proceso.nuevas,
+        instante,
+        version,
+        id_carga=carga.id,
+        nuevo_id=nuevo_id,
+        al_no_caber=proceso.no_cabe,
     )
+    rechazos = tuple(sorted(proceso.rechazos, key=lambda r: r.renglon))  # orden del archivo
+    por_motivo = dict(sorted(Counter(r.motivo for r in rechazos).items()))
     return ReporteDeCarga(
         id_carga=carga.id,
         archivo=nombre,
         formato=formato,
         tipo_registro=tipo_csv,
         cargados=proceso.cargados,
-        rechazados=len(proceso.rechazos),
+        rechazados=len(rechazos),
         duplicados=proceso.duplicados,
         rechazados_por_motivo=por_motivo,
-        rechazos=tuple(proceso.rechazos),
+        rechazos=rechazos,
         ciudades_por_registrar=tuple(sorted(proceso.ciudades)),
         evaluaciones=tuple(r.id for r in evaluaciones),
         reevaluaciones=tuple(r.id for r in reevaluaciones),
@@ -550,6 +580,10 @@ class _Proceso:
         self.ubicaciones_desconocidas: list[AvisoUbicacion] = []
         #: Observaciones guardadas en esta carga, en el orden del archivo (las evalúa T21).
         self.nuevas: list[UUID] = []
+        #: Renglón de cada observación guardada en esta carga (DEC-317).
+        self.renglones: dict[UUID, int] = {}
+        #: Renglones rechazados al evaluar porque su registro no cabe (DEC-317).
+        self.no_caben: set[int] = set()
 
     # --- Un renglón ---------------------------------------------------------------------
 
@@ -589,20 +623,39 @@ class _Proceso:
         rechazo = RechazoCarga(self.id_carga, numero, motivo, tipo, campo)
         registro = None
         if tipo is TipoRegistro.OBSERVATION:
-            # DEC-250: el registro RECHAZADA_VALIDACION, sin nada del renglón.
-            registro = RegistroRechazo(
-                id=self.nuevo_id(),
-                evaluado_en=self.instante,
-                id_version_configuracion=self.version.id,
-                versiones_rn=self.config.general.rn_versions,
-                motivo_rechazo=motivo,
-                id_carga=self.id_carga,
-                renglon=numero,
-            )
+            registro = self._registro_rechazo(numero, motivo)
         self.repo.guardar_rechazo_carga(rechazo, registro)
         self.rechazos.append(RechazoDelReporte(numero, tipo, motivo))
         if ciudad is not None:
             self.ciudades.add(ciudad)
+
+    def _registro_rechazo(self, numero: int, motivo: str) -> RegistroRechazo:
+        """DEC-250: el registro ``RECHAZADA_VALIDACION`` del renglón, sin nada de él."""
+        return RegistroRechazo(
+            id=self.nuevo_id(),
+            evaluado_en=self.instante,
+            id_version_configuracion=self.version.id,
+            versiones_rn=self.config.general.rn_versions,
+            motivo_rechazo=motivo,
+            id_carga=self.id_carga,
+            renglon=numero,
+        )
+
+    def no_cabe(self, id_observacion: UUID) -> None:
+        """DEC-317: el registro de la evaluación que originó la observación ``id_observacion``
+        no cabe en la base. Si es de un renglón de esta carga, ese renglón se rechaza con
+        ``PRECIO INVÁLIDO`` (sin campo, como DEC-304) y el reporte ya escrito se corrige, en
+        una transacción; un renglón se rechaza una sola vez. Una pendiente de otra carga
+        (DEC-284) no es un renglón de este archivo: no se reporta aquí."""
+        numero = self.renglones.get(id_observacion)
+        if numero is None or numero in self.no_caben:
+            return
+        tipo = TipoRegistro.OBSERVATION
+        rechazo = RechazoCarga(self.id_carga, numero, _PRECIO_INVALIDO, tipo, None)
+        self.repo.rechazar_al_evaluar(rechazo, self._registro_rechazo(numero, _PRECIO_INVALIDO))
+        self.no_caben.add(numero)
+        self.cargados -= 1
+        self.rechazos.append(RechazoDelReporte(numero, tipo, _PRECIO_INVALIDO))
 
     # --- Observación --------------------------------------------------------------------
 
@@ -636,6 +689,7 @@ class _Proceso:
         self._contar(guardada)
         if guardada:
             self.nuevas.append(nueva.registrada.id)
+            self.renglones[nueva.registrada.id] = numero
             ubicacion = observacion.tax_location
             if ubicacion is not None and ubicacion not in self.config.taxes.locations:
                 self.ubicaciones_desconocidas.append(
