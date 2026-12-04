@@ -1,4 +1,9 @@
 # Fin de línea LF en lo que se copia o se corre en Rocky, aunque el clon sea de Windows con
-# core.autocrlf (DEC-312; trampa T-11 del runbook).
+# core.autocrlf (DEC-312; trampa T-11 del runbook). DEC-315: también las unidades *.network y
+# *.volume (§1.4 paso 6 las copia igual que *.container) y los hooks de .githooks/, que no
+# llevan .sh.
 *.container text eol=lf
 *.sh text eol=lf
+*.network text eol=lf
+*.volume text eol=lf
+.githooks/* text eol=lf

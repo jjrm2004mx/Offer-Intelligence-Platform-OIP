@@ -511,7 +511,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T23, T28. **Estimación:** 3 h.
 - **DoD:** común; evidencia de Jesús en el PR.
 
-- [ ] 29.1 Corregir el runbook, `design.md` y `deploy/` (DEC-299 a DEC-301) y agregar `.gitattributes` (DEC-312), y verificar sus pruebas
+- [x] 29.1 Corregir el runbook, `design.md` y `deploy/` (DEC-299 a DEC-301) y agregar `.gitattributes` (DEC-312), y verificar sus pruebas
 - [x] 29.2 Correr en Rocky la restauración en una base desechable y la vuelta atrás de la configuración, y verificar la evidencia en el PR
 
 ## 30. T30 — Montos y códigos del reporte de carga (DEC-303, DEC-304)
@@ -582,7 +582,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T32. **Estimación:** 3 h.
 - **DoD:** común.
 
-- [ ] 33.1 Aplicar DEC-315, DEC-316, DEC-319 y DEC-320, y verificar sus pruebas
+- [x] 33.1 Aplicar DEC-315, DEC-316, DEC-319 y DEC-320, y verificar sus pruebas
 
 ## 34. T34 — Montos de la evaluación que no caben y envío negativo (DEC-317, DEC-318)
 
