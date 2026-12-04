@@ -504,7 +504,8 @@ def test_el_runbook_nunca_muestra_la_contrasena():
 def test_el_runbook_cubre_respaldo_rollback_volumenes_poc_y_notas():
     texto = _runbook()
     assert "pg_dump -Fc" in texto
-    assert 'localhost/oip-core:rollback-$(date +%Y%m%d)"' in texto
+    # DEC-301 (T29): la etiqueta lleva fecha y hora, :rollback-%Y%m%d-%H%M.
+    assert 'localhost/oip-core:rollback-$(date +%Y%m%d-%H%M)"' in texto
     volumenes = _seccion_del_runbook("### 1.2")
     assert "`oip-db-datos`" in volumenes and "nunca" in volumenes
     poc = _seccion_del_runbook("### 1.6")

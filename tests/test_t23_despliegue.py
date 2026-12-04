@@ -1,6 +1,6 @@
 """Pruebas de T23 que se pueden correr sin Podman: ``deploy/``, el runbook, el logger de
 ``psycopg`` y la guarda de ``0003`` en el SQL sin conexión (CMP-23; RNF-8, RNF-10; DEC-178,
-DEC-179, DEC-272; decisión 32 del #34).
+DEC-179, DEC-272; decisión 32 del #34) y de T29 (DEC-299 a DEC-301, DEC-312).
 
 Lo que necesita el host (construir la imagen, correr los Quadlets, la PoC y las pruebas de
 integración contra la base de Rocky) es la casilla 23.2 y lo verifica Jesús con
@@ -9,8 +9,11 @@ integración contra la base de Rocky) es la casilla 23.2 y lo verifica Jesús co
 
 from __future__ import annotations
 
+import datetime as dt
 import io
+import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -28,6 +31,7 @@ from oip.persistencia.repositorios.conexion import (
     fijar_log_de_psycopg,
     url_de_conexion,
 )
+from oip.persistencia.tablas import metadata
 
 RAIZ = Path(__file__).resolve().parent.parent
 DEPLOY = RAIZ / "deploy"
@@ -352,3 +356,459 @@ def test_0003_revisa_los_rechazos_antes_de_tocar_nada_al_bajar():
     assert "RAISE EXCEPTION '0003_registro_de_rechazo solo se revierte sin rechazos" in sql
     assert guarda < sql.index("DROP VIEW open_opportunity")
     assert guarda < sql.index("ALTER TABLE evaluation DROP COLUMN line_number")
+
+
+# --- T29: runbook que se detiene al primer fallo (DEC-299 a DEC-301) y LF (DEC-312) ----------
+#
+# Los bloques del runbook se corren de verdad con bash y un ``podman`` falso que anota sus
+# argumentos y falla en el paso que se le pida: así se comprueba que un bloque se detiene sin
+# Podman ni PostgreSQL. Ningún comando sale a la red.
+
+DESDE_EL_CLON = "cd ~/oip-pruebas"
+
+
+def _texto_runbook() -> str:
+    return RUNBOOK.read_text(encoding="utf-8")
+
+
+def _seccion(titulo: str) -> str:
+    texto = _texto_runbook()
+    inicio = texto.index(titulo)
+    siguiente = re.search(r"^#{2,3} ", texto[inicio + len(titulo) :], re.MULTILINE)
+    fin = len(texto) if siguiente is None else inicio + len(titulo) + siguiente.start()
+    return texto[inicio:fin]
+
+
+def _bloques(texto: str) -> list[str]:
+    """Bloques ``bash`` sin la sangría de la lista en la que van."""
+    return [
+        "\n".join(linea[len(sangria) :] for linea in cuerpo.splitlines())
+        for sangria, cuerpo in re.findall(r"^( *)```bash\n(.*?)^ *```", texto, re.M | re.S)
+    ]
+
+
+def _bloque_con(seccion: str, marca: str) -> str:
+    (bloque,) = [b for b in _bloques(_seccion(seccion)) if marca in b]
+    return bloque
+
+
+def test_gitattributes_fuerza_lf_en_container_y_sh():
+    reglas = [
+        linea.split()
+        for linea in (RAIZ / ".gitattributes").read_text(encoding="utf-8").splitlines()
+        if linea.strip() and not linea.startswith("#")
+    ]
+    assert ["*.container", "text", "eol=lf"] in reglas
+    assert ["*.sh", "text", "eol=lf"] in reglas
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="sin git")
+def test_git_aplica_eol_lf_a_los_archivos_que_se_copian_a_rocky():
+    archivos = [
+        "deploy/quadlet/oip-db.container",
+        "deploy/quadlet/oip-migraciones.container",
+        "deploy/oip-contenedor.sh",
+        "scripts/check-egress.sh",
+    ]
+    salida = subprocess.run(  # noqa: S603
+        ["git", "check-attr", "eol", "--", *archivos],  # noqa: S607
+        cwd=RAIZ,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if salida.returncode != 0:
+        pytest.skip("no es un clon de git")
+    assert salida.stdout.splitlines() == [f"{a}: eol: lf" for a in archivos]
+    for archivo in archivos:
+        assert b"\r" not in (RAIZ / archivo).read_bytes(), archivo
+
+
+def test_cada_bloque_del_runbook_empieza_en_el_clon_y_sin_la_plantilla_hostip():
+    texto = _texto_runbook()
+    bloques = _bloques(texto)
+    assert len(bloques) >= 15
+    for bloque in bloques:
+        assert bloque.splitlines()[0] == DESDE_EL_CLON, bloque
+    assert "HostIp" not in texto
+
+
+def test_el_runbook_dice_rocky_10_2_y_usa_su_python3():
+    texto = _texto_runbook()
+    assert "Rocky Linux 10.2" in texto
+    assert not re.search(r"Rocky(?: Linux)? (?!10\.2)\d", texto)
+    assert "python3.12" not in texto  # Rocky 10.2 ya trae 3.12.14 (DEC-301)
+    entorno = _bloque_con("### 1.8", "python3 --version")
+    assert "sys.version_info < (3, 12)" in entorno
+    assert "&& python3 -m venv .venv" in entorno
+
+
+def test_las_pruebas_de_integracion_usan_un_pgpassfile_temporal_y_no_pgpassword():
+    bloque = _bloque_con("### 1.8", "pytest -m integracion")
+    assert "PGPASSWORD" not in bloque
+    assert 'pgpass="$(mktemp -p "${XDG_RUNTIME_DIR:?}" oip-pgpass.XXXXXX)"' in bloque
+    assert "<(podman secret inspect --showsecret" in bloque
+    assert 'PGPASSFILE="$pgpass"' in bloque
+    lineas = bloque.splitlines()
+    pytest_en = next(i for i, li in enumerate(lineas) if "pytest -m integracion" in li)
+    borrar_en = lineas.index('rm -f "$pgpass"')
+    assert pytest_en < borrar_en
+    # El borrado va suelto: corre aunque pytest falle.
+    assert not lineas[pytest_en].rstrip().endswith(("&&", "||", "\\"))
+
+
+def test_la_etiqueta_de_rollback_lleva_hora_y_no_sobrescribe_una_existente():
+    bloque = _bloque_con("### 1.5", ":rollback-")
+    assert 't="localhost/oip-core:rollback-$(date +%Y%m%d-%H%M)"' in bloque
+    assert bloque.index('if podman image exists "$t"') < bloque.index("podman tag")
+    assert "rollback-$(date +%Y%m%d)" not in _texto_runbook()
+
+
+def test_la_poc_de_migraciones_empieza_en_una_base_vacia_antes_de_migrar_oip():
+    instalacion = _seccion("### 1.4")
+    assert instalacion.index("PoC de las migraciones en una base vacía (§1.6)") < (
+        instalacion.index("Migrar `oip` (§1.5")
+    )
+    poc = _bloque_con("### 1.6", "upgrade 0001_esquema")
+    assert "export OIP_BASE=oip_poc_migraciones" in poc
+    assert poc.index("createdb -U oip oip_poc_migraciones") < poc.index("upgrade 0001_esquema")
+
+
+def test_los_bloques_con_set_e_no_esconden_fallos_en_listas():
+    """Con ``set -e``, un comando que falla dentro de ``a && b`` o ``a || b`` no detiene el
+    subshell: dentro de esos bloques ningún paso va en una lista."""
+    con_set_e = [b for b in _bloques(_texto_runbook()) if "( set -euo pipefail" in b]
+    assert len(con_set_e) == 4  # PoC, prueba de restauración, del respaldo y de configuración
+    for bloque in con_set_e:
+        cuerpo = bloque[bloque.index("( set -euo pipefail") : bloque.rindex("\n)")]
+        for linea in cuerpo.splitlines():
+            codigo = linea.split("#", 1)[0]
+            assert "&&" not in codigo and "||" not in codigo, linea
+        assert re.search(r'^\)\necho "[^"]+: \$\?"', bloque[bloque.rindex("\n)") + 1 :], re.M)
+
+
+def test_restaurar_se_detiene_con_return_1_y_registra_pg_restore():
+    funcion = _bloque_con("### 1.10", "restaurar() {")
+    cuerpo = funcion[funcion.index("restaurar() {") : funcion.index("\n}\n")]
+    lineas = [li.strip() for li in cuerpo.splitlines()]
+    assert 'podman exec oip-db createdb -U oip "$1" || return 1' in lineas
+    assert '-c "SELECT timescaledb_pre_restore()" || return 1' in lineas
+    assert 'podman exec -i oip-db pg_restore -U oip -d "$1" < "$2" || estado=$?' in lineas
+    assert (
+        lineas.index('echo "pg_restore: $estado"')
+        == lineas.index('podman exec -i oip-db pg_restore -U oip -d "$1" < "$2" || estado=$?') + 1
+    )
+    assert lineas[-1] == 'return "$estado"'
+
+
+def test_la_comparacion_cuenta_cada_tabla_de_metadata():
+    funcion = _bloque_con("### 1.10", "restaurar() {")
+    (consulta,) = re.findall(r'^V="(.*?)"$', funcion, re.M | re.S)
+    contadas = re.findall(r"count\(\*\) FROM (\w+)\) AS (\w+)", consulta)
+    assert [t for t, _ in contadas] == [a for _, a in contadas]
+    assert sorted(t for t, _ in contadas) == sorted(metadata.tables)
+    assert len(contadas) == len(set(contadas))
+    assert "version_num FROM alembic_version" in consulta and "num_chunks" in consulta
+    for b in ("oip_poc oip_restaurada", "oip oip_respaldo"):
+        bloque = _bloque_con("### 1.10", f"for b in {b}")
+        assert '-Atx -c "$V"' in bloque and "wc -l" in bloque and "diff " in bloque
+
+
+# --- Bloques corridos con un podman falso ---------------------------------------------------
+
+_PODMAN_FALSO = """#!/bin/sh
+printf '%s\\n' "$*" >> "$REGISTRO"
+if [ -n "$FALLA" ]; then
+    case "$*" in *"$FALLA"*) exit 1 ;; esac
+fi
+case "$*" in
+    *pg_dump*) printf 'volcado' ;;
+    *-Atx*) printf 'tabla|1\\n' ;;
+esac
+exit 0
+"""
+
+
+@pytest.fixture
+def shell(tmp_path):
+    """Corre un trozo del runbook con bash, un ``podman`` falso y ``HOME`` temporal.
+
+    Devuelve ``(código, salida, llamadas a podman)``."""
+    if shutil.which("bash") is None:
+        pytest.skip("sin bash")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    podman = bin_dir / "podman"
+    podman.write_text(_PODMAN_FALSO, encoding="utf-8")
+    podman.chmod(0o755)
+    (tmp_path / "oip" / "respaldos").mkdir(parents=True)
+    (tmp_path / "run").mkdir(mode=0o700)
+    dump = tmp_path / "oip" / "respaldos" / "oip-prueba.dump"
+    dump.write_text("volcado", encoding="utf-8")
+    registro = tmp_path / "podman.txt"
+
+    def correr(guion: str, falla: str = "") -> tuple[int, str, list[str]]:
+        guion = guion.replace(DESDE_EL_CLON, f"cd '{RAIZ}'")
+        guion = re.sub(r"~/oip/respaldos/<[^>]+>\.dump", str(dump), guion)
+        registro.write_text("", encoding="utf-8")
+        entorno = {
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+            "HOME": str(tmp_path),
+            "XDG_RUNTIME_DIR": str(tmp_path / "run"),
+            "REGISTRO": str(registro),
+            "FALLA": falla,
+        }
+        salida = subprocess.run(  # noqa: S603
+            ["bash", "-c", guion],  # noqa: S607
+            env=entorno,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        llamadas = registro.read_text(encoding="utf-8").splitlines()
+        return salida.returncode, salida.stdout + salida.stderr, llamadas
+
+    return correr
+
+
+def _definiciones() -> str:
+    return _bloque_con("### 1.10", "restaurar() {")
+
+
+def _llamar_restaurar(base: str = "oip_restaurada", archivo: str = "<archivo>") -> str:
+    return f'{_definiciones()}\nrestaurar {base} ~/oip/respaldos/{archivo}.dump\necho "fin: $?"\n'
+
+
+def _pasos(llamadas: list[str]) -> list[str]:
+    nombres = {
+        "createdb": "createdb",
+        "timescaledb_pre_restore": "pre_restore",
+        "pg_restore --list": "listar",
+        "pg_restore -U": "pg_restore",
+        "timescaledb_post_restore": "post_restore",
+        "dropdb": "dropdb",
+        "pg_dump": "pg_dump",
+        "-Atx": "comparar",
+        " run ": "contenedor",
+    }
+    pasos = []
+    for llamada in llamadas:
+        pasos += [n for patron, n in nombres.items() if patron in f" {llamada} "]
+    return pasos
+
+
+def test_restaurar_completa_imprime_pg_restore_0(shell):
+    codigo, salida, llamadas = shell(_llamar_restaurar())
+    assert codigo == 0
+    assert "pg_restore: 0" in salida and "fin: 0" in salida
+    assert _pasos(llamadas) == ["createdb", "pre_restore", "pg_restore", "post_restore"]
+
+
+@pytest.mark.parametrize(
+    ("falla", "hechos"),
+    [
+        ("createdb", ["createdb"]),
+        ("timescaledb_pre_restore", ["createdb", "pre_restore"]),
+    ],
+)
+def test_restaurar_se_detiene_si_falla_createdb_o_el_psql_previo(shell, falla, hechos):
+    # DEC-300: si createdb falla (la base ya existe, por ejemplo la de producción), no se
+    # corre pre_restore ni pg_restore sobre ella.
+    codigo, salida, llamadas = shell(_llamar_restaurar(), falla=falla)
+    assert codigo == 0  # el shell sigue abierto
+    assert "fin: 1" in salida
+    assert "pg_restore:" not in salida
+    assert _pasos(llamadas) == hechos
+
+
+def test_restaurar_sin_archivo_no_crea_la_base(shell):
+    codigo, salida, llamadas = shell(_llamar_restaurar(archivo="no-existe"))
+    assert "fin: 1" in salida and "no existe o está vacío" in salida
+    assert llamadas == []
+
+
+def test_restaurar_con_pg_restore_fallido_lo_imprime_cierra_y_devuelve_el_codigo(shell):
+    codigo, salida, llamadas = shell(_llamar_restaurar(), falla="pg_restore -U")
+    assert "pg_restore: 1" in salida and "fin: 1" in salida
+    assert _pasos(llamadas) == ["createdb", "pre_restore", "pg_restore", "post_restore"]
+
+
+def test_restaurar_con_set_e_tambien_imprime_pg_restore(shell):
+    guion = (
+        f"{_definiciones()}\n( set -euo pipefail\n"
+        "  restaurar x ~/oip/respaldos/<a>.dump\n"
+        '  echo "no llega"\n)\n'
+        'echo "sub: $?"\n'
+    )
+    codigo, salida, llamadas = shell(guion, falla="pg_restore -U")
+    assert "pg_restore: 1" in salida and "sub: 1" in salida and "no llega" not in salida
+    assert _pasos(llamadas)[-1] == "post_restore"
+
+
+def _vuelta_atras_real() -> str:
+    bloque = _bloque_con("### 1.10", "dropdb -U oip oip;")
+    return f"{_definiciones()}\n{bloque}"
+
+
+def test_la_vuelta_atras_real_restaura_solo_si_dropdb_termino_bien(shell):
+    codigo, salida, llamadas = shell(_vuelta_atras_real())
+    assert "restaurar: 0" in salida
+    assert _pasos(llamadas) == [
+        "listar",
+        "dropdb",
+        "createdb",
+        "pre_restore",
+        "pg_restore",
+        "post_restore",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("falla", "hechos"),
+    [("dropdb -U oip oip", ["listar", "dropdb"]), ("pg_restore --list", ["listar"])],
+)
+def test_la_vuelta_atras_real_no_llama_a_restaurar_si_falla_dropdb_o_el_respaldo(
+    shell, falla, hechos
+):
+    codigo, salida, llamadas = shell(_vuelta_atras_real(), falla=falla)
+    assert codigo == 0
+    assert "restaurar:" not in salida
+    assert _pasos(llamadas) == hechos
+
+
+def test_la_prueba_de_restauracion_compara_y_borra_solo_si_todo_salio_bien(shell):
+    bloque = _bloque_con("### 1.10", "for b in oip_poc oip_restaurada")
+    codigo, salida, llamadas = shell(f"{_definiciones()}\n{bloque}")
+    assert "prueba de restauración: 0" in salida
+    assert _pasos(llamadas) == [
+        "pg_dump",
+        "createdb",
+        "pre_restore",
+        "pg_restore",
+        "post_restore",
+        "comparar",
+        "comparar",
+        "dropdb",
+        "dropdb",
+    ]
+
+
+@pytest.mark.parametrize("falla", ["createdb", "pg_restore -U", "pg_dump"])
+def test_la_prueba_de_restauracion_se_detiene_al_primer_fallo(shell, falla):
+    bloque = _bloque_con("### 1.10", "for b in oip_poc oip_restaurada")
+    codigo, salida, llamadas = shell(f"{_definiciones()}\n{bloque}", falla=falla)
+    assert "prueba de restauración: 1" in salida
+    assert "comparar" not in _pasos(llamadas) and "dropdb" not in _pasos(llamadas)
+
+
+def test_la_prueba_del_respaldo_se_detiene_si_restaurar_falla(shell):
+    bloque = _bloque_con("### 1.10", "for b in oip oip_respaldo")
+    codigo, salida, llamadas = shell(f"{_definiciones()}\n{bloque}", falla="createdb")
+    assert "prueba del respaldo: 1" in salida
+    assert _pasos(llamadas) == ["createdb"]
+
+
+def test_la_poc_no_migra_si_la_base_ya_existia(shell):
+    bloque = _bloque_con("### 1.6", "upgrade 0001_esquema")
+    codigo, salida, llamadas = shell(bloque, falla="createdb")
+    assert "PoC: 1" in salida
+    assert _pasos(llamadas) == ["createdb"]
+
+
+def test_la_poc_completa_migra_en_su_base_y_la_borra(shell):
+    bloque = _bloque_con("### 1.6", "upgrade 0001_esquema")
+    codigo, salida, llamadas = shell(bloque)
+    assert "PoC: 0" in salida
+    corridas = [li for li in llamadas if li.startswith("run ")]
+    assert len(corridas) == 9
+    assert all(
+        "OIP_DATABASE_URL=postgresql://oip@oip-db:5432/oip_poc_migraciones" in c for c in corridas
+    )
+    assert _pasos(llamadas)[-1] == "dropdb"
+
+
+def test_la_prueba_de_configuracion_no_carga_nada_si_la_base_ya_existia(shell, tmp_path):
+    bloque = _bloque_con("### 1.10", "oip_config_poc")
+    codigo, salida, llamadas = shell(bloque, falla="createdb")
+    assert "prueba de la configuración: 1" in salida
+    assert _pasos(llamadas) == ["createdb"]
+    assert not list((tmp_path / "oip").glob("config-prueba.*"))  # el trap lo borra
+
+
+# --- DEC-299: la configuración se revierte con el contenido viejo y un version nuevo ----------
+
+
+def test_design_y_runbook_dicen_que_se_carga_el_contenido_con_un_version_nuevo():
+    design = (RAIZ / "openspec/changes/req-2026-0001-b-evaluacion/design.md").read_text(
+        encoding="utf-8"
+    )
+    plan = design[design.index("## Migration Plan") : design.index("## Open Questions")]
+    assert "cargando la versión anterior del YAML" not in plan
+    assert "con un `version` nuevo" in plan and "DEC-299" in plan and "no la reactiva" in plan
+    vuelta = _seccion("### 1.10")
+    assert "**su contenido con un `version` nuevo**" in vuelta
+    assert "**no la reactiva**" in vuelta
+    assert "cargar la versión anterior del YAML con `oip config cargar`" not in vuelta
+
+
+def test_la_vuelta_atras_de_la_configuracion_del_runbook_funciona_en_memoria(tmp_path):
+    """Lo que el runbook pide ver en ``oip_config_poc``, con ``RepositorioMemoria`` y un reloj
+    fijo: recargar el YAML viejo no lo reactiva; su contenido con otro ``version`` sí."""
+    bloque = _bloque_con("### 1.10", "oip_config_poc")
+    sustitucion = re.compile(r'^version: "[^"]*"', re.M)
+    assert 'sed \'s/^version: "[^"]*"/version: "2000-01-01.2"/\'' in bloque
+    assert 'sed \'s/^version: "[^"]*"/version: "2000-01-01.3"/\'' in bloque
+    v1 = (RAIZ / "config" / "oip-config.yaml").read_text(encoding="utf-8")
+    textos = {
+        "v1.yaml": v1,
+        "v2.yaml": sustitucion.sub('version: "2000-01-01.2"', v1, count=1),
+        "v1-de-nuevo.yaml": sustitucion.sub('version: "2000-01-01.3"', v1, count=1),
+    }
+    orden = re.findall(r"^\s*C (\S+)", bloque, re.M)
+    assert orden == ["v1.yaml", "v2.yaml", "v1.yaml", "v1-de-nuevo.yaml"]
+
+    repo = RepositorioMemoria()
+    inicio = dt.datetime(2026, 12, 1, 8, 0, tzinfo=dt.UTC)
+    salidas = []
+    activas = []
+    for dia, nombre in enumerate(orden):
+        instante = inicio + dt.timedelta(days=dia)
+        archivo = tmp_path / nombre
+        archivo.write_text(textos[nombre], encoding="utf-8")
+        salida = io.StringIO()
+        codigo = main(
+            ["config", "cargar", str(archivo)],
+            repositorio=lambda: repo,
+            reloj=lambda instante=instante: instante,
+            salida=salida,
+            errores=io.StringIO(),
+        )
+        assert codigo == 0
+        salidas.append(json.loads(salida.getvalue()))
+        activa = repo.version_configuracion_activa(instante)
+        assert activa is not None
+        activas.append(activa.configuracion)
+    assert [s["created"] for s in salidas] == [True, True, False, True]
+    assert salidas[2]["loadedAt"] == salidas[0]["loadedAt"]
+    assert activas[2].version == "2000-01-01.2"  # recargar v1 no la reactivó
+    assert activas[3].version == "2000-01-01.3"
+    mismo_version = {"version": activas[0].contenido.version}
+    assert activas[3].contenido.model_copy(update=mismo_version) == activas[0].contenido
+
+
+# --- DEC-301: evidencia de §1.11 que no puede salir vacía ------------------------------------
+
+
+def test_la_evidencia_de_secretos_cuenta_las_lineas_revisadas():
+    bloque = _bloque_con("### 1.11", "journalctl")
+    lineas = bloque.splitlines()
+    assert any("podman history" in li and "| wc -l" in li and "# > 0" in li for li in lineas)
+    assert any(
+        "journalctl --user -q -u oip-db -u oip-migraciones --no-pager | wc -l" in li
+        and "# > 0" in li
+        for li in lineas
+    )
+    assert "journalctl --user -u" not in bloque  # siempre con -q: sin "-- No entries --"
+    assert "mayor que 0" in _seccion("### 1.11")

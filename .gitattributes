@@ -1,0 +1,4 @@
+# Fin de línea LF en lo que se copia o se corre en Rocky, aunque el clon sea de Windows con
+# core.autocrlf (DEC-312; trampa T-11 del runbook).
+*.container text eol=lf
+*.sh text eol=lf

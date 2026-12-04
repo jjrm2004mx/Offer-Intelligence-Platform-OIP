@@ -387,7 +387,7 @@ Puntos que el REQ deja al diseño o que necesitan una regla para programarse. Ni
 
 1. T05 crea `0001_esquema` y `0002_hypertables`; se prueban contra un contenedor `timescale/timescaledb` local.
 2. T23: en Rocky, respaldo previo, contenedor de migraciones de una sola ejecución antes del servicio (arquitectura §7.4), PoC de `0002` (subir, verificar, bajar, volver a subir) y evidencia en el PR. Etiqueta `:rollback-<fecha>` de la imagen antes de desplegar.
-3. **Rollback:** `alembic downgrade` a la revisión anterior (la `0002` revierte las hypertables solo antes de tener datos de producción) o restaurar el respaldo. La configuración se revierte cargando la versión anterior del YAML (queda en TAB-01).
+3. **Rollback:** `alembic downgrade` a la revisión anterior (la `0002` revierte las hypertables solo antes de tener datos de producción) o restaurar el respaldo. La configuración se revierte cargando el contenido de la versión anterior con un `version` nuevo, que queda como una versión nueva en TAB-01 (DEC-299): `config cargar` es idempotente por `sha256` (CTR-07, DEC-288), así que volver a cargar el YAML de una versión anterior devuelve la que ya estaba y no la reactiva.
 
 ## Open Questions
 
