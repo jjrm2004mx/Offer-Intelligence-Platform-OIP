@@ -25,7 +25,8 @@ el paso 3 y su descuento real en el 4), la compra a particular (``PARTICULAR`` y
 usadas con su fecha en el registro (paso 11, REQ §7). T19, los demás motivos del paso 2
 (``EVITAR``, ``COINCIDENCIA NO CONFIRMADA``, ``VENDEDOR EXTERNO`` y el riesgo de procedencia
 con un vendedor externo), la coincidencia en el registro, el vendedor externo en la calidad
-del paso 5 y ``DEMANDA DESCONOCIDA`` del paso 10 (DEC-294). Los motivos y la precedencia
+del paso 5 y ``DEMANDA DESCONOCIDA`` del paso 10 (DEC-294). T31: el registro lleva canal
+elegido solo con ``NIVEL_ASIGNADO`` o ``SIN_NIVEL`` (DEC-306). Los motivos y la precedencia
 (``resultado``, CMP-16) y el armado del registro ya están completos.
 """
 
@@ -58,6 +59,7 @@ from oip.evaluacion import (
     rentabilidad,
 )
 from oip.evaluacion.contexto import (
+    CON_CANAL_ELEGIDO,
     ContextoEvaluacion,
     EvaluacionCanal,
     ObservacionUsada,
@@ -460,7 +462,8 @@ def _armar_registro(contexto: ContextoEvaluacion, avance: Avance) -> RegistroEva
         descuento_anunciado=avance.descuento_anunciado,
         descuento_real=avance.descuento_real,
         costo_compra=avance.costo_compra,
-        canal_elegido=avance.canal_elegido,
+        # Canal elegido solo con NIVEL_ASIGNADO o SIN_NIVEL (DEC-306; design.md §10.6).
+        canal_elegido=avance.canal_elegido if decision.resultado in CON_CANAL_ELEGIDO else None,
         # Nivel del aviso y su canal solo con NIVEL_ASIGNADO (design.md §10.6).
         nivel_aviso=avance.nivel_aviso if asignado else None,
         canal_aviso=avance.canal_aviso if asignado else None,

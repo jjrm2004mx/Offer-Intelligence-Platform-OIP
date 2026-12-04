@@ -776,7 +776,7 @@ def test_invariante_nivel_asignado_sin_canal_disponible_con_nivel_falla():
         dataclasses.replace(registro, canales=sin_nivel)
     # El nivel solo en un canal por revisar no cuenta (§3.2.1, S-30).
     por_revisar = tuple(
-        dataclasses.replace(c, estado=EstadoCanal.POR_REVISAR) for c in registro.canales
+        dataclasses.replace(c, estado=EstadoCanal.POR_REVISAR, nivel=None) for c in registro.canales
     )
     with pytest.raises(ValueError):
         dataclasses.replace(registro, canales=por_revisar)

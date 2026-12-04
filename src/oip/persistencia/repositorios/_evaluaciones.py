@@ -26,6 +26,7 @@ from oip.catalogos import (
 )
 from oip.evaluacion._canonico import a_json, desde_json
 from oip.evaluacion.contexto import (
+    CON_CANAL_ELEGIDO,
     ContextoEvaluacion,
     EvaluacionCanal,
     ObservacionUsada,
@@ -173,6 +174,7 @@ def evaluacion_de_filas(
         raise ErrorRepositorio("evaluation: un registro del motor sin input_snapshot")
     orden = list(Canal)
     leidos = sorted(canales, key=lambda c: orden.index(Canal(c["channel"])))
+    resultado = Resultado(fila["result"])
     return RegistroEvaluacion(
         id=fila["id"],
         evaluado_en=utc(fila["evaluated_at"]),
@@ -181,7 +183,7 @@ def evaluacion_de_filas(
         id_producto=fila["product_id"],
         id_version_configuracion=fila["config_version_id"],
         versiones_rn=versiones,
-        resultado=Resultado(fila["result"]),
+        resultado=resultado,
         motivo_principal=enum_o_none(Motivo, fila["main_reason"]),
         motivos=tuple(Motivo(m) for m in fila["reasons"]),
         motivo_rechazo=fila["rejection_reason"],
@@ -193,7 +195,7 @@ def evaluacion_de_filas(
         descuento_anunciado=fila["advertised_discount"],
         descuento_real=fila["real_discount"],
         costo_compra=fila["purchase_cost"],
-        canal_elegido=enum_o_none(Canal, fila["chosen_channel"]),
+        canal_elegido=_canal_elegido(resultado, fila["chosen_channel"]),
         nivel_aviso=enum_o_none(Nivel, fila["alert_level"]),
         canal_aviso=enum_o_none(Canal, fila["alert_channel"]),
         canales=tuple(_canal_de_fila(c) for c in leidos),
@@ -204,6 +206,16 @@ def evaluacion_de_filas(
         ya_no_recomendado=fila["no_longer_recommended"],
         id_carga=fila["load_run_id"],
     )
+
+
+def _canal_elegido(resultado: Resultado, valor: Any) -> Canal | None:
+    """``chosen_channel`` leído con DEC-306: solo con ``NIVEL_ASIGNADO`` o ``SIN_NIVEL``. Una
+    fila guardada antes de T31 (una descartada, de solo referencia o en revisión manual con
+    canal elegido) se lee con canal elegido nulo y se recalcula igual, como un
+    ``input_snapshot`` sin ``gtins_producto`` o ``identificacion`` (CTR-06); la fila no se
+    reescribe (design.md §10.6). El código se valida igual."""
+    canal = enum_o_none(Canal, valor)
+    return canal if resultado in CON_CANAL_ELEGIDO else None
 
 
 def _canal_de_fila(c: Mapping[str, Any]) -> EvaluacionCanal:

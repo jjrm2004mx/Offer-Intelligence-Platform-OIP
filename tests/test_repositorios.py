@@ -720,6 +720,7 @@ def test_un_registro_rechazado_del_motor_no_se_guarda_con_su_contexto(repo):
     registro = _registro(
         resultado=Resultado.RECHAZADA_VALIDACION,
         motivo_rechazo="PRECIO INVÁLIDO",
+        canal_elegido=None,
         nivel_aviso=None,
         canal_aviso=None,
     )
@@ -862,6 +863,7 @@ def test_los_motivos_y_las_marcas_conservan_su_orden(repo):
         resultado=Resultado.REVISION_MANUAL,
         motivo_principal=motivos[0],
         motivos=motivos,
+        canal_elegido=None,
         nivel_aviso=None,
         canal_aviso=None,
         marcas=("MARGEN ESTIMADO", "EMPAQUE POR CONFIRMAR", "CONFIANZA BAJA"),

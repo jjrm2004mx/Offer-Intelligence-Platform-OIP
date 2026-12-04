@@ -112,6 +112,7 @@ from oip.evaluacion._canonico import ErrorSerializacion, a_json, desde_json
 from oip.evaluacion._tipos import campos_dataclass, verificar_tipo
 
 __all__ = [
+    "CON_CANAL_ELEGIDO",
     "ContextoEvaluacion",
     "Episodio",
     "ErrorSerializacion",
@@ -288,8 +289,9 @@ class EvaluacionCanal(_Dominio):
 
     Las causas van sin repetidos y en el orden del catálogo del canal (design.md §9; DEC-269);
     las marcas, sin repetidos y del catálogo de marcas (DEC-266). Un canal **cerrado** no tiene
-    ``nivel`` ni ``nivel_calculado`` (REQ §3.2.1, §3.2.2; DEC-224 a; decisión 14 del #34).
-    Si no, ``ValueError``.
+    ``nivel`` ni ``nivel_calculado`` (REQ §3.2.1, §3.2.2; DEC-224 a; decisión 14 del #34), y
+    uno **por revisar** no tiene ``nivel``: solo ``nivel_calculado``, informativo (REQ §3.2.1;
+    S-30; DEC-309). Si no, ``ValueError``.
     """
 
     canal: Canal
@@ -325,6 +327,8 @@ class EvaluacionCanal(_Dominio):
             self.nivel is not None or self.nivel_calculado is not None
         ):
             raise ValueError("un canal cerrado no tiene nivel ni nivel_calculado (DEC-224 a)")
+        if self.estado is EstadoCanal.POR_REVISAR and self.nivel is not None:
+            raise ValueError("un canal por revisar no tiene nivel, solo nivel_calculado (DEC-309)")
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -335,7 +339,9 @@ class RegistroEvaluacion(_Dominio):
     orden de §3.2.3; ``motivo_principal`` es el primero; con motivos, el resultado es el
     "lleva a" del principal; ``motivo_rechazo`` solo y siempre en ``RECHAZADA_VALIDACION``;
     nivel del aviso y su canal solo con ``NIVEL_ASIGNADO`` (design.md §10.6), que exige canal
-    elegido, nivel del aviso y su canal (REQ §3.2.2). Por estado del canal (REQ §3.2.2;
+    elegido, nivel del aviso y su canal (REQ §3.2.2); canal elegido solo con ``NIVEL_ASIGNADO``
+    o ``SIN_NIVEL`` (DEC-306): una descartada, de solo referencia o en revisión manual no lo
+    lleva. Por estado del canal (REQ §3.2.2;
     decisión 14 del #34): ``NIVEL_ASIGNADO`` exige al menos un canal disponible con nivel y
     ``SIN_NIVEL``, al menos un canal disponible (T19: con Amazon por revisar y la venta local
     cerrada, el motor da ``REVISION_MANUAL`` con ``DEMANDA DESCONOCIDA``, DEC-294).
@@ -401,6 +407,8 @@ class RegistroEvaluacion(_Dominio):
             raise ValueError("NIVEL_ASIGNADO: lleva canal elegido, nivel del aviso y su canal")
         if not asignado and (self.nivel_aviso is not None or self.canal_aviso is not None):
             raise ValueError("nivel_aviso y canal_aviso: solo con NIVEL_ASIGNADO")
+        if self.canal_elegido is not None and self.resultado not in CON_CANAL_ELEGIDO:
+            raise ValueError("canal_elegido: solo con NIVEL_ASIGNADO o SIN_NIVEL (DEC-306)")
         canales = [c.canal for c in self.canales]
         if canales != sorted(set(canales), key=list(Canal).index):
             raise ValueError("canales: uno por canal, en el orden amazon, local")
@@ -410,6 +418,9 @@ class RegistroEvaluacion(_Dominio):
         if self.resultado is Resultado.SIN_NIVEL and not disponibles:
             raise ValueError("SIN_NIVEL: exige al menos un canal disponible (REQ §3.2.2)")
 
+
+#: Resultados que llevan canal elegido (DEC-306; design.md §10.6).
+CON_CANAL_ELEGIDO = frozenset({Resultado.SIN_NIVEL, Resultado.NIVEL_ASIGNADO})
 
 _SIN_MOTIVO = frozenset(
     {Resultado.RECHAZADA_VALIDACION, Resultado.SIN_NIVEL, Resultado.NIVEL_ASIGNADO}
