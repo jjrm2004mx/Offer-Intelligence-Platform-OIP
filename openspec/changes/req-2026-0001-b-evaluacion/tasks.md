@@ -617,7 +617,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T33, T34. **Estimación:** 4 h.
 - **DoD:** común.
 
-- [ ] 35.1 Aplicar DEC-325 a DEC-328 y verificar sus pruebas
+- [x] 35.1 Aplicar DEC-325 a DEC-328 y verificar sus pruebas
 
 ## Matriz de cobertura
 

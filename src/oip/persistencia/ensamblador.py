@@ -33,11 +33,21 @@ Une el repositorio (CMP-20) con el motor puro (CMP-17):
 - **Registro que no cabe** (DEC-317; amplía DEC-304): si un valor del registro de una
   evaluación o de sus canales (TAB-10 y TAB-11; por ejemplo ``evaluation_channel.net_margin``)
   no cabe en su columna, el repositorio levanta ``ValorNoCabe`` **antes** de escribir, así
-  que no queda nada a medias. Con ``al_no_caber``, ``evaluar_carga``, ``reevaluar_carga`` y
-  ``reevaluar_por_observacion`` no guardan ese registro, avisan con el id de la observación
-  que lo originó (la oferta evaluada, la pendiente de DEC-284 o la observación nueva que
-  disparó la reevaluación) y siguen con las demás; quien carga (CMP-08) lo convierte en el
-  rechazo de su renglón. Sin ``al_no_caber``, el error sigue subiendo, como antes.
+  que no queda nada a medias. Con ``al_no_caber`` (quien carga, CMP-08):
+
+  - ``evaluar_carga`` decide **antes de guardar** qué ofertas de la carga no caben
+    (``comprobar_evaluacion``) y avisa con su id; quien carga rechaza su renglón y deja la
+    observación marcada (DEC-326), así que ya no entra en el contexto de las demás. Si hubo
+    un rechazo, vuelve a evaluar las que quedan, hasta una vuelta sin rechazos, y guarda
+    esa vuelta en el orden del archivo. Así ninguna evaluación guardada usa una observación
+    rechazada, ni de un renglón anterior ni de uno posterior.
+  - ``reevaluar_carga`` avisa también por una pendiente de DEC-284 que no cabe (sigue
+    pendiente: no es un renglón de este archivo).
+  - Una **reevaluación** que no cabe no se guarda y la oportunidad se queda como estaba; no
+    se avisa ni se rechaza el renglón que la disparó (DEC-327: un renglón se rechaza solo si
+    su propia evaluación no cabe).
+
+  Sin ``al_no_caber``, el error sigue subiendo, como antes.
 - **Recalcular** (RNF-3, CTR-06): ``recalcular`` deserializa el ``input_snapshot`` de una
   evaluación guardada, vuelve a evaluar y compara con el registro guardado. Un registro
   ``RECHAZADA_VALIDACION`` no tiene ``input_snapshot`` y no se recalcula (DEC-250).
@@ -50,7 +60,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -65,7 +75,12 @@ from oip.evaluacion.contexto import (
     ObservacionRegistrada,
     RegistroEvaluacion,
 )
-from oip.persistencia.repositorios import Repositorio, ValorNoCabe, VersionConfiguracion
+from oip.persistencia.repositorios import (
+    Repositorio,
+    ValorNoCabe,
+    VersionConfiguracion,
+    comprobar_evaluacion,
+)
 
 __all__ = [
     "Diferencia",
@@ -303,6 +318,18 @@ def _guardar(
     return True
 
 
+def _no_cabe(registro: RegistroEvaluacion) -> bool:
+    """``True`` si un valor del registro no cabe en TAB-10 o TAB-11 (DEC-317), sin escribir
+    nada. Otro error sigue subiendo."""
+    try:
+        comprobar_evaluacion(registro)
+    except ValorNoCabe as error:
+        if error.tabla not in _TABLAS_DEL_REGISTRO:
+            raise
+        return True
+    return False
+
+
 def _registro_de(
     repositorio: Repositorio,
     id_observacion: UUID,
@@ -355,24 +382,75 @@ def evaluar_carga(
 ) -> tuple[RegistroEvaluacion, ...]:
     """Evalúa, en el orden dado (el del archivo), cada observación nueva de una carga que
     sea de un origen de compra, y guarda cada registro. Una ficha de Amazon no se evalúa
-    como oferta (DEC-203). Devuelve los registros guardados, en el mismo orden. Con
-    ``al_no_caber``, un registro que no cabe en la base no se guarda, se avisa con el id de
-    su oferta y se sigue (DEC-317)."""
+    como oferta (DEC-203). Devuelve los registros guardados, en el mismo orden. Sin
+    ``al_no_caber``, cada registro se guarda en cuanto se evalúa y un error sigue subiendo.
+
+    Con ``al_no_caber`` (DEC-317, DEC-326), los registros se guardan cuando ya se sabe qué
+    ofertas de la carga no caben: se evalúan todas, en orden; de una que no cabe se avisa
+    una vez con su id (quien carga rechaza su renglón y la deja marcada, así que sale del
+    contexto de las demás) y no se guarda. Como quitarla puede cambiar el registro de otra
+    oferta ya evaluada, si hubo un rechazo se vuelven a evaluar las que quedan, hasta una
+    vuelta sin rechazos; se guardan los registros de esa vuelta. Así ninguna evaluación
+    guardada usa una observación rechazada, aunque su renglón vaya antes en el archivo. Sin
+    rechazos, el motor corre una vez por oferta, como sin ``al_no_caber``. Si una evaluación
+    falla a la mitad (DEC-284), antes de que suba el error se guardan los registros de esa
+    vuelta ya evaluados después del último rechazo, y las demás ofertas quedan sin
+    evaluación."""
     _exigir_instante(instante)
     _exigir_version(version)
-    registros: list[RegistroEvaluacion] = []
+    if al_no_caber is None:
+        registros: list[RegistroEvaluacion] = []
+        for id_observacion in _ofertas(repositorio, ids_observaciones):
+            registro = _registro_de(
+                repositorio, id_observacion, instante, version, id_carga=id_carga, nuevo_id=nuevo_id
+            )
+            repositorio.guardar_evaluacion(registro)
+            registros.append(registro)
+        return tuple(registros)
+    no_caben: set[UUID] = set()
+    while True:
+        vuelta: list[RegistroEvaluacion] = []
+        hubo_rechazo = False
+        try:
+            for id_observacion in _ofertas(repositorio, ids_observaciones):
+                if id_observacion in no_caben:
+                    continue
+                registro = _registro_de(
+                    repositorio,
+                    id_observacion,
+                    instante,
+                    version,
+                    id_carga=id_carga,
+                    nuevo_id=nuevo_id,
+                )
+                if _no_cabe(registro):
+                    al_no_caber(id_observacion)
+                    no_caben.add(id_observacion)
+                    hubo_rechazo = True
+                    vuelta.clear()  # pudieron usar la observación ya rechazada (DEC-326)
+                    continue
+                vuelta.append(registro)
+        except Exception:
+            # DEC-284: lo evaluado hasta la falla se guarda, como sin al_no_caber.
+            for registro in vuelta:
+                repositorio.guardar_evaluacion(registro)
+            raise
+        if not hubo_rechazo:
+            for registro in vuelta:
+                repositorio.guardar_evaluacion(registro)
+            return tuple(vuelta)
+
+
+def _ofertas(repositorio: Repositorio, ids_observaciones: Sequence[UUID]) -> Iterator[UUID]:
+    """Las observaciones de ``ids_observaciones`` que son de un origen de compra, en orden;
+    una ficha de Amazon no se evalúa como oferta (DEC-203: solo dispara reevaluaciones).
+    Levanta ``EvaluacionNoEncontrada`` al llegar a una que no está guardada."""
     for id_observacion in ids_observaciones:
         registrada = repositorio.leer_observacion(id_observacion)
         if registrada is None:
             raise EvaluacionNoEncontrada(f"observación {id_observacion}: no está guardada")
-        if registrada.observacion.es_ficha_amazon:
-            continue  # DEC-203: la ficha de Amazon solo puede disparar reevaluaciones (T22).
-        registro = _registro_de(
-            repositorio, id_observacion, instante, version, id_carga=id_carga, nuevo_id=nuevo_id
-        )
-        if _guardar(repositorio, registro, id_observacion, al_no_caber):
-            registros.append(registro)
-    return tuple(registros)
+        if not registrada.observacion.es_ficha_amazon:
+            yield id_observacion
 
 
 # --- Reevaluación (REQ §3.2.5; CMP-18) -----------------------------------------------------
@@ -386,7 +464,7 @@ def reevaluar_por_observacion(
     *,
     id_carga: UUID | None = None,
     nuevo_id: Callable[[], UUID] = uuid4,
-    al_no_caber: Callable[[UUID], None] | None = None,
+    omitir_si_no_cabe: bool = False,
 ) -> tuple[RegistroEvaluacion, ...]:
     """Reevalúa las oportunidades abiertas del producto de la observación guardada
     ``id_observacion`` (también una ficha de Amazon) cuyas referencias de precio cambió, al
@@ -398,11 +476,14 @@ def reevaluar_por_observacion(
     evaluación anterior (DEC-265) y, si alguna referencia cambió con y sin la observación,
     guarda la reevaluación (evaluación anterior, referencias cambiadas y
     ``no_longer_recommended``). ``nuevo_id`` solo se llama para una reevaluación que se
-    guarda. Devuelve las reevaluaciones guardadas. Con ``al_no_caber``, una reevaluación que
-    no cabe en la base no se guarda, se avisa con ``id_observacion`` y se sigue con las
-    demás oportunidades (DEC-317)."""
+    guarda. Devuelve las reevaluaciones guardadas. Con ``omitir_si_no_cabe``, una
+    reevaluación que no cabe en la base (DEC-317) no se guarda: esa oportunidad se queda como
+    estaba y se sigue con las demás, sin aviso; la observación que la disparó no se rechaza
+    (DEC-327). Sin él, el error sigue subiendo."""
     _exigir_instante(instante)
     _exigir_version(version)
+    if type(omitir_si_no_cabe) is not bool:
+        raise TypeError("omitir_si_no_cabe: se esperaba un bool")
     nueva = repositorio.leer_observacion(id_observacion)
     if nueva is None or nueva.id_producto is None:
         raise EvaluacionNoEncontrada(f"observación {id_observacion}: no está guardada")
@@ -423,8 +504,13 @@ def reevaluar_por_observacion(
             continue
         contexto = dataclasses.replace(contexto, id_evaluacion=nuevo_id())
         registro = reevaluacion.reevaluar(anterior, contexto, cambiadas)
-        if _guardar(repositorio, registro, id_observacion, al_no_caber):
-            registros.append(registro)
+        try:
+            repositorio.guardar_evaluacion(registro)
+        except ValorNoCabe as error:
+            if not omitir_si_no_cabe or error.tabla not in _TABLAS_DEL_REGISTRO:
+                raise
+            continue  # DEC-327: la oportunidad se queda como estaba.
+        registros.append(registro)
     return tuple(registros)
 
 
@@ -451,9 +537,12 @@ def reevaluar_carga(
 
     Devuelve los registros guardados, en ese orden. Una evaluación que falla detiene la
     reevaluación (DEC-284 no aísla cada evaluación), salvo un registro que no cabe en la base
-    con ``al_no_caber`` (DEC-317): no se guarda, se avisa con el id de la observación que lo
-    originó y se sigue. Una pendiente así sigue sin evaluación (la intenta la carga
-    siguiente) y no dispara reevaluaciones en el paso 2."""
+    con ``al_no_caber`` (DEC-317): una pendiente que no cabe no se guarda, se avisa con su id
+    y se sigue; sigue sin evaluación (la intenta la carga siguiente; limitación del Inc. 1,
+    design.md) y no dispara reevaluaciones en el paso 2. Una reevaluación del paso 2 que no
+    cabe no se guarda ni se avisa: la oportunidad se queda como estaba (DEC-327). Una
+    observación rechazada al evaluar no es pendiente (DEC-326: el repositorio no la
+    devuelve)."""
     _exigir_instante(instante)
     _exigir_version(version)
     registros: list[RegistroEvaluacion] = []
@@ -477,7 +566,7 @@ def reevaluar_carga(
                 version,
                 id_carga=id_carga,
                 nuevo_id=nuevo_id,
-                al_no_caber=al_no_caber,
+                omitir_si_no_cabe=al_no_caber is not None,
             )
         )
     return tuple(registros)

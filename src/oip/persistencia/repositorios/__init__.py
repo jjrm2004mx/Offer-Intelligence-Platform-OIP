@@ -14,6 +14,7 @@ import RepositorioMemoria``.
 """
 
 from oip.persistencia.repositorios._columnas import ValorNoCabe
+from oip.persistencia.repositorios._evaluaciones import comprobar_evaluacion
 from oip.persistencia.repositorios._tipos import (
     CapturaGuardada,
     CapturaNueva,
@@ -63,6 +64,7 @@ __all__ = [
     "RepositorioPostgres",
     "ValorNoCabe",
     "VersionConfiguracion",
+    "comprobar_evaluacion",
     "crear_motor",
     "url_de_conexion",
 ]

@@ -25,6 +25,11 @@ Reglas comunes (design.md §5):
   tipo exacto (``int`` sin ``bool``, ``UUID``, ``str``) y levantan ``TypeError`` sin el
   valor; ``buscar_publicacion`` recibe ``None`` sin tienda y rechaza con ``ValueError`` una
   tienda vacía o solo espacios.
+- **Observación rechazada al evaluar** (DEC-326): una observación guardada cuyo renglón se
+  rechazó al evaluar tiene un registro ``RECHAZADA_VALIDACION`` **con su mismo id** (lo
+  guarda ``rechazar_al_evaluar``). Queda marcada: ``observaciones_del_producto`` y
+  ``observaciones_sin_evaluacion`` no la devuelven, a ningún instante (como una
+  observación rechazada al leer, que nunca se guarda); ``leer_observacion`` sí.
 - El repositorio **no decide**: no identifica productos, no canoniza URL, no calcula claves
   ni evalúa (el motor no lo ve, design.md §5).
 """
@@ -123,7 +128,8 @@ class Repositorio(Protocol):
         self, id_producto: UUID, *, instante: dt.datetime, desde: dt.datetime | None = None
     ) -> tuple[ObservacionRegistrada, ...]:
         """Las observaciones del producto (también las fichas de Amazon) con
-        ``desde ≤ observed_at ≤ instante``, en orden de ``observed_at`` y ``id``."""
+        ``desde ≤ observed_at ≤ instante``, en orden de ``observed_at`` y ``id``, sin las
+        rechazadas al evaluar (DEC-326)."""
         ...
 
     def observaciones_sin_evaluacion(
@@ -131,7 +137,8 @@ class Repositorio(Protocol):
     ) -> tuple[ObservacionRegistrada, ...]:
         """Las observaciones de un origen de compra (no fichas de Amazon) con ``observed_at ≤
         instante`` que no son la oferta de **ninguna** evaluación guardada (TAB-10
-        ``offer_observation_id``), en orden de ``observed_at`` e ``id`` (DEC-284; T22)."""
+        ``offer_observation_id``), en orden de ``observed_at`` e ``id`` (DEC-284; T22). Una
+        rechazada al evaluar no es pendiente (DEC-326)."""
         ...
 
     # --- TAB-09 capturas --------------------------------------------------------------
@@ -172,7 +179,8 @@ class Repositorio(Protocol):
         no cabe en la base (DEC-317): guarda el rechazo y, si se da, su registro
         ``RECHAZADA_VALIDACION`` (de la misma carga y renglón), y corrige el reporte (un
         cargado menos, un rechazado más y su motivo contado), en una transacción. Lo ya
-        guardado del renglón (su observación) se queda."""
+        guardado del renglón (su observación) se queda. Si el ``registro`` lleva el id de
+        esa observación, la deja marcada como rechazada (DEC-326, arriba)."""
         ...
 
     def leer_carga(self, id_carga: UUID) -> CargaGuardada | None: ...
