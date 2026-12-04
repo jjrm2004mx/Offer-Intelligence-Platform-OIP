@@ -545,7 +545,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T28. **Estimación:** 3 h.
 - **DoD:** común.
 
-- [ ] 31.1 Aplicar las dos invariantes en el motor y los tipos, ajustar las tres pruebas y los documentos de diseño, y verificar la suite completa
+- [x] 31.1 Aplicar las dos invariantes en el motor y los tipos, ajustar las tres pruebas y los documentos de diseño, y verificar la suite completa
 
 ## 32. T32 — Limitaciones del Inc. 1 y observaciones de T20 y T13 (DEC-308, DEC-310, DEC-311)
 

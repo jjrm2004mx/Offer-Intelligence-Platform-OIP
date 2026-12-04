@@ -230,6 +230,12 @@ no publica.
 }
 ```
 
+En una evaluación **descartada, de solo referencia o en revisión manual** no hay canal elegido
+(DEC-306): `canal_elegido` es `null` y ningún canal lleva `"elegido": true`; los canales
+conservan sus números, su `nivel_calculado` y su `nivel`. Una fila guardada antes de T31 con
+`chosen_channel` en uno de esos resultados se lee igual, sin canal elegido; la fila no se
+reescribe (design.md §10 punto 6).
+
 **`GET /api/v1/cargas/{id}/rechazos`**
 
 ```json

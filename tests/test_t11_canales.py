@@ -685,8 +685,12 @@ def test_eleccion_por_ganancia_y_desempate_por_rendimiento():
 
 def test_eleccion_solo_con_canales_disponibles_con_nivel():
     diez = C.levels.channel_tiebreak_pct
-    revisar = _con_nivel(
-        Canal.AMAZON, Nivel.COMPRAR_YA, "500", "500", estado=EstadoCanal.POR_REVISAR
+    revisar = EvaluacionCanal(
+        Canal.AMAZON,
+        EstadoCanal.POR_REVISAR,
+        nivel_calculado=Nivel.COMPRAR_YA,
+        ganancia_total=D("500"),
+        rendimiento_mensual_pct=D("500"),
     )
     local = _con_nivel(Canal.LOCAL, Nivel.VIGILAR, "10", "1")
     assert eleccion.elegir((revisar, local), diez) == eleccion.Eleccion(

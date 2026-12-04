@@ -10,6 +10,9 @@
 - **Nivel del aviso** (S-33; DEC-219, DEC-221; design.md §10.6): el nivel más alto entre los
   canales con nivel, aunque el elegido sea otro; con empate, el del canal elegido. El canal
   del aviso es el de ese nivel.
+- **En el registro** (DEC-306): el canal elegido se guarda solo con ``NIVEL_ASIGNADO`` o
+  ``SIN_NIVEL``; con otro resultado queda nulo. Lo aplica el motor (CMP-17), que conoce el
+  resultado; este paso no.
 
 Puro (design.md §14).
 """

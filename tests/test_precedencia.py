@@ -239,7 +239,9 @@ def test_nivel_asignado_solo_con_un_canal_disponible_con_nivel(monkeypatch):
 
 def test_un_canal_por_revisar_con_nivel_calculado_no_da_nivel(monkeypatch):
     def evaluar_canales(contexto, avance):
-        canal = EvaluacionCanal(Canal.AMAZON, EstadoCanal.POR_REVISAR, nivel=Nivel.COMPRAR_YA)
+        canal = EvaluacionCanal(
+            Canal.AMAZON, EstadoCanal.POR_REVISAR, nivel_calculado=Nivel.COMPRAR_YA
+        )
         return dataclasses.replace(avance, canales=(canal,))
 
     _con_pasos(monkeypatch, calcular_descuento=_sin_cambios, evaluar_canales=evaluar_canales)

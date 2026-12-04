@@ -208,8 +208,9 @@ motivos, las referencias de precio, los números de cada canal y los datos que u
 **Qué ve la persona, de arriba abajo.**
 
 1. **Encabezado:** producto, comercio y sucursal, precio de compra y hace cuánto; resultado con
-   su nivel o su motivo principal; calidad del precio; confianza; canal elegido; "Ver en el
-   comercio".
+   su nivel o su motivo principal; calidad del precio; confianza; canal elegido, solo con
+   `NIVEL_ASIGNADO` o `SIN_NIVEL` (una descartada, de solo referencia o en revisión manual no
+   muestra canal elegido, DEC-306); "Ver en el comercio".
 2. **En una frase** (como el "Por qué" de `reporting.oportunidades`): "Precio habitual $119.00
    y hoy $22.00: 81.5 % abajo de verdad. En Amazon a $119.00 deja $61.44 netos por unidad".
    Se arma con cifras guardadas; no calcula nada.
@@ -223,11 +224,12 @@ motivos, las referencias de precio, los números de cada canal y los datos que u
 5. **Eje 2, los canales lado a lado** (RN-018 pide mostrar los dos): estado (disponible,
    cerrado con sus causas o por revisar con sus causas), precio de venta, costo de venta, margen
    neto, devoluciones, castigo por baja, margen ajustado, unidades, días para recuperar,
-   rendimiento mensual, nivel calculado y nivel, ganancia total y marcas. El elegido va marcado
-   y la regla se dice en palabras: "gana la mayor ganancia total; si difieren menos de 10 %, el
-   de mayor rendimiento" (el porcentaje sale de la configuración de esa evaluación). Si el nivel
-   del aviso viene del otro canal (S-33), se muestran por separado el canal con mejor ganancia
-   total y el canal con mejor nivel, como pide el REQ para los avisos (§3.3 punto 4).
+   rendimiento mensual, nivel calculado y nivel, ganancia total y marcas. El elegido, si lo
+   hay (DEC-306), va marcado y la regla se dice en palabras: "gana la mayor ganancia total; si
+   difieren menos de 10 %, el de mayor rendimiento" (el porcentaje sale de la configuración de
+   esa evaluación). Si el nivel del aviso viene del otro canal (S-33), se muestran por separado
+   el canal con mejor ganancia total y el canal con mejor nivel, como pide el REQ para los
+   avisos (§3.3 punto 4).
 6. **Desglose del margen** (componente "Desglose de cifras", guía §6): precio de venta − costo de
    venta − costo de compra = margen neto; − devoluciones − castigo = margen ajustado. Hoy solo se
    guardan los totales; la propuesta es recalcular los componentes al leer (§7 punto 2,
@@ -248,7 +250,7 @@ renglón: no guarda nada del renglón (DEC-250).
 
 | Bloque | Tabla y columna |
 |---|---|
-| Veredicto | `evaluation.result`, `main_reason`, `reasons`, `rejection_reason`, `alert_level`, `alert_channel`, `chosen_channel`, `evaluated_at` |
+| Veredicto | `evaluation.result`, `main_reason`, `reasons`, `rejection_reason`, `alert_level`, `alert_channel`, `chosen_channel` (nulo fuera de `NIVEL_ASIGNADO` y `SIN_NIVEL`, DEC-306; una fila guardada antes de T31 se lee igual, nula), `evaluated_at` |
 | Marcas | `evaluation.marks`, `evaluation_channel.marks` |
 | Eje 1 | `evaluation.advertised_discount`, `real_discount`, `price_quality`, `identification`, `confidence`, `purchase_cost`; `evaluation.references` (`precio_habitual`, `fuente_precio_habitual`, `episodio.inicio`, `episodio.valor_congelado`, `precio_mercado_hoy`, `msrp`, `minimo_60_dias_amazon`, `precio_venta_amazon`, `valor_referencia_usados`) |
 | Oferta | `price_observation` de `offer_observation_id`: `title`, `price`, `was_price`, `seller`, `condition`, `purchase_mode`, `is_clearance`, `shipping_to_me`, `observed_at`; `listing.retailer_code`, `store_code`, `canonical_url` |
