@@ -14,9 +14,20 @@ Reglas (DEC-060, precisada por DEC-207 y DEC-222; REQ-2026-0001 §5 y §10):
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import StrEnum
 
-__all__ = ["TipoMonto", "formatear_porcentaje", "leer_monto", "redondear"]
+__all__ = [
+    "TOPE_MONTO",
+    "TipoMonto",
+    "cabe_en_monto",
+    "formatear_porcentaje",
+    "leer_monto",
+    "redondear",
+]
 
 _CENTAVO = Decimal("0.01")
+
+#: Mayor monto que se guarda: el de las columnas ``numeric(12,2)`` (CTR-02; DEC-304). Un
+#: monto de la lista cerrada que lo pasa no se puede guardar ni reproducir.
+TOPE_MONTO = Decimal("9999999999.99")
 _DECIMA = Decimal("0.1")
 
 
@@ -82,6 +93,12 @@ def redondear(tipo: TipoMonto, valor: Decimal) -> Decimal:
         raise TypeError("solo se redondean los montos de la lista cerrada (TipoMonto)")
     valor = _exigir_decimal_finito(valor, "el monto")
     return valor.quantize(_CENTAVO, rounding=ROUND_HALF_UP)
+
+
+def cabe_en_monto(valor: Decimal) -> bool:
+    """``True`` si ``valor`` cabe en una columna de monto, ``numeric(12,2)``: su valor
+    absoluto no pasa de ``TOPE_MONTO`` (CTR-02; DEC-304). No redondea ni cambia el valor."""
+    return abs(_exigir_decimal_finito(valor, "el monto")) <= TOPE_MONTO
 
 
 def formatear_porcentaje(porcentaje: Decimal) -> str:

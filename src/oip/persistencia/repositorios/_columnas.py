@@ -48,13 +48,19 @@ def _numeric(valor: Decimal, tipo: Numeric, ruta: str) -> Decimal:
     texto = format(valor, "f")
     if texto.startswith("-") and Decimal(texto) == 0:
         texto = texto[1:]  # numeric no tiene cero negativo
+    signo = "-" if texto.startswith("-") else ""
     entero, _, decimales = texto.lstrip("-").partition(".")
     escala, precision = tipo.scale, tipo.precision
     if escala is not None and precision is not None:
         if len(decimales) > escala:
-            raise ValueError(
-                f"{ruta}: más de {escala} decimales; el repositorio no redondea (DEC-207)"
-            )
+            if decimales[escala:].strip("0"):
+                raise ValueError(
+                    f"{ruta}: más de {escala} decimales; el repositorio no redondea (DEC-207)"
+                )
+            # DEC-304: ceros finales de más (``1.230``, ``10.000``). Se compara el valor,
+            # como ``validar`` (DEC-257): se quitan sin redondear.
+            decimales = decimales[:escala]
+            texto = signo + entero + ("." + decimales if decimales else "")
         if len(entero.lstrip("0")) > precision - escala:
             raise ValueError(f"{ruta}: no cabe en numeric({precision},{escala})")
         if escala and len(decimales) < escala:
