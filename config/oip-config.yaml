@@ -15,7 +15,7 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-11-18.2"               # [design.md §7] formato AAAA-MM-DD.n
+version: "2026-12-04.1"               # [design.md §7] formato AAAA-MM-DD.n
 schemaVersion: "1"                    # [design.md §7] esquema de la parte B
 
 general:                              # PAR-01
@@ -183,7 +183,11 @@ taxes:                                # PAR-07 [REQ §5, §6; DEC-220]
   # con su fecha de vigencia. Mientras, todas usan el respaldo de 7.75% (provisional y configurable).
   # Para cargar una ubicación: agrégala en "locations" con este formato, sube "version" y carga el archivo:
   #   chula_vista: {rate_pct: 8.75, source: CDTFA, effective_date: AAAA-MM-DD}
-  locations: {}
+  locations:
+    # [DEC-311] PO Box de San Diego: la compra con envío al PO Box usa esta ubicación (REQ §5, Impuesto:
+    # "la ubicación del PO Box (San Diego, 7.75%)"; DEC-220). La tasa y la fuente son las del REQ, no una
+    # consulta a la CDTFA; effective_date es la fecha de DEC-311 (2026-12-03). Configurable.
+    po_box_san_diego: {rate_pct: 7.75, source: REQ §5 (PO Box San Diego), effective_date: 2026-12-03}
   fallback_rate_pct: 7.75             # [REQ §5; DEC-220] respaldo y PO Box de San Diego; [PROVISIONAL 2026-11-18] configurable
   private_sellers_exempt: true        # [REQ §5; S-14] particulares sin impuesto
 

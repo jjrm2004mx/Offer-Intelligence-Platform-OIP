@@ -298,7 +298,7 @@ def test_cargada_trae_version_schema_version_y_huella():
     base = cargar_configuracion(BASE)
     produccion = cargar_configuracion(PRODUCCION)
     assert (base.version, base.schema_version) == ("escenarios-base-1", "1")
-    assert (produccion.version, produccion.schema_version) == ("2026-11-18.2", "1")
+    assert (produccion.version, produccion.schema_version) == ("2026-12-04.1", "1")
     assert re.fullmatch(r"[0-9a-f]{64}", base.sha256)
     assert base.sha256 != produccion.sha256
 
@@ -1284,7 +1284,7 @@ def test_o3_version_valida_sigue_cargando_desde_el_yaml(version):
 
 def test_o3_los_dos_archivos_del_repo_siguen_cargando_con_su_version():
     assert cargar_configuracion(BASE).version == "escenarios-base-1"
-    assert cargar_configuracion(PRODUCCION).version == "2026-11-18.2"
+    assert cargar_configuracion(PRODUCCION).version == "2026-12-04.1"
 
 
 # O-4: cota mínima declarada, razonable e instalada.
@@ -1350,7 +1350,10 @@ def test_g4_produccion_sin_revisar_pendiente_y_con_la_fuente_de_cada_decision():
 # Decisiones 4 y 5: los valores provisionales no cambiaron con la revisión.
 def test_g4_valores_provisionales_sin_cambio():
     contenido = yaml.safe_load(PRODUCCION.read_text(encoding="utf-8"))
-    assert contenido["taxes"]["locations"] == {}
+    # DEC-311: solo la ubicación del PO Box de San Diego (7.75%); Chula Vista y National City
+    # siguen sin cargar.
+    assert list(contenido["taxes"]["locations"]) == ["po_box_san_diego"]
+    assert str(contenido["taxes"]["locations"]["po_box_san_diego"]["rate_pct"]) == "7.75"
     assert str(contenido["taxes"]["fallback_rate_pct"]) == "7.75"
     for ciudad in contenido["private_sellers"]["cities"].values():
         assert (ciudad["pickup_km"], ciudad["pickup_hours"]) == (10, 0.5)
