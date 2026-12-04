@@ -4,7 +4,7 @@
 # - Espera a oip-db con pg_isready -h 127.0.0.1 (decisión 32 del #34) antes de migrar.
 # - La URL va sin contraseña; la contraseña sale del podman secret montado (RNF-8,
 #   design.md §5): oip.persistencia.repositorios.conexion.url_de_conexion.
-# - Antes de arrancarlo: respaldo con pg_dump y etiqueta :rollback-<fecha> de la imagen
+# - Antes de arrancarlo: respaldo con pg_dump y etiqueta :rollback-<fecha>-<hora> de la imagen
 #   (docs/operacion/runbook.md). Cuando exista el servicio HTTP de la parte C (oip-api), se
 #   evaluará Requisite=oip-migraciones.service + After=oip-migraciones.service (que no lance
 #   las migraciones, solo exija que ya corrieron) y una dependencia directa de oip-db; hay que
