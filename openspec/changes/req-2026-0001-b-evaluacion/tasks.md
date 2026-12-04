@@ -17,8 +17,9 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 | H9 Cierre de observaciones de H5 y H7 | `oip cargar` aplica las listas por marca o producto; la oportunidad abierta no se cierra por una observación vieja ni por empate; entradas y regla de cadena cerradas | T26, T27, T28 |
 | H10 Cierre del triage del #34 | Runbook que se detiene al primer fallo y revierte la configuración sin sorpresas; montos y códigos del reporte leídos igual en `validar` y `cargar`; `canal_elegido` y `nivel` coherentes con el estado; limitaciones del Inc. 1 y observaciones de T13 escritas | T29, T30, T31, T32 |
 | H11 Cierre de observaciones de H10 | Runbook, `.gitattributes`, CTR-06, demo y pruebas sin las observaciones de H10; ningún monto de la evaluación tumba la carga sin reporte y un envío negativo se rechaza | T33, T34 |
+| H12 Cierre de observaciones de H11 | Un renglón rechazado al evaluar no deja efectos en otras evaluaciones ni se reintenta; un desborde al reevaluar otra oportunidad no rechaza el renglón; un monto en notación científica en CSV se rechaza; la prueba de Target a $99 lleva `B9 (base)` | T35 |
 
-**Ruta crítica:** T01 → T02 → T04 → T09 → T10 → T11 → T20 → T21 → T22 → T23 (72 h). En paralelo: T03 (después de T01), T05 → T06 y T07 → T08a → T08b → T08c (después de T04), T24 y T25 (después de T11) y T12 a T19 (después de T11; T12 a T16 y T18 esperan además a T24, y T13, T16 y T18 a T25). T26, T27 y T28 después de T22 (T28 además después de T16 y T17), y T19 espera además a T26. T29 a T32 después de T28, en paralelo entre sí. T33 después de T32 y T34 después de T30, en paralelo entre sí. Total: 36 tareas, 200 h. T08 se partió en T08a y T08b, y se agregaron T24 y T25, por las observaciones del issue #34 (DEC-273). T08c se agregó al cerrar H2, por las observaciones del #34 sobre T08a y T08b (DEC-281). T26, T27 y T28 se agregaron al cerrar H5 y H7 (DEC-296). T29 a T32 se agregaron al cerrar el triage del #34 (DEC-313). T33 y T34 se agregaron al cerrar H10 (DEC-322).
+**Ruta crítica:** T01 → T02 → T04 → T09 → T10 → T11 → T20 → T21 → T22 → T23 (72 h). En paralelo: T03 (después de T01), T05 → T06 y T07 → T08a → T08b → T08c (después de T04), T24 y T25 (después de T11) y T12 a T19 (después de T11; T12 a T16 y T18 esperan además a T24, y T13, T16 y T18 a T25). T26, T27 y T28 después de T22 (T28 además después de T16 y T17), y T19 espera además a T26. T29 a T32 después de T28, en paralelo entre sí. T33 después de T32 y T34 después de T30, en paralelo entre sí. T35 después de T33 y T34. Total: 37 tareas, 204 h. T08 se partió en T08a y T08b, y se agregaron T24 y T25, por las observaciones del issue #34 (DEC-273). T08c se agregó al cerrar H2, por las observaciones del #34 sobre T08a y T08b (DEC-281). T26, T27 y T28 se agregaron al cerrar H5 y H7 (DEC-296). T29 a T32 se agregaron al cerrar el triage del #34 (DEC-313). T33 y T34 se agregaron al cerrar H10 (DEC-322). T35 se agregó al cerrar H11 (DEC-330).
 
 **Definition of Done común** (todas las tareas): comportamientos esperados con prueba en verde (los escenarios con `@pytest.mark.scenario("<ID de la matriz>")`); `ruff check .` y `ruff format --check .` limpios; `bash scripts/check-egress.sh src` en verde; sin secretos ni datos personales en código, logs, pruebas o commits; sin `float` en montos; gates de GitHub Actions en verde; commits con `Refs: #2` y `Change: req-2026-0001-b-evaluacion`; PR revisado y fusionado por Jesús (G4).
 
@@ -404,7 +405,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Fuera de alcance:** servicio HTTP, Metabase y Telegram (parte C).
 - **Construye (design.md):** CMP-23, RNF-8, RNF-10
 - **Comportamientos esperados** (design.md Migration Plan): respaldo, `upgrade` de `0001` y `0002`, `downgrade` y `upgrade` otra vez; `oip config cargar` y `oip cargar` de un archivo sintético en el contenedor; las pruebas de integración pasan contra la base de Rocky; ningún secreto en la imagen ni en los logs.
-- **Guía de implementación:** contenedor de migraciones de una sola ejecución antes del servicio; etiqueta `:rollback-<fecha>`; ningún puerto fuera de `127.0.0.1`. Notas del runbook (decisión 32 del issue #34): no subir `psycopg` a DEBUG en producción; no bajar `0003` con rechazos guardados; esperar a la base con `pg_isready -h 127.0.0.1`. Código: `0003` se niega a bajar con rechazos guardados, como `0002` (se edita por DEC-272, antes de aplicarla en una base que no sea desechable), con prueba de integración en Rocky; el arranque fija el logger `psycopg` en WARNING de forma explícita.
+- **Guía de implementación:** contenedor de migraciones de una sola ejecución antes del servicio; etiqueta `:rollback-<fecha>-<hora>` (DEC-301, DEC-329); ningún puerto fuera de `127.0.0.1`. Notas del runbook (decisión 32 del issue #34): no subir `psycopg` a DEBUG en producción; no bajar `0003` con rechazos guardados; esperar a la base con `pg_isready -h 127.0.0.1`. Código: `0003` se niega a bajar con rechazos guardados, como `0002` (se edita por DEC-272, antes de aplicarla en una base que no sea desechable), con prueba de integración en Rocky; el arranque fija el logger `psycopg` en WARNING de forma explícita.
 - **Depende de:** T21, T22. **Estimación:** 6 h.
 - **DoD:** común; evidencia de Jesús en el PR (salidas de los comandos en Rocky). No se archiva el cambio sin esta prueba (DEC-182).
 
@@ -582,7 +583,7 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **Depende de:** T32. **Estimación:** 3 h.
 - **DoD:** común.
 
-- [x] 33.1 Aplicar DEC-315, DEC-316, DEC-319 y DEC-320, y verificar sus pruebas
+- [x] 33.1 Aplicar DEC-315, DEC-316, DEC-319, DEC-320 y DEC-323, y verificar sus pruebas
 
 ## 34. T34 — Montos de la evaluación que no caben y envío negativo (DEC-317, DEC-318)
 
@@ -599,6 +600,24 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **DoD:** común.
 
 - [x] 34.1 Aplicar el rechazo controlado de los montos que no caben y el rechazo del envío negativo, y verificar sus pruebas
+
+## 35. T35 — Rechazo al evaluar sin efectos y montos sin notación científica (DEC-325, DEC-326, DEC-327, DEC-328)
+
+- **Objetivo:** que un renglón rechazado al evaluar no deje efectos en otras evaluaciones, que un desborde al reevaluar otra oportunidad no rechace el renglón que la disparó, y que un monto en notación científica en CSV se rechace.
+- **Capacidad:** `carga-y-validacion` y `resultado-y-reevaluacion`. **Escenarios:** B9 (base) (marcador); B9 (b) y B34 (a), (b) y (c) siguen en verde.
+- **Alcance:**
+  - DEC-326: la observación cuyo renglón se rechaza al evaluar queda marcada como rechazada, no cuenta como referencia de otra evaluación (precio de venta de Amazon, precio de mercado hoy, precio habitual), no aparece en `unknownTaxLocations` y no es pendiente de DEC-284, en esa carga y en las siguientes; en memoria y en PostgreSQL. Si queda un caso de pendiente que se reintenta sin aviso, se escribe como limitación del Inc. 1 en `design.md`.
+  - DEC-327: un renglón se rechaza solo si su propia evaluación no cabe; si la reevaluación de otra oportunidad no cabe, esa oportunidad se queda como estaba y el renglón se carga. Se corrige el texto de `design.md` (sección de la reevaluación y CTR-05) que dice que se rechaza el renglón que la originó.
+  - DEC-328: en CSV, un monto (`price.current`, `price.was`, `shipping.toMeCost`, `msrp.value`, `amazonListing.buyBoxPrice`) en notación científica da `PRECIO INVÁLIDO`, en `validar` y en `cargar`. Se escribe en CTR-03.
+  - DEC-325: `test_b9_otra_cadena_a_99_reevalua_b1_y_el_aviso_sigue_en_muy_recomendable` de `tests/test_t22_reevaluacion.py` pasa a `scenario("B9 (base)")`, sin cambiar su aserción.
+- **Fuera de alcance:** notación científica en JSON Lines; bajar el tope de `purchase_cost`; cambiar la versión del contrato de ingesta 3.1; el CHECK en la base (parte A).
+- **Construye (design.md):** CMP-08, CMP-20, CTR-03, CTR-05
+- **Comportamientos esperados:** la reproducción de T34-2 (B1 abierta de T22 con botón de compra a $1,000,000,000.00, y un archivo con una oferta de `tienda-prueba-2` del mismo producto a $20.00 y una ficha de Amazon con `buyBoxPrice = 9999999999.99`) ya no guarda una evaluación de otro renglón que use una ficha rechazada: la reevaluación de B1 no se guarda, B1 se queda como estaba y ningún renglón queda rechazado con efectos; una oferta que se rechaza porque su propia evaluación no cabe (el caso de T34: `price.current = 9195402298.84` con ficha de Amazon a $1.00) no sirve de precio de mercado hoy ni de habitual a otra oferta del mismo producto, en la misma carga ni en la siguiente; una observación rechazada al evaluar no aparece en `unknownTaxLocations` ni se reintenta en la carga siguiente; una oferta ya evaluada que dispara una reevaluación que no cabe sigue cargada con su evaluación; `5e1`, `5E+1` y `1e0` en un monto de CSV dan `PRECIO INVÁLIDO` y `50`, `50.00` y `0` se aceptan; integración contra PostgreSQL para Rocky.
+- **Guía de implementación:** los motivos solo llevan el código y el campo (R-20); Decimal sin float; las pruebas de T08b, T21, T22, T28, T30 y T34 no se debilitan, y cualquier prueba de T34 que fije "se rechaza el renglón que la disparó" se ajusta citando DEC-327.
+- **Depende de:** T33, T34. **Estimación:** 4 h.
+- **DoD:** común.
+
+- [ ] 35.1 Aplicar DEC-325 a DEC-328 y verificar sus pruebas
 
 ## Matriz de cobertura
 
