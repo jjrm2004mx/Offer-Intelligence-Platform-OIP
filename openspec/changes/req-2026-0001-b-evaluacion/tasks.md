@@ -16,8 +16,9 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 | H8 Desplegado en Rocky | Migraciones probadas en Rocky (PoC de DEC-179) y carga de un archivo con Podman, con evidencia en el PR | T23 |
 | H9 Cierre de observaciones de H5 y H7 | `oip cargar` aplica las listas por marca o producto; la oportunidad abierta no se cierra por una observación vieja ni por empate; entradas y regla de cadena cerradas | T26, T27, T28 |
 | H10 Cierre del triage del #34 | Runbook que se detiene al primer fallo y revierte la configuración sin sorpresas; montos y códigos del reporte leídos igual en `validar` y `cargar`; `canal_elegido` y `nivel` coherentes con el estado; limitaciones del Inc. 1 y observaciones de T13 escritas | T29, T30, T31, T32 |
+| H11 Cierre de observaciones de H10 | Runbook, `.gitattributes`, CTR-06, demo y pruebas sin las observaciones de H10; ningún monto de la evaluación tumba la carga sin reporte y un envío negativo se rechaza | T33, T34 |
 
-**Ruta crítica:** T01 → T02 → T04 → T09 → T10 → T11 → T20 → T21 → T22 → T23 (72 h). En paralelo: T03 (después de T01), T05 → T06 y T07 → T08a → T08b → T08c (después de T04), T24 y T25 (después de T11) y T12 a T19 (después de T11; T12 a T16 y T18 esperan además a T24, y T13, T16 y T18 a T25). T26, T27 y T28 después de T22 (T28 además después de T16 y T17), y T19 espera además a T26. T29 a T32 después de T28, en paralelo entre sí. Total: 34 tareas, 194 h. T08 se partió en T08a y T08b, y se agregaron T24 y T25, por las observaciones del issue #34 (DEC-273). T08c se agregó al cerrar H2, por las observaciones del #34 sobre T08a y T08b (DEC-281). T26, T27 y T28 se agregaron al cerrar H5 y H7 (DEC-296). T29 a T32 se agregaron al cerrar el triage del #34 (DEC-313).
+**Ruta crítica:** T01 → T02 → T04 → T09 → T10 → T11 → T20 → T21 → T22 → T23 (72 h). En paralelo: T03 (después de T01), T05 → T06 y T07 → T08a → T08b → T08c (después de T04), T24 y T25 (después de T11) y T12 a T19 (después de T11; T12 a T16 y T18 esperan además a T24, y T13, T16 y T18 a T25). T26, T27 y T28 después de T22 (T28 además después de T16 y T17), y T19 espera además a T26. T29 a T32 después de T28, en paralelo entre sí. T33 después de T32 y T34 después de T30, en paralelo entre sí. Total: 36 tareas, 200 h. T08 se partió en T08a y T08b, y se agregaron T24 y T25, por las observaciones del issue #34 (DEC-273). T08c se agregó al cerrar H2, por las observaciones del #34 sobre T08a y T08b (DEC-281). T26, T27 y T28 se agregaron al cerrar H5 y H7 (DEC-296). T29 a T32 se agregaron al cerrar el triage del #34 (DEC-313). T33 y T34 se agregaron al cerrar H10 (DEC-322).
 
 **Definition of Done común** (todas las tareas): comportamientos esperados con prueba en verde (los escenarios con `@pytest.mark.scenario("<ID de la matriz>")`); `ruff check .` y `ruff format --check .` limpios; `bash scripts/check-egress.sh src` en verde; sin secretos ni datos personales en código, logs, pruebas o commits; sin `float` en montos; gates de GitHub Actions en verde; commits con `Refs: #2` y `Change: req-2026-0001-b-evaluacion`; PR revisado y fusionado por Jesús (G4).
 
@@ -563,6 +564,40 @@ Tareas de la parte B del REQ-2026-0001 v2.9 (`req-2026-0001-b-evaluacion`). **1 
 - **DoD:** común.
 
 - [x] 32.1 Escribir las limitaciones y las convenciones en `design.md` y aplicar los puntos 1 a 3 de DEC-311, y verificar B4 y B9 (base)
+
+## 33. T33 — Limpieza de H10: runbook, `.gitattributes`, CTR-06 y pruebas (DEC-315, DEC-316, DEC-319, DEC-320)
+
+- **Objetivo:** cerrar las observaciones menores de H10 en el runbook, la documentación, el demo y las pruebas.
+- **Capacidad:** operación, documentación y pruebas. **Escenarios:** B4, B9 (b) y B19 (regresión).
+- **Alcance:**
+  - DEC-315: `.gitattributes` agrega `*.network text eol=lf`, `*.volume text eol=lf` y `.githooks/* text eol=lf`.
+  - DEC-316: runbook (§1.7 en `( set -euo pipefail ... )`; §1.8 con `trap 'rm -f "$pgpass"' EXIT` y la frase de linger corregida; marcadores `ARCHIVO.dump`; los `*-prueba.dump` fuera de `~/oip/respaldos/`) y `design.md` (Migration Plan, punto 2: `:rollback-<fecha>-<hora>`).
+  - DEC-319: CTR-06 escribe la segunda excepción (`chosen_channel` fuera de `NIVEL_ASIGNADO` y `SIN_NIVEL` se lee nulo); `demo/sql/reporting.sql` muestra el canal elegido solo con `CASE WHEN e.result IN ('NIVEL_ASIGNADO','SIN_NIVEL')`; se corrige el comentario de `test_t18_descartadas.py`.
+  - DEC-320: la aserción de DEC-267 vuelve a la prueba de B4 base de `test_t13_canales.py`; `test_t22_reevaluacion.py` usa `scenario("B9 (b)")`; se corrigen los dos comentarios de `taxes` en `config/oip-config.yaml` sin cambiar valores ni `version`; se marca la casilla 29.1.
+- **Fuera de alcance:** el CHECK en la base (parte A); confirmar la tasa del PO Box en la CDTFA; cambios de código del Core.
+- **Construye (design.md):** CMP-23, CTR-06, RNF-8, RNF-10
+- **Comportamientos esperados:** las pruebas de `tests/test_t23_despliegue.py`, `tests/test_t23_tester.py` y `tests/test_t29_*.py` cubren el texto nuevo del runbook y `.gitattributes`; la prueba de B4 base vuelve a comprobar que `MATERIAL PELIGROSO` no está en `registro.marcas`; ninguna prueba queda con `scenario("B9")` a secas; la configuración de producción carga igual (mismo `version`); `openspec validate --all --no-interactive` limpio.
+- **Guía de implementación:** los bloques de comandos empiezan con `cd` al clon del repo; el cambio a `config/oip-config.yaml` solo toca comentarios y lo revisa Jesús en el PR; las pruebas ajustadas no se debilitan.
+- **Depende de:** T32. **Estimación:** 3 h.
+- **DoD:** común.
+
+- [ ] 33.1 Aplicar DEC-315, DEC-316, DEC-319 y DEC-320, y verificar sus pruebas
+
+## 34. T34 — Montos de la evaluación que no caben y envío negativo (DEC-317, DEC-318)
+
+- **Objetivo:** que ningún monto de la evaluación tumbe la carga sin reporte y que un envío negativo no baje el costo de compra.
+- **Capacidad:** `carga-y-validacion` y `resultado-y-reevaluacion`. **Escenarios:** ninguno propio; B34 (a), (b) y (c) siguen en verde.
+- **Alcance:**
+  - DEC-317: si un monto de la evaluación o de sus canales (por ejemplo `evaluation_channel.net_margin`) no cabe en `numeric(12,2)`, el renglón se rechaza de forma controlada, con su motivo en el reporte CTR-05, y la carga sigue; igual en la reevaluación. Se documenta en CTR-02.
+  - DEC-318: `shipping.toMeCost` < 0 se rechaza al leer con `PRECIO INVÁLIDO`, en `validar` y en `cargar` (JSON Lines y CSV); cero sigue siendo válido. Se documenta en CTR-02.
+- **Fuera de alcance:** bajar el tope de `purchase_cost`; cambiar la versión del contrato de ingesta 3.1.
+- **Construye (design.md):** CMP-07, CMP-08, CMP-20, CTR-02, CTR-05
+- **Comportamientos esperados:** una oferta de `tienda-prueba` con `price.current = 9195402298.84` y `taxLocation = chula_vista` más una ficha de Amazon con el mismo `gtin` y `buyBoxPrice = 1.00` dan un rechazo controlado y la carga deja su reporte; lo mismo cuando el desborde aparece al reevaluar; `toMeCost = -1.230` da `PRECIO INVÁLIDO` en `validar` y en `cargar`, y `0` se acepta. Integración contra PostgreSQL para Rocky.
+- **Guía de implementación:** los motivos solo llevan el código y el campo (R-20); Decimal sin float; las pruebas de T08b, T21, T28 y T30 no se debilitan.
+- **Depende de:** T30. **Estimación:** 3 h.
+- **DoD:** común.
+
+- [ ] 34.1 Aplicar el rechazo controlado de los montos que no caben y el rechazo del envío negativo, y verificar sus pruebas
 
 ## Matriz de cobertura
 
