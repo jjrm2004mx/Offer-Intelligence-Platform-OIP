@@ -170,7 +170,10 @@ SELECT
     o.price AS "Precio (USD)",
     reporting.resultado(e.result) AS "Resultado",
     reporting.nivel(e.alert_level) AS "Nivel",
-    reporting.canal(e.chosen_channel) AS "Canal elegido",
+    -- Canal elegido solo con NIVEL_ASIGNADO o SIN_NIVEL (DEC-306): una fila guardada antes de
+    -- T31 con canal en otro resultado se muestra nula, como la lee el Core (CTR-06, DEC-319).
+    reporting.canal(CASE WHEN e.result IN ('NIVEL_ASIGNADO','SIN_NIVEL') THEN e.chosen_channel END)
+        AS "Canal elegido",
     coalesce(reporting.motivo(e.main_reason), reporting.motivo(e.rejection_reason),
              CASE WHEN e.result = 'NIVEL_ASIGNADO' THEN 'Ninguno: pasa todas las reglas' END)
         AS "Motivo principal",

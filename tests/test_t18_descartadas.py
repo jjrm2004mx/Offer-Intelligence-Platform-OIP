@@ -577,7 +577,7 @@ def test_nivel_asignado_exige_un_canal_disponible_con_nivel():
     sin_nivel = tuple(dataclasses.replace(c, nivel=None) for c in registro.canales)
     with pytest.raises(ValueError, match="NIVEL_ASIGNADO"):
         dataclasses.replace(registro, canales=sin_nivel)
-    # Un canal por revisar con nivel no cuenta (S-30).
+    # Un canal por revisar no tiene nivel, solo nivel_calculado (DEC-309; S-30): no cuenta.
     por_revisar = tuple(
         dataclasses.replace(c, estado=EstadoCanal.POR_REVISAR, nivel=None) for c in registro.canales
     )

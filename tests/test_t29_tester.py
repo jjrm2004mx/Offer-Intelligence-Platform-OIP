@@ -17,6 +17,11 @@ bloques del runbook que las pruebas del developer no ejecutan:
 - ``.gitattributes`` deja LF en un checkout con ``core.autocrlf=true`` (DEC-312);
 - ``oip-migraciones`` sigue con ``Wants=`` + ``After=`` hacia ``oip-db`` (DEC-302).
 
+T33 (DEC-315, DEC-316): el ``trap`` de §1.8 borra el archivo aunque el subshell muera por una
+señal, el volcado de la prueba de restauración no queda en ``~/oip/respaldos/``, los marcadores
+son ``ARCHIVO.dump`` y ``.gitattributes`` cubre también ``*.network``, ``*.volume`` y
+``.githooks/*``.
+
 Ninguna prueba sale a la red, usa Podman ni lee un secreto real: el secreto es sintético.
 """
 
@@ -113,6 +118,11 @@ _PYTEST = r"""#!/bin/sh
     echo "pgpassfile=no existe"
   fi
 } >> "$REGISTRO_PYTEST"
+# MATAR: señal que el pytest falso manda al subshell del runbook (un corte a la mitad).
+if [ -n "$MATAR" ]; then
+    kill -"$MATAR" "$PPID"
+    sleep 1
+fi
 exit "${CODIGO_PYTEST:-0}"
 """
 
@@ -204,6 +214,20 @@ def test_el_pgpassfile_es_0600_lo_lee_pytest_y_se_borra_aunque_pytest_falle(
     assert _archivos_con_el_secreto(tmp_path) == []
     # oip_test se tira aunque pytest falle.
     assert llamadas[-1] == "exec oip-db dropdb -U oip oip_test"
+    # DEC-316 (B): el subshell sale con el código de pytest.
+    assert f"pruebas de integración: {codigo_pytest}" in salida
+
+
+def test_el_pgpassfile_se_borra_aunque_el_subshell_muera_por_una_senal(host, tmp_path):
+    """DEC-316 (B): el ``trap ... EXIT`` corre también si el subshell termina por una señal a
+    la mitad de ``pytest`` (el ``rm`` suelto de antes no corría)."""
+    bloque = _bloque("### 1.8", "pytest -m integracion")
+    _, salida, llamadas, visto = host(bloque, MATAR="TERM")
+    assert "contenido=ok" in visto  # el archivo existía mientras corría pytest
+    assert "pruebas de integración: 143" in salida  # 128 + SIGTERM
+    assert list((tmp_path / "run").iterdir()) == []
+    assert _archivos_con_el_secreto(tmp_path) == []
+    assert SECRETO not in salida
 
 
 def test_sin_xdg_runtime_dir_el_secreto_no_se_escribe_en_ningun_lado(host, tmp_path):
@@ -279,21 +303,33 @@ def test_la_prueba_sin_las_definiciones_no_hace_nada_peligroso(host):
     """Si la sesión no tiene ``restaurar`` ni ``V`` (otra terminal), ``set -u`` y ``set -e``
     detienen la prueba sin borrar nada."""
     prueba = _bloque("### 1.10", "for b in oip oip_respaldo")
-    prueba = re.sub(r"~/oip/respaldos/<[^>]+>\.dump", "~/oip/respaldos/x.dump", prueba)
+    prueba = prueba.replace("~/oip/respaldos/ARCHIVO.dump", "~/oip/respaldos/x.dump")
     _, salida, llamadas, _ = host(prueba)
     assert "prueba del respaldo: 1" in salida or "prueba del respaldo: 127" in salida
     assert not [li for li in llamadas if "dropdb" in li or "createdb" in li]
 
 
 def test_la_vuelta_atras_con_el_marcador_sin_reemplazar_no_toca_oip(host):
-    """``f=~/oip/respaldos/<archivo>.dump`` sin reemplazar es una redirección: ``f`` queda en el
-    directorio y el ``pg_restore --list`` falla, así que ``oip`` no se borra."""
+    """DEC-316 (C): ``f=~/oip/respaldos/ARCHIVO.dump`` sin reemplazar es un archivo que no
+    existe: la redirección de ``pg_restore --list`` falla, así que ``oip`` no se borra."""
     definiciones = _bloque("### 1.10", "restaurar() {")
     real = _bloque("### 1.10", "dropdb falló")
-    # El podman falso lee stdin como el real: con un directorio, pg_restore --list falla.
+    assert "f=~/oip/respaldos/ARCHIVO.dump" in real
     _, salida, llamadas, _ = host(f"{definiciones}\n{real}")
     assert "oip no se toca" in salida
     assert not [li for li in llamadas if "dropdb" in li or "createdb" in li]
+
+
+def test_la_prueba_de_restauracion_deja_los_respaldos_como_estaban(host, tmp_path):
+    """DEC-316 (E): el volcado de ``oip_poc`` va al directorio temporal y se borra al final;
+    ``~/oip/respaldos/`` queda vacío y ``XDG_RUNTIME_DIR`` también."""
+    definiciones = _bloque("### 1.10", "restaurar() {")
+    prueba = _bloque("### 1.10", "for b in oip_poc oip_restaurada")
+    _, salida, llamadas, _ = host(f"{definiciones}\n{prueba}")
+    assert "prueba de restauración: 0" in salida
+    assert any("pg_dump -Fc -U oip -d oip_poc" in li for li in llamadas)
+    assert list((tmp_path / "oip" / "respaldos").iterdir()) == []
+    assert list((tmp_path / "run").iterdir()) == []
 
 
 # --- §1.11: evidencia con número de líneas (DEC-301) ------------------------------------------
@@ -355,8 +391,9 @@ def test_los_sed_de_la_prueba_de_configuracion_cambian_solo_el_version(tmp_path)
 @pytest.mark.skipif(shutil.which("git") is None, reason="sin git")
 def test_un_checkout_con_autocrlf_deja_lf_en_container_y_sh(tmp_path):
     """Lo que pasó en T23-1 (DEC-312): un clon de Windows con ``core.autocrlf=true``. Con el
-    ``.gitattributes`` del repo, ``*.container`` y ``*.sh`` salen con LF; un archivo sin regla
-    sale con CRLF (muestra que la regla es la que protege)."""
+    ``.gitattributes`` del repo, ``*.container`` y ``*.sh`` salen con LF, y también ``*.network``,
+    ``*.volume`` y ``.githooks/commit-msg`` (DEC-315); un archivo sin regla sale con CRLF
+    (muestra que la regla es la que protege)."""
     repo = tmp_path / "repo"
     repo.mkdir()
     archivos = [
@@ -365,6 +402,10 @@ def test_un_checkout_con_autocrlf_deja_lf_en_container_y_sh(tmp_path):
         "deploy/quadlet/oip-migraciones.container",
         "deploy/oip-contenedor.sh",
         "scripts/check-egress.sh",
+        # DEC-315
+        "deploy/quadlet/oip-core.network",
+        "deploy/quadlet/oip-db-datos.volume",
+        ".githooks/commit-msg",
     ]
     for archivo in archivos:
         (repo / archivo).parent.mkdir(parents=True, exist_ok=True)

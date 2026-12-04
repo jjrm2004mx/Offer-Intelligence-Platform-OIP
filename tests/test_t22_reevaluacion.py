@@ -442,7 +442,7 @@ def test_b9_b_pierde_el_nivel_y_sale_ya_no_recomendado():
     assert recalcular(esc.repo, nueva.id).coincide is True
 
 
-@pytest.mark.scenario("B9")
+@pytest.mark.scenario("B9 (b)")
 def test_b9_otra_cadena_a_99_reevalua_b1_y_el_aviso_sigue_en_muy_recomendable():
     """REQ B9 y §3.2.5: con B1 abierta y avisada, una observación de otra cadena a $99 (hace
     10 h), **cargada por archivo**, cambia el precio de mercado hoy → B1 se reevalúa con el

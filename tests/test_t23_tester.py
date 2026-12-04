@@ -484,6 +484,20 @@ def test_las_cargas_y_las_pruebas_del_runbook_van_a_bases_desechables():
     assert all("@" in u and ":" not in u.split("@")[0].split("//")[1] for u in urls)
 
 
+def test_la_carga_sintetica_corre_entera_dentro_de_un_subshell_con_set_e():
+    """DEC-316 (A): los cinco pasos de §1.7 van dentro de ``( set -euo pipefail ... )`` y
+    cada uno sigue apuntando a ``oip_poc``."""
+    (bloque,) = re.findall(r"```bash\n(.*?)```", _seccion_del_runbook("### 1.7"), re.DOTALL)
+    lineas = bloque.splitlines()
+    assert lineas[:2] == ["cd ~/oip-pruebas", "( set -euo pipefail"]
+    cierre = lineas.index(")")
+    assert re.fullmatch(r'echo "carga sintética: \$\?".*', lineas[cierre + 1])
+    dentro = lineas[2:cierre]
+    assert "  podman exec oip-db createdb -U oip oip_poc" in dentro
+    assert sum("OIP_BASE=oip_poc " in li for li in dentro) == 4
+    assert not [li for li in lineas[cierre + 1 :] if "oip-contenedor.sh" in li or "podman" in li]
+
+
 def test_el_runbook_nunca_muestra_la_contrasena():
     """``--showsecret`` solo dentro de una sustitución (``$(...)`` o ``<(...)``): el historial
     del shell guarda el comando, no el valor. Nunca ``echo``/``printf``/``cat`` del secreto."""
