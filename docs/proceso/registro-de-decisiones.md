@@ -522,6 +522,16 @@ Origen: observaciones de `oip-tester` en el #34 durante H11 (T33 y T34; comentar
 | DEC-329 | **Ajustes de `tasks.md` y observación que no se aplica.** (1) La casilla 33.1 nombra DEC-323 (T33-2). (2) La guía de T23 dice `:rollback-<fecha>-<hora>`, como DEC-301 y DEC-316 (D) (T33-3). (3) T33-4 no se aplica: si §1.10 del runbook se corta, el volcado sintético de `oip_poc` queda en `$XDG_RUNTIME_DIR`, lo que cumple DEC-316 (E). | VIGENTE (Jesús, 2026-12-04) | T33, observaciones 2 a 4 (comentario 7399965428) | `tasks.md` (este PR) |
 | DEC-330 | **Se agrega T35** (proceso) en el hito nuevo H12 "Cierre de observaciones de H11": T35 "Rechazo al evaluar sin efectos y montos sin notación científica" (DEC-325 a DEC-328, 4 h). Depende de T33 y T34. Total: 37 tareas, 204 h. | VIGENTE (Jesús, 2026-12-04) | Cierre de H11 (§9.24) | `tasks.md` (T35, H12, totales) |
 
+## 9.25 Etapa 4 de la parte B: observaciones de H12 del issue de pendientes #34 (2026-12-05)
+
+Origen: observaciones de `oip-tester` en el #34 durante H12 (T35; comentario 7420726444), presentadas en una tabla de 3 filas (documento de trabajo `h12-observaciones-34.md`, fuera del repo). Jesús aceptó todas las recomendaciones el 2026-12-05 en el hilo del proyecto. No se agrega tarea: H12 cierra la parte B sin hitos abiertos.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-331 | **Ficha de Amazon con un monto enorme pero válido: limitación del Inc. 1** (T35-1). Una ficha con `buyBoxPrice` enorme pero válido (por ejemplo 9999999999.99) se carga y sigue como referencia; las ofertas del producto que no caben por su culpa se rechazan y, por DEC-326, quedan rechazadas aunque después llegue una ficha normal. No se cambia el código de la parte B: se escribe como limitación del Inc. 1 en `design.md` §10 punto 16 (DEC-308). Queda para la parte A un tope de cordura al leer `buyBoxPrice` en el Worker. | VIGENTE (Jesús, 2026-12-05) | T35, observación 1 (comentario 7420726444): el dato malo es la ficha, pero el rechazo recae en las ofertas; solo pasa con montos absurdos en una carga manual | `design.md` §10 punto 16; parte A |
+| DEC-332 | **Reevaluación omitida por DEC-327 sin rastro: limitación del Inc. 1** (T35-2). Una reevaluación que no cabe no se guarda ni sale en CTR-05 ni en la base, así que la oportunidad conserva su aviso anterior aunque una referencia cambió. Se escribe como limitación del Inc. 1 en `design.md` §10 punto 16; no cambia CTR-05 ni el contrato de ingesta 3.1. La parte C decide si lo muestra en avisos o tablero. | VIGENTE (Jesús, 2026-12-05) | T35, observación 2: solo pasa con montos fuera del tope | `design.md` §10 punto 16; parte C |
+| DEC-333 | **Confirma el orden de motivos de un monto con exponente y más de 2 decimales en CSV** (T35-3). `price.was = 1e-3` da `CAMPO OBLIGATORIO FALTANTE (price.was)` y no `PRECIO INVÁLIDO`, porque la regla de más de 2 decimales (DEC-257) va antes en el orden de `design.md` §6; las demás variantes con exponente dan `PRECIO INVÁLIDO` (DEC-328). Confirma la lectura de T35, ya escrita en CTR-03. | VIGENTE (Jesús, 2026-12-05) | T35, observación 3 y lectura 3 del developer (PR #86) | CTR-03 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |
