@@ -164,7 +164,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **DoD:** común.
 
 - [x] 42.1 Escribir `columnas.py` y `csv.py` y verificar sus pruebas unitarias
-- [ ] 42.2 Escribir `api.py` y verificar C12 a nivel de API y CSV y las pruebas de errores
+- [x] 42.2 Escribir `api.py` y verificar C12 a nivel de API y CSV y las pruebas de errores
 
 ## 43. T43 — Base visual, Oportunidades y Detalle (`tablero`; C12)
 
