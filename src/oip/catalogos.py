@@ -375,6 +375,14 @@ class ModoCompra(StrEnum):
     PARTICULAR = "particular"
 
 
+class Zona(StrEnum):
+    """Zona de una tienda según su distancia a la garita (RN-008 §4; design.md §4)."""
+
+    ZONA_1 = "ZONA_1"
+    ZONA_2 = "ZONA_2"
+    LEJOS = "LEJOS"
+
+
 # --- Referencias de precio (REQ §3.2.5) --------------------------------------------------
 
 

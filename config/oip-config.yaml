@@ -15,8 +15,8 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-04.2"               # [design.md §7] formato AAAA-MM-DD.n; [DEC-323] .2: fuente y vigencia del PO Box
-schemaVersion: "1"                    # [design.md §7] esquema de la parte B
+version: "2026-12-06.1"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-16] esquema "2": viajes, avisos y registros de la parte C
+schemaVersion: "2"                    # [design.md §7; avisos-viajes §12] "2" = esquema de la parte B + trips, alerts y records
 
 general:                              # PAR-01
   timezone: America/Tijuana           # [DEC-234 (5)] día calendario de las ventanas
@@ -284,3 +284,28 @@ levels:                               # PAR-13
     clearance: {exact_high_max_hours: 3, no_number_medium_max_hours: 6, max_age_hours: 12}
     few_units_medium_max_hours: 2
   channel_tiebreak_pct: 10            # [RN-018 §4] desempate por rendimiento
+
+trips:                                # PAR-14 [RN-008 §4; avisos-viajes design.md §4 y §12]
+  border_wait_hours: 1.5              # [RN-008 §4] espera en la garita
+  hours_per_store: 0.5                # [RN-008 §4] tiempo en cada tienda
+  zones: {zone1_max_km: 20, zone2_max_km: 40}                       # [RN-008 §4] km desde la garita
+  zone_min_profit: {ZONA_1: 50.00, ZONA_2: 75.00, LEJOS: 150.00}    # [RN-008 §4] ganancia mínima del viaje
+  wait_days: {normal: 2, clearance: 1}                              # [RN-008 §11] espera de la tienda que no paga
+  max_stores: 4                       # [RN-008 §11] tiendas por viaje
+  max_candidate_stores: 12            # [DEC-345 15]
+  extra_store_km: 10                  # [DEC-344] km por cada tienda adicional
+  extra_store_hours: 0.25             # [DEC-344] horas de manejo por cada tienda adicional
+  call: {min_profit: 100.00, min_profit_medium: 50.00}              # [RN-007 §4.1] llamar antes de salir
+  call_confirmation_hours: 2          # [RN-007 §4.1] vigencia de la confirmación por llamada
+
+alerts:                               # PAR-15 [RN-009 §4.4; S-29; S-32]
+  digest_times: ["08:00", "18:00"]    # [RN-009 §4.4] horas del resumen (general.timezone)
+  no_repeat_hours: 24                 # [RN-009 §4.4] no repetir el aviso
+  price_drop_pct: 5                   # [RN-009 §4.4] baja de precio que vuelve a avisar
+  grouping: {max_per_window: 10, window_minutes: 60}   # [S-29] agrupación de avisos
+  retry_minutes: [1, 5, 15]           # [S-32] reintentos de entrega
+  telegram: {chat_id: 0}              # [DEC-211] 0 = oip-avisos no arranca; Jesús carga su chat_id real
+
+records:                              # PAR-16 [RN-007 §4.1, §11; RN-017 §4; S-26]
+  store_history: {min_visits: 3, last_n: 5, failures_to_downgrade: 2, hits_to_recover: 3, price_mismatch_to_alert: 2}
+  local_recalibration: {min_sales: 5, high_max_days: 10, medium_max_days: 21}

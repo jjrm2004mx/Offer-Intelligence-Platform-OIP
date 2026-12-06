@@ -55,7 +55,7 @@ from pydantic import (
     model_validator,
 )
 
-from oip.catalogos import Categoria, DemandaLocal, Nivel
+from oip.catalogos import Categoria, DemandaLocal, Nivel, Zona
 
 __all__ = [
     "ESQUEMAS_SOPORTADOS",
@@ -66,8 +66,9 @@ __all__ = [
     "cargar_configuracion_texto",
 ]
 
-#: ``schemaVersion`` que entiende este módulo (parte B).
-ESQUEMAS_SOPORTADOS = ("1",)
+#: ``schemaVersion`` que entiende este módulo: "1" (parte B) y "2" (parte C: viajes, avisos y
+#: registros, CTR-16).
+ESQUEMAS_SOPORTADOS = ("1", "2")
 
 _RN_DEL_REQ = tuple(f"RN-{n:03d}" for n in range(1, 19))  # REQ §4: RN-001 a RN-018
 
@@ -278,10 +279,14 @@ class Comercio(_Seccion):
 
 
 class Sucursal(_Seccion):
-    """PAR-03: comercio y, si lo hay, límite de unidades por cliente (RN-008 §4.4)."""
+    """PAR-03: comercio, límite de unidades por cliente (RN-008 §4.4) y, con el esquema "2",
+    la distancia para los viajes (km y horas sin redondear; design.md §4)."""
 
     retailer: Codigo
     max_units_per_customer: EnteroPositivo | None = None
+    garita_km: Monto | None = None
+    trip_km: Monto | None = None
+    trip_drive_hours: Monto | None = None
 
 
 # --- PAR-04 categories -----------------------------------------------------------------
@@ -667,6 +672,125 @@ class Niveles(_Seccion):
         return self
 
 
+# --- PAR-14 trips, PAR-15 alerts y PAR-16 records (esquema "2", CTR-16) ------------------
+
+
+class Zonas(_Seccion):
+    """Límites de zona en km desde la garita (RN-008 §4)."""
+
+    zone1_max_km: Monto
+    zone2_max_km: Monto
+
+    @model_validator(mode="after")
+    def _en_orden(self) -> Zonas:
+        if self.zone1_max_km >= self.zone2_max_km:
+            raise _ErroresConRuta([("zone1_max_km", "debe ser menor que zone2_max_km")])
+        return self
+
+
+class EsperaDias(_Seccion):
+    normal: EnteroPositivo
+    clearance: EnteroPositivo
+
+
+class Llamada(_Seccion):
+    """Ganancia mínima del viaje para llamar a la tienda (RN-007 §4.1)."""
+
+    min_profit: Monto
+    min_profit_medium: Monto
+
+
+class Viajes(_Seccion):
+    """PAR-14: tiempos, zonas, ganancia mínima, espera y llamada del viaje (RN-008 §4)."""
+
+    border_wait_hours: Monto
+    hours_per_store: Monto
+    zones: Zonas
+    zone_min_profit: _tabla(Zona, Monto)
+    wait_days: EsperaDias
+    max_stores: EnteroPositivo
+    max_candidate_stores: EnteroPositivo
+    extra_store_km: Monto
+    extra_store_hours: Monto
+    call: Llamada
+    call_confirmation_hours: Factor
+
+    @model_validator(mode="after")
+    def _las_tres_zonas(self) -> Viajes:
+        faltan = [
+            (f"zone_min_profit.{z.value}", "falta el parámetro")
+            for z in Zona
+            if z not in self.zone_min_profit
+        ]
+        if faltan:
+            raise _ErroresConRuta(faltan)
+        return self
+
+
+_HORA_HHMM = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+
+
+def _minutos_crecientes(valores: tuple[int, ...]) -> tuple[int, ...]:
+    if not valores:
+        raise ValueError("debe traer al menos un valor")
+    if any(a >= b for a, b in zip(valores, valores[1:], strict=False)):
+        raise ValueError("los minutos deben ser estrictamente crecientes")
+    return valores
+
+
+def _horas_sin_repetir(valores: tuple[str, ...]) -> tuple[str, ...]:
+    if len(set(valores)) != len(valores):
+        raise ValueError("las horas no deben repetirse")
+    return valores
+
+
+class Agrupacion(_Seccion):
+    max_per_window: EnteroPositivo
+    window_minutes: EnteroPositivo
+
+
+class TelegramConfig(_Seccion):
+    """Chat de Jesús (DEC-211); ``0`` deja ``oip-avisos`` sin arrancar. Sin token aquí."""
+
+    chat_id: Annotated[int, Strict()]
+
+
+class Avisos(_Seccion):
+    """PAR-15: resúmenes, repetición, agrupación y reintentos (RN-009 §4.4; S-29, S-32)."""
+
+    digest_times: Annotated[
+        _tupla(Annotated[str, Strict(), Field(pattern=_HORA_HHMM.pattern)]),
+        Field(min_length=1),
+        AfterValidator(_horas_sin_repetir),
+    ]
+    no_repeat_hours: Factor
+    price_drop_pct: Porcentaje
+    grouping: Agrupacion
+    retry_minutes: Annotated[_tupla(EnteroPositivo), AfterValidator(_minutos_crecientes)]
+    telegram: TelegramConfig
+
+
+class HistorialTienda(_Seccion):
+    min_visits: EnteroPositivo
+    last_n: EnteroPositivo
+    failures_to_downgrade: EnteroPositivo
+    hits_to_recover: EnteroPositivo
+    price_mismatch_to_alert: EnteroPositivo
+
+
+class Recalibracion(_Seccion):
+    min_sales: EnteroPositivo
+    high_max_days: EnteroPositivo
+    medium_max_days: EnteroPositivo
+
+
+class Registros(_Seccion):
+    """PAR-16: historial de tienda y recalibración local (RN-007 §4.1, §11; RN-017 §4)."""
+
+    store_history: HistorialTienda
+    local_recalibration: Recalibracion
+
+
 # --- Archivo completo ------------------------------------------------------------------
 
 
@@ -697,7 +821,7 @@ class Configuracion(_Seccion):
     """Contenido validado de un archivo de configuración (PAR-01 a PAR-13)."""
 
     version: TextoRecortado
-    schema_version: Literal["1"] = Field(alias="schemaVersion")
+    schema_version: Literal["1", "2"] = Field(alias="schemaVersion")
     general: General
     retailers: Annotated[_tabla(Codigo, Comercio, minimo=1), AfterValidator(_una_ficha_de_amazon)]
     stores: _tabla(Codigo, Sucursal)
@@ -713,6 +837,27 @@ class Configuracion(_Seccion):
     amazon: Amazon
     local_sale: VentaLocal
     levels: Niveles
+    trips: Viajes | None = None
+    alerts: Avisos | None = None
+    records: Registros | None = None
+
+    @model_validator(mode="after")
+    def _secciones_del_esquema(self) -> Configuracion:
+        # Con "2" las tres secciones son obligatorias; con "1" no existen (CTR-16).
+        secciones = (("trips", self.trips), ("alerts", self.alerts), ("records", self.records))
+        if self.schema_version == "2":
+            errores = [(n, "falta el parámetro") for n, v in secciones if v is None]
+        else:
+            errores = [(n, "no existe con schemaVersion 1") for n, v in secciones if v is not None]
+            errores += [
+                (f"stores.{codigo}.{campo}", "no existe con schemaVersion 1")
+                for codigo, sucursal in self.stores.items()
+                for campo in ("garita_km", "trip_km", "trip_drive_hours")
+                if getattr(sucursal, campo) is not None
+            ]
+        if errores:
+            raise _ErroresConRuta(errores)
+        return self
 
     @model_validator(mode="after")
     def _referencias_cruzadas(self) -> Configuracion:

@@ -297,7 +297,7 @@ def test_schema_version_no_soportado():
 @pytest.mark.parametrize(
     "ruta",
     [
-        "alerts",  # sección de la parte C
+        "seccion_de_otra_parte",  # sección que ninguna parte define todavía
         "general.locale",
         "categories.tools.notes",
         "amazon.demand.keepa",
@@ -373,6 +373,13 @@ def test_archivo_que_no_es_un_mapa_valido_rechaza(texto):
 
 # Solo pueden faltar el "—" del REQ §5 por categoría y los datos que son opcionales por regla.
 _OPCIONALES = {
+    # Esquema "2" (T49): secciones de la parte C y distancia de la sucursal.
+    "Configuracion.trips",
+    "Configuracion.alerts",
+    "Configuracion.records",
+    "Sucursal.garita_km",
+    "Sucursal.trip_km",
+    "Sucursal.trip_drive_hours",
     "ValoresCategoria.commission",
     "ValoresCategoria.return_rate",
     "ValoresCategoria.main_category_size",
