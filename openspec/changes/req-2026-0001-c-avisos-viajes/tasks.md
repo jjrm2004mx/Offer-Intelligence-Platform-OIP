@@ -59,8 +59,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** —. **Estimación:** 6 h.
 - **DoD:** común.
 
-- [ ] 49.1 Agregar las secciones y validaciones de la configuración "2" y verificar sus pruebas
-- [ ] 49.2 Actualizar `config/oip-config.yaml` y la configuración de prueba y verificar que la suite de B sigue en verde
+- [x] 49.1 Agregar las secciones y validaciones de la configuración "2" y verificar sus pruebas
+- [x] 49.2 Actualizar `config/oip-config.yaml` y la configuración de prueba y verificar que la suite de B sigue en verde
 
 ## 50. T50 — Costo, ganancia y rutas del viaje (revisión independiente: dinero)
 

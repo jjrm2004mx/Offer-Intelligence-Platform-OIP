@@ -24,6 +24,7 @@ from oip.catalogos import (
     Nivel,
     Resultado,
     TipoRegistro,
+    Zona,
 )
 
 __all__ = [
@@ -96,6 +97,7 @@ _ETIQUETAS: dict[type[StrEnum], dict[StrEnum, str]] = {
         Categoria.JEWELRY: "Joyería",
         Categoria.BEAUTY: "Belleza",
     },
+    Zona: {Zona.ZONA_1: "Zona 1", Zona.ZONA_2: "Zona 2", Zona.LEJOS: "Lejos"},
     TipoRegistro: {
         TipoRegistro.OBSERVATION: "Observación de precio",
         TipoRegistro.LOCAL_COMPARABLE: "Comparable local",

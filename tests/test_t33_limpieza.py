@@ -205,7 +205,7 @@ def test_la_configuracion_de_produccion_carga_con_su_version_nueva():
     produccion = cargar_configuracion(PRODUCCION)
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}\.\d+", produccion.version)
     assert produccion.version != VERSION_ANTERIOR
-    assert produccion.version == "2026-12-04.2"
+    assert produccion.version == "2026-12-06.1"
 
 
 @pytest.mark.scenario("B4")

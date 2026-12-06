@@ -1,0 +1,27 @@
+
+# Secciones del esquema "2" (parte C) para las pruebas: se agregan a base.yaml con las
+# sucursales sintéticas. Valores de avisos-viajes design.md §12. SINTÉTICO: no es producción.
+trips:
+  border_wait_hours: 1.5
+  hours_per_store: 0.5
+  zones: {zone1_max_km: 20, zone2_max_km: 40}
+  zone_min_profit: {ZONA_1: 50.00, ZONA_2: 75.00, LEJOS: 150.00}
+  wait_days: {normal: 2, clearance: 1}
+  max_stores: 4
+  max_candidate_stores: 12
+  extra_store_km: 10
+  extra_store_hours: 0.25
+  call: {min_profit: 100.00, min_profit_medium: 50.00}
+  call_confirmation_hours: 2
+
+alerts:
+  digest_times: ["08:00", "18:00"]
+  no_repeat_hours: 24
+  price_drop_pct: 5
+  grouping: {max_per_window: 10, window_minutes: 60}
+  retry_minutes: [1, 5, 15]
+  telegram: {chat_id: 123456789}
+
+records:
+  store_history: {min_visits: 3, last_n: 5, failures_to_downgrade: 2, hits_to_recover: 3, price_mismatch_to_alert: 2}
+  local_recalibration: {min_sales: 5, high_max_days: 10, medium_max_days: 21}
