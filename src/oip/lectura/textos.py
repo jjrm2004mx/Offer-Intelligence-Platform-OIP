@@ -1,0 +1,287 @@
+"""El único archivo de textos de la parte C (CMP-29; guía de estilo §11; DEC-199).
+
+Etiqueta en español de cada código de ``oip.catalogos`` y de cada comercio, "qué significa"
+de cada motivo de rechazo, "qué la resolvería" de cada motivo de revisión manual y los
+textos de pantalla. Un código desconocido se devuelve tal cual: una pantalla nunca falla
+por una etiqueta que falta. No contiene lógica de negocio.
+"""
+
+from enum import StrEnum
+from types import MappingProxyType
+
+from oip.catalogos import (
+    CalidadPrecio,
+    Canal,
+    Categoria,
+    CausaCanalCerrado,
+    CausaCanalPorRevisar,
+    Confianza,
+    EstadoCanal,
+    EstadoDisponibilidad,
+    Marca,
+    Motivo,
+    MotivoRechazo,
+    Nivel,
+    Resultado,
+    TipoRegistro,
+)
+
+__all__ = [
+    "AUSENTE",
+    "AVISO_DESARROLLO",
+    "AVISO_MUESTRA",
+    "EN_UNA_FRASE",
+    "ESTADO_VACIO_OPORTUNIDADES",
+    "TITULOS",
+    "comercio",
+    "en_una_frase",
+    "etiqueta",
+    "que_la_resolveria",
+    "que_significa",
+]
+
+#: Ausencia de dato: raya larga, nunca ``0`` ni vacío (guía §11).
+AUSENTE = "\u2014"
+
+# Un mismo código puede estar en varios catálogos (``PARTICULAR``, ``DEMANDA DESCONOCIDA``);
+# en ese caso la etiqueta es la misma (lo exige tests/test_t37_textos.py).
+_ETIQUETAS: dict[type[StrEnum], dict[StrEnum, str]] = {
+    Resultado: {
+        Resultado.NIVEL_ASIGNADO: "Oportunidad",
+        Resultado.SIN_NIVEL: "Sin nivel",
+        Resultado.REVISION_MANUAL: "Revisión manual",
+        Resultado.SOLO_REFERENCIA: "Solo referencia",
+        Resultado.DESCARTADA: "Descartada",
+        Resultado.RECHAZADA_VALIDACION: "Rechazada (datos inválidos)",
+    },
+    Nivel: {
+        Nivel.COMPRAR_YA: "Comprar ya",
+        Nivel.MUY_RECOMENDABLE: "Muy recomendable",
+        Nivel.RECOMENDABLE: "Recomendable",
+        Nivel.VIGILAR: "Vigilar",
+    },
+    CalidadPrecio: {
+        CalidadPrecio.DESCUENTO_CUESTIONABLE: "Descuento cuestionable",
+        CalidadPrecio.OFERTA_EXCEPCIONAL: "Oferta excepcional",
+        CalidadPrecio.BUENA_OFERTA: "Buena oferta",
+        CalidadPrecio.PRECIO_COMPETITIVO: "Precio competitivo",
+        CalidadPrecio.PRECIO_NORMAL: "Precio normal",
+        CalidadPrecio.NO_APLICA: "No aplica (usado)",
+    },
+    Confianza: {Confianza.ALTA: "Alta", Confianza.MEDIA: "Media", Confianza.BAJA: "Baja"},
+    Canal: {Canal.AMAZON: "Amazon", Canal.LOCAL: "Venta local"},
+    EstadoCanal: {
+        EstadoCanal.DISPONIBLE: "Disponible",
+        EstadoCanal.CERRADO: "Cerrado",
+        EstadoCanal.POR_REVISAR: "Por revisar",
+    },
+    EstadoDisponibilidad: {
+        EstadoDisponibilidad.IN_STOCK_CONFIRMED: "Disponible confirmada",
+        EstadoDisponibilidad.IN_STOCK: "En existencia",
+        EstadoDisponibilidad.LIMITED_STOCK: "Existencia limitada",
+        EstadoDisponibilidad.UNCONFIRMED: "No confirmada",
+        EstadoDisponibilidad.OUT_OF_STOCK: "Agotado",
+        EstadoDisponibilidad.LISTED: "Publicado (particular)",
+    },
+    Categoria: {
+        Categoria.TOOLS: "Herramientas",
+        Categoria.HOME_LIGHTING: "Iluminación del hogar",
+        Categoria.HOME_KITCHEN: "Hogar y cocina",
+        Categoria.ELECTRONICS: "Electrónica",
+        Categoria.VIDEO_GAME_CONSOLES: "Consolas de videojuegos",
+        Categoria.VIDEO_GAMES: "Videojuegos",
+        Categoria.TOYS: "Juguetes",
+        Categoria.WATCHES: "Relojes",
+        Categoria.JEWELRY: "Joyería",
+        Categoria.BEAUTY: "Belleza",
+    },
+    TipoRegistro: {
+        TipoRegistro.OBSERVATION: "Observación de precio",
+        TipoRegistro.LOCAL_COMPARABLE: "Comparable local",
+        TipoRegistro.LOCAL_ESTIMATE: "Estimado local",
+        TipoRegistro.MSRP: "Precio de lista (MSRP)",
+        TipoRegistro.LOCAL_DEMAND: "Demanda local",
+        TipoRegistro.STORE_VISIT: "Visita a tienda",
+        TipoRegistro.ACTUAL_RESULT: "Resultado real",
+        TipoRegistro.CLIENT_REQUEST: "Solicitud de cliente",
+    },
+    MotivoRechazo: {
+        MotivoRechazo.TIPO_DE_REGISTRO_DESCONOCIDO: "Tipo de registro desconocido",
+        MotivoRechazo.CAMPO_OBLIGATORIO_FALTANTE: "Campo obligatorio faltante",
+        MotivoRechazo.PRECIO_INVALIDO: "Precio inválido",
+        MotivoRechazo.DOMINIO_NO_AUTORIZADO: "Dominio no autorizado",
+        MotivoRechazo.CIUDAD_NO_CONFIGURADA: "Ciudad no configurada",
+    },
+    Motivo: {
+        Motivo.EVITAR: "Evitar",
+        Motivo.MERCADO_YA_BARATO: "Mercado ya barato",
+        Motivo.SIN_CANAL_DISPONIBLE: "Sin canal disponible",
+        Motivo.MARGEN_NEGATIVO: "Margen negativo",
+        Motivo.SOLO_REFERENCIA: "Solo referencia",
+        Motivo.SIN_HISTORIAL_SUFICIENTE: "Sin historial suficiente",
+        Motivo.SIN_REFERENCIA_DE_USADOS: "Sin referencia de usados",
+        Motivo.COINCIDENCIA_NO_CONFIRMADA: "Coincidencia no confirmada",
+        Motivo.VENDEDOR_EXTERNO: "Vendedor externo",
+        Motivo.PARTICULAR: "Particular",
+        Motivo.RIESGO_DE_PROCEDENCIA: "Riesgo de procedencia",
+        Motivo.DEMANDA_DESCONOCIDA: "Demanda desconocida",
+    },
+    Marca: {
+        Marca.PRECIO_ANTES_INFLADO: "Precio antes inflado",
+        Marca.DESCUENTO_ANUNCIADO_NO_COMPROBADO: "Descuento anunciado no comprobado",
+        Marca.DEMANDA_A_LA_BAJA: "Demanda a la baja",
+        Marca.COMPETENCIA_MAS_BARATA: "Competencia más barata",
+        Marca.SIN_OFERTA_HOY: "Sin oferta hoy",
+        Marca.MATERIAL_PELIGROSO: "Material peligroso",
+        Marca.REVISAR_RETIROS: "Revisar retiros",
+        Marca.SIN_COMPARABLES_LOCALES: "Sin comparables locales",
+        Marca.CONFIANZA_BAJA: "Confianza baja",
+        Marca.ESTIMADO: "Estimado",
+        Marca.MARGEN_ESTIMADO: "Margen estimado",
+        Marca.EMPAQUE_POR_CONFIRMAR: "Empaque por confirmar",
+    },
+    CausaCanalCerrado: {
+        CausaCanalCerrado.SIN_PRECIO_DE_VENTA_EN_AMAZON: "Sin precio de venta en Amazon",
+        CausaCanalCerrado.DEMANDA_INSUFICIENTE_EN_AMAZON: "Demanda insuficiente en Amazon",
+        CausaCanalCerrado.NO_VENDIBLE_EN_AMAZON: "No vendible en Amazon (por ahora)",
+        CausaCanalCerrado.COMISION_DESCONOCIDA: "Comisión desconocida",
+        CausaCanalCerrado.TASA_DE_DEVOLUCION_DESCONOCIDA: "Tasa de devolución desconocida",
+        CausaCanalCerrado.ENVIO_POR_COTIZAR: "Envío por cotizar",
+        CausaCanalCerrado.PRODUCTO_NO_NUEVO: "Producto no nuevo",
+        CausaCanalCerrado.SIN_ROTACION: "Sin rotación",
+        CausaCanalCerrado.DEMANDA_LOCAL_BAJA: "Demanda local baja",
+        CausaCanalCerrado.SIN_PRECIO_LOCAL: "Sin precio local",
+    },
+    CausaCanalPorRevisar: {
+        CausaCanalPorRevisar.DEMANDA_DESCONOCIDA: "Demanda desconocida",
+        CausaCanalPorRevisar.SIN_REFERENCIA_DE_USADOS: "Sin referencia de usados",
+    },
+}
+
+#: La misma tabla por texto del código, para los códigos que llegan de la base.
+_POR_CODIGO: dict[str, str] = {
+    miembro.value: texto for tabla in _ETIQUETAS.values() for miembro, texto in tabla.items()
+}
+
+#: Códigos base que llevan un dato entre paréntesis: ``ESTIMADO (peso)``.
+_BASES_CON_DATO = (Marca.ESTIMADO, MotivoRechazo.CAMPO_OBLIGATORIO_FALTANTE)
+
+#: Comercios de PAR-02 y ``particular``, por su código.
+_COMERCIOS = MappingProxyType(
+    {
+        "homedepot": "Home Depot",
+        "walmart": "Walmart",
+        "target": "Target",
+        "bestbuy": "Best Buy",
+        "gamestop": "GameStop",
+        "nintendo": "Nintendo Store",
+        "amazon": "Amazon",
+        "particular": "Particular",
+    }
+)
+
+# "Qué significa" de cada motivo de rechazo (mapa de pantallas §6).
+_QUE_SIGNIFICA = {
+    MotivoRechazo.TIPO_DE_REGISTRO_DESCONOCIDO.value: (
+        "El renglón no es de ningún tipo que OIP conozca"
+    ),
+    MotivoRechazo.CAMPO_OBLIGATORIO_FALTANTE.value: (
+        "Falta un dato obligatorio o su valor no es válido"
+    ),
+    MotivoRechazo.PRECIO_INVALIDO.value: "El precio es cero, negativo o no es un número",
+    MotivoRechazo.DOMINIO_NO_AUTORIZADO.value: (
+        "El enlace no es de un sitio autorizado para ese comercio"
+    ),
+    MotivoRechazo.CIUDAD_NO_CONFIGURADA.value: "La ciudad no está dada de alta",
+}
+
+# "Qué la resolvería" de cada motivo de revisión manual (mapa de pantallas §5).
+_QUE_LA_RESOLVERIA = {
+    Motivo.SIN_HISTORIAL_SUFICIENTE.value: "Más observaciones del producto (parte A)",
+    Motivo.SIN_REFERENCIA_DE_USADOS.value: "Capturar comparables locales por archivo",
+    Motivo.COINCIDENCIA_NO_CONFIRMADA.value: "Confirmar el código de barras o el modelo y la marca",
+    Motivo.VENDEDOR_EXTERNO.value: "Revisar al vendedor",
+    Motivo.PARTICULAR.value: "Inspección física",
+    Motivo.RIESGO_DE_PROCEDENCIA.value: "Comprobante de origen",
+    Motivo.DEMANDA_DESCONOCIDA.value: "Ficha de Amazon con ranking, o demanda local capturada",
+}
+
+# --- Textos de pantalla ------------------------------------------------------------------
+
+TITULOS = MappingProxyType(
+    {
+        "oportunidades": "Oportunidades",
+        "articulos": "Artículos",
+        "revision_manual": "Revisión manual",
+        "cargas": "Cargas",
+        "detalle": "Cómo se evaluó",
+    }
+)
+
+ESTADO_VACIO_OPORTUNIDADES = "Sin oportunidades hoy"
+AVISO_MUESTRA = "DATOS DE MUESTRA: base oip_demo. No son ofertas reales."
+AVISO_DESARROLLO = "MODO DESARROLLO: datos de prueba."
+
+#: Plantilla de "En una frase" (mapa de pantallas §3); se llena con cifras ya formateadas.
+EN_UNA_FRASE = (
+    "Precio habitual {habitual} y hoy {hoy}: {descuento} abajo de verdad. "
+    "En {canal} a {venta} deja {margen} netos por unidad"
+)
+
+
+def en_una_frase(
+    *, habitual: str, hoy: str, descuento: str, canal: str, venta: str, margen: str
+) -> str:
+    """Arma "En una frase" con textos ya formateados; no calcula nada."""
+    return EN_UNA_FRASE.format(
+        habitual=habitual, hoy=hoy, descuento=descuento, canal=canal, venta=venta, margen=margen
+    )
+
+
+# --- Búsqueda ----------------------------------------------------------------------------
+
+
+def _codigo(valor: str | StrEnum) -> str:
+    return valor.value if isinstance(valor, StrEnum) else str(valor)
+
+
+def etiqueta(codigo: StrEnum | str) -> str:
+    """Etiqueta en español de un código de ``oip.catalogos`` (miembro o texto del código).
+
+    Un código con dato (``ESTIMADO (peso)``, ``CAMPO OBLIGATORIO FALTANTE (exchangeRate)``)
+    se etiqueta con su dato (``Estimado (peso)``). Un código desconocido se devuelve tal cual.
+    """
+    if isinstance(codigo, StrEnum):
+        tabla = _ETIQUETAS.get(type(codigo))
+        if tabla is not None and codigo in tabla:
+            return tabla[codigo]
+    texto = _codigo(codigo)
+    if texto in _POR_CODIGO:
+        return _POR_CODIGO[texto]
+    base, separador, dato = texto.partition(" (")
+    if separador and dato.endswith(")"):
+        for miembro in _BASES_CON_DATO:
+            if base == miembro.value:
+                return f"{_ETIQUETAS[type(miembro)][miembro]} ({dato}"
+    return texto
+
+
+def comercio(codigo: str) -> str:
+    """Nombre del comercio por su código (``homedepot`` → ``Home Depot``); otro código se
+    devuelve tal cual."""
+    return _COMERCIOS.get(codigo, codigo)
+
+
+def que_significa(motivo_rechazo: StrEnum | str) -> str:
+    """Texto de "qué significa" de un motivo de rechazo, con o sin su campo
+    (``CAMPO OBLIGATORIO FALTANTE (exchangeRate)``); un código desconocido se devuelve tal
+    cual."""
+    texto = _codigo(motivo_rechazo)
+    return _QUE_SIGNIFICA.get(texto.partition(" (")[0], texto)
+
+
+def que_la_resolveria(motivo: StrEnum | str) -> str:
+    """Texto de "qué la resolvería" de un motivo de revisión manual; un código sin texto se
+    devuelve tal cual."""
+    texto = _codigo(motivo)
+    return _QUE_LA_RESOLVERIA.get(texto, texto)

@@ -83,8 +83,8 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **Depende de:** —. **Estimación:** 6 h.
 - **DoD:** común; revisión independiente por tocar `oip.dinero`.
 
-- [ ] 37.1 Agregar `formatear_monto` a `dinero.py` y verificar las pruebas de miles, negativos, cuatro decimales y `float`
-- [ ] 37.2 Escribir `textos.py` y `formato.py` y verificar la prueba que recorre todos los enums y las de `Momento`
+- [x] 37.1 Agregar `formatear_monto` a `dinero.py` y verificar las pruebas de miles, negativos, cuatro decimales y `float`
+- [x] 37.2 Escribir `textos.py` y `formato.py` y verificar la prueba que recorre todos los enums y las de `Momento`
 
 ## 38. T38 — Puerto de lectura, filtros y adaptador en memoria (cimientos)
 
