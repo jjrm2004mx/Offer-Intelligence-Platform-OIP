@@ -160,6 +160,30 @@ def _grupo_de_canal(clave: str, encabezado: str) -> Columna:
     )
 
 
+def _estado_del_canal(canal: CanalLeido | None) -> tuple[Codigo, ...] | None:
+    return None if canal is None else (canal.estado, *canal.causas)
+
+
+def _grupo_de_revision(clave: str, encabezado: str) -> Columna:
+    """El estado y el nivel calculado de un canal de una fila de revisión manual (S-30)."""
+
+    def sub(atributo: str, texto: str, extraer: Callable[[CanalLeido | None], Any]) -> Columna:
+        return Columna(
+            f"{clave}_{atributo}",
+            f"{encabezado} {texto}",
+            extraer=lambda fila: extraer(getattr(fila, clave)),
+        )
+
+    return Columna(
+        clave,
+        encabezado,
+        (
+            sub("estado", "estado", _estado_del_canal),
+            sub("nivel_calculado", "nivel calculado", _de_canal("nivel_calculado")),
+        ),
+    )
+
+
 def _otros_motivos(fila: FilaRevision) -> tuple[Codigo, ...]:
     return tuple(m for m in fila.motivos if m != fila.motivo_principal)
 
@@ -193,6 +217,8 @@ COLUMNAS_REVISION: tuple[Columna, ...] = (
     _hoja("motivo_principal", "Motivo principal"),
     _hoja("otros_motivos", "Otros motivos", _otros_motivos),
     _hoja("nivel_calculado", "Nivel calculado"),
+    _grupo_de_revision("amazon", "Amazon"),
+    _grupo_de_revision("local", "Venta local"),
     _hoja("canales_por_revisar", "Canales por revisar"),
     _hoja("desde", "Desde"),
     _hoja("que_la_resolveria", "Qué la resolvería"),

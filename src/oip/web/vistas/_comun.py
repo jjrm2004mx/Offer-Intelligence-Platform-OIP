@@ -164,6 +164,24 @@ def _fecha_de_formulario(pares: dict[str, list[str]], nombre: str) -> str:
     return crudo if _SOLO_FECHA.fullmatch(crudo) else ""
 
 
+def _grupo_de_chips(
+    parametro: str, titulo: str, opciones: Any, marcados: frozenset[str]
+) -> dict[str, Any]:
+    """Un grupo de chips (casillas) del formulario: ``opciones`` es ``(valor, texto)``."""
+    return {
+        "parametro": parametro,
+        "titulo": titulo,
+        "opciones": [
+            {"valor": valor, "texto": texto, "marcada": valor in marcados}
+            for valor, texto in opciones
+        ],
+    }
+
+
+def _de_enum(enum: Any) -> list[tuple[str, str]]:
+    return [(m.value, textos.etiqueta(m)) for m in enum]
+
+
 def _es_fragmento(solicitud: Request) -> bool:
     """HTMX pide la URL con HX-Request al volver atrás sin caché y pone la respuesta en el
     ``<body>``: ahí hace falta la página completa."""
@@ -237,6 +255,8 @@ class _Tabla:
     filas: tuple[tuple[_Celda, ...], ...]
     siguiente: str | None
     vacio: str
+    # Solo en pantalla: el enlace seguro de cada fila; `None` si la tabla no lleva la columna.
+    comercio: tuple[str | None, ...] | None = None
 
 
 def _titulos(
@@ -288,10 +308,12 @@ def _tabla(
     numericas: frozenset[str],
     enlace: Callable[[Any], str | None] | None = None,
     columna_enlace: str = "producto",
+    enlace_comercio: Callable[[Any], str | None] | None = None,
 ) -> _Tabla:
     """La tabla de una pantalla. ``columna_de_orden`` da la columna de cada clave de orden (la
     que lleva ``aria-sort``), ``numericas`` las claves de columna que se alinean como cifras y
-    ``enlace`` el enlace de una fila, que se pone en ``columna_enlace`` (``None``: sin enlace)."""
+    ``enlace`` el enlace de una fila, que se pone en ``columna_enlace`` (``None``: sin enlace).
+    ``enlace_comercio`` agrega la columna de pantalla "Ver en el comercio" (no es de CTR-10)."""
     return _Tabla(
         _titulos(columnas, orden, columna_de_orden),
         tuple(
@@ -300,4 +322,5 @@ def _tabla(
         ),
         siguiente,
         vacio,
+        None if enlace_comercio is None else tuple(enlace_comercio(fila) for fila in filas),
     )
