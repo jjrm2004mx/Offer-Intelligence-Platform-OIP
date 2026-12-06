@@ -127,7 +127,7 @@ _ETIQUETAS: dict[type[StrEnum], dict[StrEnum, str]] = {
         Motivo.DEMANDA_DESCONOCIDA: "Demanda desconocida",
     },
     Marca: {
-        Marca.PRECIO_ANTES_INFLADO: "Precio anterior inflado",
+        Marca.PRECIO_ANTES_INFLADO: "Precio antes inflado",
         Marca.DESCUENTO_ANUNCIADO_NO_COMPROBADO: "Descuento anunciado no comprobado",
         Marca.DEMANDA_A_LA_BAJA: "Demanda a la baja",
         Marca.COMPETENCIA_MAS_BARATA: "Competencia más barata",

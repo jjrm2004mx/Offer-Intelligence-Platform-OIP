@@ -67,6 +67,7 @@ def test_un_codigo_repetido_en_dos_catalogos_tiene_la_misma_etiqueta():
         (EstadoCanal.POR_REVISAR, "Por revisar"),
         (Nivel.MUY_RECOMENDABLE, "Muy recomendable"),
         (Canal.LOCAL, "Venta local"),
+        (Marca.PRECIO_ANTES_INFLADO, "Precio antes inflado"),
     ],
 )
 def test_etiquetas_de_partida(miembro, esperado):
