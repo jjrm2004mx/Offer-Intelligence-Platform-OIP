@@ -2,8 +2,8 @@
 
 ``crear_app`` arma el servicio sin ``/docs``, ``/redoc`` ni ``/openapi.json``, con las cabeceras
 de seguridad en toda respuesta y los errores en ``application/problem+json`` sin eco del valor
-ni traza. Las rutas de datos de ``/api/v1`` están en ``oip.web.api`` (T42); las pantallas llegan
-con T43. El acceso (T41) se exige en todo router salvo
+ni traza. Las rutas de datos de ``/api/v1`` están en ``oip.web.api`` (T42) y las pantallas, en
+``oip.web.vistas`` (T43). El acceso (T41) se exige en todo router salvo
 ``/entrar`` y ``/estaticos`` con una dependencia global; ``acceso`` queda en ``app.state``.
 """
 
@@ -26,6 +26,7 @@ from oip.lectura.puerto import DemasiadasFilas
 from oip.web.acceso import exigir_acceso, montar_rutas_de_acceso
 from oip.web.ajustes import AjustesWeb
 from oip.web.api import ErrorApi, detalle_de_filtro, router
+from oip.web.vistas import router as router_vistas
 
 __all__ = ["crear_app"]
 
@@ -146,8 +147,13 @@ def crear_app(
     ajustes: AjustesWeb,
     acceso: Any,
     reloj: Callable[[], datetime],
+    *,
+    zona: str | None = None,
 ) -> FastAPI:
-    """Arma la aplicación. Las dependencias se guardan en ``app.state`` para las rutas."""
+    """Arma la aplicación. Las dependencias se guardan en ``app.state`` para las rutas.
+
+    ``zona`` es la zona horaria de PAR-01: con ella las pantallas leen una fecha sola como el
+    inicio o el fin de ese día."""
     app = FastAPI(
         docs_url=None,
         redoc_url=None,
@@ -159,6 +165,7 @@ def crear_app(
     app.state.ajustes = ajustes
     app.state.acceso = acceso
     app.state.reloj = reloj
+    app.state.zona = zona
     app.add_middleware(_CabecerasDeSeguridad)
     app.add_exception_handler(ErrorHttp, _http)
     app.add_exception_handler(RequestValidationError, _validacion)
@@ -167,7 +174,7 @@ def crear_app(
     app.add_exception_handler(DemasiadasFilas, _demasiadas_filas)
     app.add_exception_handler(Exception, _inesperado)
     montar_rutas_de_acceso(app)
-    for ruta in router.routes:
+    for ruta in (*router.routes, *router_vistas.routes):
         # Una a una (no ``include_router``): el acceso global llega a cada ruta y la lista de
         # rutas de la app sigue siendo de ``APIRoute``.
         app.add_api_route(ruta.path, ruta.endpoint, methods=sorted(ruta.methods))  # type: ignore[attr-defined]

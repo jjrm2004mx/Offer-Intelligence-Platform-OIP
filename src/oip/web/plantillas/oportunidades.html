@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulos["oportunidades"] }}{% endblock %}
+{% block contenido %}
+<div class="cabecera-pantalla">
+<h1>{{ titulos["oportunidades"] }}</h1>
+<p class="data-xs">Último dato: {% if resumen.ultimo_dato %}{{ resumen.ultimo_dato.texto }} ({{ resumen.ultimo_dato.relativo }}){% else %}{{ ausente }}{% endif %}</p>
+</div>
+<ul class="embudo" aria-label="Embudo">
+<li><span class="headline-sm">{{ resumen.cargados }}</span><span class="data-xs">Registros cargados</span></li>
+<li><span class="headline-sm">{{ resumen.rechazados }}</span><span class="data-xs">Renglones rechazados</span></li>
+<li><span class="headline-sm">{{ resumen.evaluadas }}</span><span class="data-xs">Ofertas evaluadas</span></li>
+<li><span class="headline-sm">{{ resumen.abiertas }}</span><span class="data-xs">Oportunidades abiertas</span></li>
+</ul>
+<form class="filtros" method="get" action="/oportunidades" hx-get="/oportunidades" hx-target="#resultados" hx-push-url="true">
+<input type="hidden" name="al" value="{{ al }}">
+<input type="hidden" name="vista" value="{{ vista }}">
+{% for grupo in grupos %}
+<fieldset>
+<legend class="eyebrow">{{ grupo.titulo }}</legend>
+<div class="chips">
+{% for o in grupo.opciones %}
+<label class="chip"><input type="checkbox" name="{{ grupo.parametro }}" value="{{ o.valor }}"{% if o.marcada %} checked{% endif %}>{{ o.texto }}</label>
+{% endfor %}
+</div>
+</fieldset>
+{% endfor %}
+<div class="campos">
+<label class="campo">Orden
+<select name="orden">
+{% for o in ordenes %}
+<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
+{% endfor %}
+</select>
+</label>
+{% if vista == "historial" %}
+<label class="campo">Desde <input type="date" name="desde" value="{{ desde }}"></label>
+<label class="campo">Hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
+{% endif %}
+<button class="boton-primario" type="submit">Aplicar</button>
+</div>
+</form>
+<div id="resultados">
+{% include "_resultados.html" %}
+</div>
+<div hidden data-reservado="pendientes">
+<section data-reservado="en-espera"></section>
+<section data-reservado="aviso-no-entregado"></section>
+<section data-reservado="ya-no-disponible"></section>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% macro pieza(p) -%}
+{%- if p.href -%}
+<a class="{{ p.clase }}" href="{{ p.href }}">{{ p.texto }}</a>
+{%- elif p.clase -%}
+<span class="{{ p.clase }}">{{ p.texto }}</span>
+{%- elif p.texto == ausente -%}
+<span class="ausente">{{ p.texto }}</span>
+{%- else -%}
+{{ p.texto }}
+{%- endif -%}
+{%- if p.relativo %} <span class="data-xs relativo" title="{{ p.texto }}">{{ p.relativo }}</span>{% endif -%}
+{%- endmacro %}

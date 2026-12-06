@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulos["detalle"] }}{% endblock %}
+{% macro insignia(codigo) -%}
+{%- if codigo -%}
+<span class="{{ clase(codigo) or 'ins ins-neutra' }}">{{ codigo.texto }}</span>
+{%- endif -%}
+{%- endmacro %}
+{% macro fila(concepto, valor) %}
+<dt>{{ concepto }}</dt><dd>{{ valor }}</dd>
+{% endmacro %}
+{% block contenido %}
+<a class="migas" href="/oportunidades">Volver a {{ titulos["oportunidades"] }}</a>
+{% if rechazada %}
+<section class="tarjeta">
+<h1>{{ titulos["detalle"] }}</h1>
+<div class="insignias">{{ insignia(d.resultado) }}</div>
+<dl class="datos">
+{{ fila("Motivo de rechazo", t(d.motivo_rechazo)) }}
+{{ fila("Qué significa", t(d.que_significa)) }}
+{{ fila("Carga", t(d.id_carga)) }}
+{{ fila("Renglón", t(d.renglon)) }}
+</dl>
+</section>
+{% else %}
+<section class="tarjeta">
+<h1>{{ d.producto if d.producto else ausente }}</h1>
+<p class="data">
+{{ t(d.comercio) }}{% if d.sucursal %} · {{ d.sucursal }}{% endif %} · {{ t(d.precio) }}{% if d.observada %} · <span title="{{ d.observada.texto }}">{{ d.observada.relativo }}</span>{% endif %}
+</p>
+<div class="insignias">
+{{ insignia(d.resultado) }}
+{% if d.nivel %}{{ insignia(d.nivel) }}{% elif d.motivo_principal %}<span class="ins ins-neutra">{{ d.motivo_principal.texto }}</span>{% endif %}
+{{ insignia(d.calidad_precio) }}
+{% if d.confianza %}<span class="{{ clase(d.confianza) }}">Confianza {{ d.confianza.texto }}</span>{% endif %}
+</div>
+{% if elegido_visible and d.canal_elegido %}
+<p class="data">Canal elegido: {{ d.canal_elegido.texto }}</p>
+{% endif %}
+{% if enlace %}
+<p><a class="boton" href="{{ enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio</a></p>
+{% endif %}
+</section>
+
+{% if d.en_una_frase %}
+<section class="tarjeta">
+<h2 class="eyebrow">En una frase</h2>
+<p>{{ d.en_una_frase }}</p>
+</section>
+{% endif %}
+
+<section class="tarjeta">
+<h2 class="eyebrow">Motivos y marcas</h2>
+{% if d.motivo_principal %}<p class="data">Motivo principal: {{ d.motivo_principal.texto }}</p>{% endif %}
+{% if d.motivos %}
+<ol class="lista-plana">
+{% for m in d.motivos %}<li>{{ m.texto }}</li>{% endfor %}
+</ol>
+{% elif not d.motivo_principal %}
+<p class="body-sm">Sin motivos.</p>
+{% endif %}
+{% if d.marcas %}
+<div class="insignias">
+{% for m in d.marcas %}<span class="{{ clase(m) or 'ins ins-neutra' }}">{{ m.texto }}</span>{% endfor %}
+</div>
+{% endif %}
+</section>
+
+<section class="tarjeta">
+<h2 class="eyebrow">Precio (eje 1)</h2>
+<dl class="datos">
+{{ fila("Precio de oferta", t(d.precio)) }}
+{{ fila("Descuento anunciado", t(d.descuento_anunciado)) }}
+{{ fila("Descuento real", t(d.descuento_real)) }}
+{{ fila("Costo de compra", t(d.costo_compra)) }}
+{% if d.referencias %}
+{{ fila("Precio habitual", t(d.referencias.precio_habitual)) }}
+{{ fila("Fuente del precio habitual", t(d.referencias.fuente_precio_habitual)) }}
+{{ fila("Inicio del episodio", t(d.referencias.episodio_inicio)) }}
+{{ fila("Valor congelado del episodio", t(d.referencias.episodio_valor_congelado)) }}
+{{ fila("Precio de mercado hoy", t(d.referencias.precio_mercado_hoy)) }}
+{{ fila("MSRP (solo informa)", t(d.referencias.msrp)) }}
+{{ fila("Mínimo de 60 días en Amazon", t(d.referencias.minimo_60_dias_amazon)) }}
+{{ fila("Precio de venta en Amazon", t(d.referencias.precio_venta_amazon)) }}
+{{ fila("Valor de referencia de usados", t(d.referencias.valor_referencia_usados)) }}
+{% endif %}
+<dt>Calidad del precio</dt><dd>{{ insignia(d.calidad_precio) if d.calidad_precio else ausente }}</dd>
+</dl>
+</section>
+
+{% if d.canales %}
+<section aria-labelledby="canales">
+<h2 class="eyebrow" id="canales">Canales (eje 2)</h2>
+<div class="rejilla rejilla-2">
+{% for c in d.canales %}
+<article class="tarjeta{% if elegido_visible and c.elegido %} canal-elegido{% endif %}">
+<h3>{{ c.canal.texto }}{% if elegido_visible and c.elegido %} <span class="ins nivel-3">Elegido</span>{% endif %}</h3>
+<dl class="datos">
+{{ fila("Estado", t(c.estado)) }}
+{% if c.causas %}{{ fila("Causas", t(c.causas)) }}{% endif %}
+{{ fila("Precio de venta", t(c.precio_venta)) }}
+{{ fila("Costo de venta", t(c.costo_venta)) }}
+{{ fila("Margen neto", t(c.margen_neto)) }}
+{{ fila("Margen neto %", t(c.margen_neto_pct)) }}
+{{ fila("Devoluciones", t(c.devoluciones)) }}
+{{ fila("Castigo por baja", t(c.castigo)) }}
+{{ fila("Margen ajustado", t(c.margen_ajustado)) }}
+{{ fila("Margen ajustado %", t(c.margen_ajustado_pct)) }}
+{{ fila("Unidades", t(c.unidades)) }}
+{{ fila("Días para recuperar", t(c.dias_para_recuperar)) }}
+{{ fila("Rendimiento mensual", t(c.rendimiento_mensual)) }}
+{{ fila("Nivel calculado", t(c.nivel_calculado)) }}
+{{ fila("Nivel", t(c.nivel)) }}
+{{ fila("Ganancia total", t(c.ganancia_total)) }}
+{{ fila("Marcas", t(c.marcas)) }}
+</dl>
+</article>
+{% endfor %}
+</div>
+{% if mezcla %}
+<div class="tarjeta">
+<p class="data">Mejor ganancia total: {{ d.canal_elegido.texto }}</p>
+<p class="data">Mejor nivel: {{ d.canal_del_nivel.texto }}</p>
+</div>
+{% endif %}
+</section>
+{% endif %}
+
+<section class="tarjeta">
+<h2 class="eyebrow">Datos usados</h2>
+{% if d.observaciones_usadas %}
+<p class="data">Observaciones usadas: {{ d.observaciones_usadas | length }}</p>
+<ul class="lista-plana">
+{% for o in d.observaciones_usadas %}<li><span title="{{ o.fecha.texto }}">{{ o.fecha.texto }}</span> <span class="data-xs">{{ o.fecha.relativo }}</span></li>{% endfor %}
+</ul>
+{% else %}
+<p class="body-sm">Observaciones usadas: {{ ausente }}</p>
+{% endif %}
+<dl class="datos">
+{% if d.configuracion %}
+{{ fila("Versión de la configuración", d.configuracion.version) }}
+{{ fila("Huella de la configuración", d.configuracion.huella) }}
+{{ fila("Configuración cargada", d.configuracion.cargada.texto) }}
+{% else %}
+{{ fila("Versión de la configuración", ausente) }}
+{% endif %}
+{% for regla, version in d.versiones_rn %}
+{{ fila(regla, "versión " ~ version) }}
+{% endfor %}
+</dl>
+</section>
+
+<section class="tarjeta">
+<h2 class="eyebrow">Historia</h2>
+<ul class="lista-plana">
+{% if d.id_anterior %}<li><a href="/evaluaciones/{{ d.id_anterior }}{{ sufijo }}">Evaluación anterior</a></li>{% endif %}
+{% if d.id_siguiente %}<li><a href="/evaluaciones/{{ d.id_siguiente }}{{ sufijo }}">Evaluación siguiente</a></li>{% endif %}
+</ul>
+{% if not d.id_anterior and not d.id_siguiente %}<p class="body-sm">Sin otras versiones.</p>{% endif %}
+<p class="data">Referencias que cambiaron: {{ t(d.referencias_cambiadas) }}</p>
+{% if d.ya_no_recomendada %}<p><span class="ins ins-aviso">Ya no recomendada</span></p>{% endif %}
+<p><a class="boton" href="/api/v1/evaluaciones/{{ d.id }}/entrada">Descargar entrada (JSON)</a></p>
+</section>
+{% endif %}
+{% endblock %}

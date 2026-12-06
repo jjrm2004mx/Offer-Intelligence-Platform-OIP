@@ -1,7 +1,7 @@
 # Guía de estilo — OIP
 
 **Qué es:** la guía de estilo que pide `flujo-general.md` §12.1. La citan `oip-analista` y `oip-disenador` en cada propuesta con interfaz, `oip-developer` al construir y `oip-tester` al verificar.
-**Versión:** 1.0 — 2026-11-16 · **Estado:** VIGENTE (aprobada por Jesús en DEC-184 a DEC-190; las "Propuesta" de este documento quedaron decididas allí)
+**Versión:** 1.1 — 2026-12-06 (DEC-342) · **Estado:** VIGENTE (aprobada por Jesús en DEC-184 a DEC-190; las "Propuesta" de este documento quedaron decididas allí)
 **Origen:** el sistema visual de `prometheus-automation-shopper`. OIP es de la **misma familia**: misma base monocroma, misma tipografía y mismos componentes. Se tomó del **código** (`tailwind.config.js`, `src/index.css`, `src/components/ui.tsx`, `src/lib/theme.ts`), no de sus `.md`, que tienen errores.
 **Alcance por incremento:**
 
@@ -194,6 +194,12 @@ Los dos ejes se ven **a la vez**, sin mezclarse (DEC-131). El nivel es una insig
 | | Requiere cuenta especial / membresía | Neutro con un ícono de candado | RN-011 |
 | | Simulado (respuesta simulada, sin dato real) | `info` | DEC-124 |
 | Fuente (RN-010) | Activa / pausada por bloqueo / `browser_stealth` | Neutro / `danger` / `warning` | Activar stealth es G5; se muestra quién y cuándo |
+| Códigos que el motor produce (DEC-342, mapa de pantallas §8) | `PRECIO_NORMAL` (RN-012): "Precio normal" | Neutra, como "Precio competitivo" | — |
+| | `NO_APLICA` (usados, DEC-215): "No aplica (usado)" | Neutra, sin insignia en la lista | — |
+| | `in_stock`: "En existencia" | `success`, sin ícono | — |
+| | `listed` (DEC-223): "Publicado (particular)" | Neutra | — |
+| | `SIN_NIVEL`: "Sin nivel" | Neutra | Solo en filtros e historial |
+| | `POR_REVISAR` (estado de canal): "Por revisar" | `warning`, como la revisión manual | — |
 
 ---
 
