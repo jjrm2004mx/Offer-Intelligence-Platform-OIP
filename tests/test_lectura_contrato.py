@@ -14,8 +14,10 @@ from decimal import Decimal
 from uuid import UUID
 
 import pytest
+from sqlalchemy import event
 
 import lectura_datos as datos
+import test_t06_tester as t06
 from lectura_datos import AL, B1, B1_REEVALUADA, B2, B2_PREVIA, B5, B7, CARGA_1, CARGA_2, POSTERIOR
 from oip.catalogos import Resultado, TipoRegistro
 from oip.lectura.filtros import (
@@ -32,7 +34,14 @@ from oip.lectura.filtros import (
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
 from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria
-from oip.persistencia.repositorios import RechazoCarga, RegistroRechazo
+from oip.persistencia.lectura.postgres import ConsultasLecturaPostgres
+from oip.persistencia.repositorios import (
+    ErrorRepositorio,
+    RechazoCarga,
+    RegistroRechazo,
+    RepositorioPostgres,
+    crear_motor,
+)
 
 ZONA = "America/Tijuana"
 HORA = dt.timedelta(hours=1)
@@ -46,6 +55,7 @@ NIVEL_ASIGNADO = Resultado.NIVEL_ASIGNADO.value
 class Lectura:
     consultas: object
     datos: datos.DatosLectura
+    motor: object = None  # solo en postgres
 
     def ids(self, filtro=None, orden=ORDEN_EVALUACIONES, al=AL, limite=50):
         pagina = self.consultas.evaluaciones(
@@ -57,11 +67,37 @@ class Lectura:
         return self.ids(FiltroEvaluaciones(resultados={NIVEL_ASIGNADO}, **filtros), al=al)
 
 
-@pytest.fixture(params=["memoria"])
+def _lectura_de(param):
+    """Base propia por suite en postgres (limpia y migrada a head, como ``test_t06_tester``)."""
+    if param == "memoria":
+        sembrados = datos.sembrar()
+        yield Lectura(ConsultasLecturaMemoria(sembrados.repo, sembrados.config, ZONA), sembrados)
+        return
+    motor = crear_motor(t06._url())
+    t06._limpiar(motor)
+    try:
+        t06._alembic(motor, "upgrade", "head")
+        sembrados = datos.sembrar(RepositorioPostgres(motor))
+        consultas = ConsultasLecturaPostgres(motor, sembrados.config, ZONA)
+        yield Lectura(consultas, sembrados, motor)
+    finally:
+        t06._limpiar(motor)
+        motor.dispose()
+
+
+@pytest.fixture(params=["memoria", pytest.param("postgres", marks=pytest.mark.integracion)])
 def lectura(request):
-    sembrados = datos.sembrar()
-    consultas = ConsultasLecturaMemoria(sembrados.repo, sembrados.config, ZONA)
-    return Lectura(consultas, sembrados)
+    yield from _lectura_de(request.param)
+
+
+@pytest.fixture(params=["memoria"])
+def lectura_memoria(request):
+    yield from _lectura_de(request.param)
+
+
+@pytest.fixture(params=[pytest.param("postgres", marks=pytest.mark.integracion)])
+def lectura_postgres(request):
+    yield from _lectura_de(request.param)
 
 
 def fila(lectura, id_, filtro=None, al=AL):
@@ -461,8 +497,8 @@ def test_la_version_de_la_configuracion(lectura):
 # --- Cosas del repositorio y de las reglas del puerto ----------------------------------------
 
 
-def test_las_filas_del_repositorio_son_de_solo_lectura(lectura):
-    repo = lectura.datos.repo
+def test_las_filas_del_repositorio_son_de_solo_lectura(lectura_memoria):
+    repo = lectura_memoria.datos.repo
     filas = repo.filas(tablas.evaluation)
     assert len(filas) == 7
     with pytest.raises(TypeError):
@@ -470,15 +506,28 @@ def test_las_filas_del_repositorio_son_de_solo_lectura(lectura):
     assert repo.leer_evaluacion(B1).resultado is Resultado.NIVEL_ASIGNADO
 
 
-def test_leer_no_cambia_nada(lectura):
+def _todas_las_filas(lectura):
+    """Cada tabla de OIP, en un orden estable: en memoria con ``repo.filas``; en postgres con
+    un SELECT ordenado por la llave."""
     repo = lectura.datos.repo
-    antes = {t.name: [dict(f) for f in repo.filas(t)] for t in tablas.metadata.tables.values()}
+    if lectura.motor is None:
+        return {t.name: [dict(f) for f in repo.filas(t)] for t in tablas.metadata.tables.values()}
+    resultado = {}
+    with lectura.motor.connect() as conexion:
+        for t in tablas.metadata.tables.values():
+            llave = list(t.primary_key.columns) or list(t.columns)
+            consulta = t.select().order_by(*llave)
+            resultado[t.name] = [dict(r._mapping) for r in conexion.execute(consulta)]
+    return resultado
+
+
+def test_leer_no_cambia_nada(lectura):
+    antes = _todas_las_filas(lectura)
     lectura.nivel_asignado()
     lectura.consultas.resumen(AL)
     lectura.consultas.evaluacion(B1)
     lectura.consultas.carga(CARGA_1)
-    despues = {t.name: [dict(f) for f in repo.filas(t)] for t in tablas.metadata.tables.values()}
-    assert antes == despues
+    assert antes == _todas_las_filas(lectura)
 
 
 def test_un_rechazo_de_validacion_solo_muestra_motivo_carga_y_renglon(lectura):
@@ -503,3 +552,57 @@ def test_un_rechazo_de_validacion_solo_muestra_motivo_carga_y_renglon(lectura):
     assert lectura.consultas.entrada(id_rechazo) is None
     # Un rechazo no es una fila de las listas de evaluaciones.
     assert id_rechazo not in lectura.ids(FiltroEvaluaciones(vista="historial"))
+
+
+# --- Solo PostgreSQL -------------------------------------------------------------------------
+
+
+def test_cada_metodo_publico_abre_su_transaccion_con_set_transaction_read_only(lectura_postgres):
+    c, motor = lectura_postgres.consultas, lectura_postgres.motor
+    filtro, orden, pagina = FiltroEvaluaciones(), ORDEN_EVALUACIONES, Pagina(5)
+    llamadas = {
+        "resumen": lambda: c.resumen(AL),
+        "evaluaciones": lambda: c.evaluaciones(filtro, orden, pagina, AL),
+        "evaluaciones_todas": lambda: c.evaluaciones_todas(filtro, orden, AL, 10),
+        "evaluacion": lambda: c.evaluacion(B1),
+        "entrada": lambda: c.entrada(B1),
+        "revision_manual": lambda: c.revision_manual(FiltroRevision(), ORDEN_REVISION, pagina, AL),
+        "cargas": lambda: c.cargas(FiltroCargas(), pagina, AL),
+        "carga": lambda: c.carga(CARGA_1),
+        "configuracion": lambda: c.configuracion(lectura_postgres.datos.id_config),
+    }
+    sentencias = []
+
+    def registrar(conexion, cursor, sentencia, parametros, contexto, varias):
+        sentencias.append(sentencia)
+
+    event.listen(motor, "before_cursor_execute", registrar)
+    try:
+        for nombre, llamada in llamadas.items():
+            sentencias.clear()
+            llamada()
+            assert sentencias, nombre
+            assert sentencias[0] == "SET TRANSACTION READ ONLY", nombre
+            assert sentencias.count("SET TRANSACTION READ ONLY") == 1, nombre
+    finally:
+        event.remove(motor, "before_cursor_execute", registrar)
+
+
+def test_un_error_de_la_base_sale_sin_la_url_ni_el_sql(lectura_postgres):
+    url = lectura_postgres.motor.url.set(database="oip_t39_no_existe")
+    motor = crear_motor(url)
+    try:
+        c = ConsultasLecturaPostgres(motor, lectura_postgres.datos.config, ZONA)
+        for llamada in (
+            lambda: c.resumen(AL),
+            lambda: c.evaluacion(B1),
+            lambda: c.cargas(FiltroCargas(), Pagina(5), AL),
+        ):
+            with pytest.raises(ErrorRepositorio) as error:
+                llamada()
+            texto = str(error.value)
+            assert "oip_t39_no_existe" not in texto and "SELECT" not in texto
+            assert not url.host or url.host not in texto
+            assert error.value.__cause__ is None and error.value.__context__ is None
+    finally:
+        motor.dispose()

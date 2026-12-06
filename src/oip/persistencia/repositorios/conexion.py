@@ -75,9 +75,11 @@ def _leer_secreto(archivo: Path) -> str:
 def url_de_conexion(
     entorno: Mapping[str, str] | None = None,
     archivo_secreto: Path | None = ARCHIVO_SECRETO,
+    *,
+    variable: str = VARIABLE_URL,
 ) -> URL:
-    """La URL de conexión: la de ``OIP_DATABASE_URL`` (sin contraseña) con la contraseña del
-    archivo del secreto, si existe. ``postgresql://`` usa psycopg 3.
+    """La URL de conexión: la de ``OIP_DATABASE_URL`` (o de ``variable``; sin contraseña) con
+    la contraseña del archivo del secreto, si existe. ``postgresql://`` usa psycopg 3.
 
     Levanta ``ErrorDeConexion`` sin la URL si falta la variable, si no es una URL de
     PostgreSQL, si trae la contraseña (va en el secreto, RNF-8), también como ``password`` o
@@ -85,25 +87,25 @@ def url_de_conexion(
     está vacío.
     """
     valores = os.environ if entorno is None else entorno
-    texto = (valores.get(VARIABLE_URL) or "").strip()
+    texto = (valores.get(variable) or "").strip()
     if not texto:
-        raise ErrorDeConexion(f"falta la variable de entorno {VARIABLE_URL}")
+        raise ErrorDeConexion(f"falta la variable de entorno {variable}")
     url: URL | None = None
     try:
         url = make_url(texto)
     except (ArgumentError, ValueError):
         pass
     if url is None:
-        raise ErrorDeConexion(f"{VARIABLE_URL} no es una URL de base de datos válida")
+        raise ErrorDeConexion(f"{variable} no es una URL de base de datos válida")
     if url.drivername not in ("postgresql", _DRIVER):
-        raise ErrorDeConexion(f"{VARIABLE_URL}: solo PostgreSQL con psycopg 3")
+        raise ErrorDeConexion(f"{variable}: solo PostgreSQL con psycopg 3")
     if url.password is not None:
         raise ErrorDeConexion(
-            f"{VARIABLE_URL} no debe llevar la contraseña: va en el podman secret (RNF-8)"
+            f"{variable} no debe llevar la contraseña: va en el podman secret (RNF-8)"
         )
     if any(clave.strip().lower() in CLAVES_PROHIBIDAS_EN_QUERY for clave in url.query):
         raise ErrorDeConexion(
-            f"{VARIABLE_URL} no debe llevar la contraseña ni su archivo en la query:"
+            f"{variable} no debe llevar la contraseña ni su archivo en la query:"
             " va en el podman secret (RNF-8)"
         )
     url = url.set(drivername=_DRIVER)

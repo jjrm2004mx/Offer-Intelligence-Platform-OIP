@@ -53,6 +53,7 @@ from oip.persistencia.repositorios import (
     Publicacion,
     RechazoCarga,
     ReporteCarga,
+    Repositorio,
     RepositorioMemoria,
 )
 
@@ -75,7 +76,7 @@ POSTERIOR = UUID(int=0x5000 + 7)
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class DatosLectura:
-    repo: RepositorioMemoria
+    repo: Repositorio
     config: object
     id_config: int
     al: dt.datetime
@@ -255,7 +256,7 @@ def _registro(
     return t06._registro(n, momento, id_config, **base)
 
 
-def sembrar(repo: RepositorioMemoria | None = None) -> DatosLectura:
+def sembrar(repo: Repositorio | None = None) -> DatosLectura:
     """Guarda B1, B2, B5, B7, lo posterior a ``AL`` y las dos cargas."""
     repo = RepositorioMemoria() if repo is None else repo
     config = t06.CONFIG

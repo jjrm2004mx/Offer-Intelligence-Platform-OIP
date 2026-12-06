@@ -116,7 +116,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **DoD:** común; la batería de integración corrida en Rocky con evidencia en el PR.
 
 - [ ] 39.1 Implementar `ConsultasLecturaPostgres` y `crear_motor_lectura` y verificar la batería de contrato en PostgreSQL (integración)
-- [ ] 39.2 Extender `url_de_conexion` con la variable opcional y verificar que sus pruebas de B siguen en verde
+- [x] 39.2 Extender `url_de_conexion` con la variable opcional y verificar que sus pruebas de B siguen en verde
 
 ## 40. T40 — Dependencias web, ajustes y esqueleto del servicio (cimientos)
 
@@ -131,8 +131,8 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **Depende de:** —. **Estimación:** 6 h.
 - **DoD:** común; `pip-audit --strict` limpio con las dependencias nuevas.
 
-- [ ] 40.1 Agregar las dependencias, actualizar `test_t01_tester.py` y ampliar `check-egress.sh` y verificar sus pruebas
-- [ ] 40.2 Escribir `ajustes.py`, `app.py` y `oip web` y verificar las pruebas del esqueleto
+- [x] 40.1 Agregar las dependencias, actualizar `test_t01_tester.py` y ampliar `check-egress.sh` y verificar sus pruebas
+- [x] 40.2 Escribir `ajustes.py`, `app.py` y `oip web` y verificar las pruebas del esqueleto
 
 ## 41. T41 — Acceso: usuarios, tokens, sesión y registro de negados (cimientos; revisión independiente: seguridad)
 
