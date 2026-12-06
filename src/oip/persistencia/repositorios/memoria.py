@@ -41,6 +41,7 @@ from oip.persistencia.repositorios._tipos import (
     ReporteCarga,
     VersionConfiguracion,
 )
+from oip.persistencia.vigente import vigentes_en_memoria
 
 __all__ = ["RepositorioMemoria"]
 
@@ -412,33 +413,14 @@ class RepositorioMemoria:
     def oportunidades_abiertas(
         self, *, instante: dt.datetime, id_producto: UUID | None = None
     ) -> tuple[RegistroEvaluacion, ...]:
-        limite = _filas.instante_utc(instante)
-        evaluaciones = [f for f in self._t(tablas.evaluation).filas if f["evaluated_at"] <= limite]
-        # DEC-291: una evaluación con reevaluación (hasta el instante) no cuenta; de las demás,
-        # la de la oferta observada más reciente, después ``evaluated_at`` y después ``id``.
-        reevaluadas = {f["previous_evaluation_id"] for f in evaluaciones}
-        observada: dict[UUID, dt.datetime] = {}
-        for f in self._t(tablas.price_observation).filas:
-            id_ = f["observation_id"]
-            if id_ not in observada or f["observed_at"] < observada[id_]:
-                observada[id_] = f["observed_at"]
-
-        def orden(fila: Fila) -> tuple[Any, ...]:
-            momento = observada.get(fila["offer_observation_id"])
-            sin_oferta = (0,) if momento is None else (1, momento)  # NULLS LAST
-            return (sin_oferta, fila["evaluated_at"], fila["id"])
-
-        ultima: dict[UUID, Fila] = {}
-        for fila in evaluaciones:
-            if fila["listing_id"] is None or fila["id"] in reevaluadas:
-                continue
-            actual = ultima.get(fila["listing_id"])
-            if actual is None or orden(fila) > orden(actual):
-                ultima[fila["listing_id"]] = fila
-        abiertas = [
-            f
-            for _, f in sorted(ultima.items())
-            if f["result"] == Resultado.NIVEL_ASIGNADO.value
-            and (id_producto is None or f["product_id"] == id_producto)
-        ]
-        return tuple(self._evaluacion(f) for f in abiertas)  # type: ignore[misc]
+        # La vigente a ``instante`` (DEC-291) es la de CMP-25, con ``NIVEL_ASIGNADO``.
+        filas = self._t(tablas.evaluation).filas
+        ids = vigentes_en_memoria(
+            filas,
+            self._t(tablas.price_observation).filas,
+            _filas.instante_utc(instante),
+            resultados={Resultado.NIVEL_ASIGNADO},
+            id_producto=id_producto,
+        )
+        por_id = {f["id"]: f for f in filas}
+        return tuple(self._evaluacion(por_id[id_]) for id_ in ids)  # type: ignore[misc]

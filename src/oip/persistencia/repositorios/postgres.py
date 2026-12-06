@@ -30,7 +30,6 @@ from sqlalchemy import (
     Text,
     and_,
     cast,
-    func,
     literal,
     null,
     select,
@@ -70,6 +69,7 @@ from oip.persistencia.repositorios.conexion import (
     traducir_error,
     url_de_conexion,
 )
+from oip.persistencia.vigente import consulta_vigentes
 
 __all__ = [
     "ARCHIVO_SECRETO",
@@ -491,37 +491,12 @@ class RepositorioPostgres:
     def oportunidades_abiertas(
         self, *, instante: dt.datetime, id_producto: UUID | None = None
     ) -> tuple[RegistroEvaluacion, ...]:
-        e = tablas.evaluation
-        r = tablas.evaluation.alias("r")
-        limite = _filas.instante_utc(instante)
-        # Lo mismo que la vista TAB-12 (DISTINCT ON, DEC-291), pero hasta el instante: sin las
-        # evaluaciones con reevaluación; la oferta observada más reciente, después
-        # ``evaluated_at`` y después ``id``.
-        reevaluada = (
-            select(r.c.id)
-            .where(r.c.previous_evaluation_id == e.c.id, r.c.evaluated_at <= limite)
-            .exists()
+        # La vigente a ``instante`` (DEC-291) es la de CMP-25, con ``NIVEL_ASIGNADO``.
+        consulta = consulta_vigentes(
+            _filas.instante_utc(instante),
+            resultados={Resultado.NIVEL_ASIGNADO},
+            id_producto=id_producto,
         )
-        observada = (
-            select(func.min(_P.c.observed_at))
-            .where(_P.c.observation_id == e.c.offer_observation_id)
-            .scalar_subquery()
-        )
-        orden = func.row_number().over(
-            partition_by=e.c.listing_id,
-            order_by=(observada.desc().nulls_last(), e.c.evaluated_at.desc(), e.c.id.desc()),
-        )
-        ultima = (
-            select(e.c.id, e.c.listing_id, e.c.product_id, e.c.result, orden.label("n"))
-            .where(e.c.listing_id.is_not(None), e.c.evaluated_at <= limite, ~reevaluada)
-            .subquery()
-        )
-        consulta = select(ultima.c.id).where(
-            ultima.c.n == 1, ultima.c.result == Resultado.NIVEL_ASIGNADO.value
-        )
-        if id_producto is not None:
-            consulta = consulta.where(ultima.c.product_id == id_producto)
-        consulta = consulta.order_by(ultima.c.listing_id)
 
         def tx(c: Connection) -> list[RegistroEvaluacion | RegistroRechazo]:
             return self._evaluaciones(c, list(c.execute(consulta).scalars()))
