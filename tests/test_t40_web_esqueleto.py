@@ -1,6 +1,6 @@
 """Pruebas de T40 de req-2026-0001-c-tablero: esqueleto del servicio web (sin escenarios).
 
-Datos sintÃ©ticos; nada consulta comercios.
+Datos sintéticos; nada consulta comercios.
 """
 
 import dataclasses
@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from oip.cli import main
+from oip.web.acceso import generar_token, linea_usuario
 from oip.web.ajustes import AjustesWeb, ErrorAjustes
 from oip.web.app import crear_app
 
@@ -36,10 +37,18 @@ ENTORNO = {
 
 @dataclasses.dataclass
 class AccesoQueNiegaTodo:
-    """Doble de prueba: el protocolo real es de T41."""
+    """Doble de prueba: niega todo."""
 
     def permite(self, solicitud: object) -> bool:
         return False
+
+
+@dataclasses.dataclass
+class AccesoQueLoPermiteTodo:
+    """Doble de prueba para las rutas de T40, que no prueban el acceso (T41 lo prueba)."""
+
+    def permite(self, solicitud: object) -> bool:
+        return True
 
 
 def _reloj() -> dt.datetime:
@@ -48,7 +57,7 @@ def _reloj() -> dt.datetime:
 
 def _app(**kwargs):
     ajustes = AjustesWeb.desde_entorno(ENTORNO)
-    app = crear_app(object(), ajustes, AccesoQueNiegaTodo(), _reloj)
+    app = crear_app(object(), ajustes, AccesoQueLoPermiteTodo(), _reloj)
     for ruta, funcion in kwargs.items():
         app.add_api_route(ruta, funcion)
     return app
@@ -110,7 +119,7 @@ def test_la_url_de_la_base_no_sale_en_el_repr():
     assert "oip_demo" not in repr(AjustesWeb.desde_entorno(ENTORNO))
 
 
-# --- AplicaciÃ³n ------------------------------------------------------------------------
+# --- Aplicación ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("ruta", ["/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"])
@@ -200,9 +209,10 @@ def test_estaticos_sirven_archivos_del_paquete():
 
 
 def test_las_dependencias_quedan_en_el_estado_de_la_app():
-    app = _app()
+    acceso = AccesoQueNiegaTodo()
+    app = crear_app(object(), AjustesWeb.desde_entorno(ENTORNO), acceso, _reloj)
     assert app.state.reloj() == _reloj()
-    assert isinstance(app.state.acceso, AccesoQueNiegaTodo)
+    assert app.state.acceso is acceso
 
 
 # --- oip web ---------------------------------------------------------------------------
@@ -219,9 +229,11 @@ def test_oip_web_sale_con_1_y_nombra_la_variable_que_falta():
     assert llamadas == []
 
 
-def test_oip_web_arranca_el_servidor_con_host_y_puerto_de_los_ajustes():
+def test_oip_web_arranca_el_servidor_con_host_y_puerto_de_los_ajustes(tmp_path):
+    (tmp_path / "oip_web_usuarios").write_text(linea_usuario("ana", "clave-sintetica-1"), "utf-8")
+    (tmp_path / "oip_api_tokens").write_text(generar_token("lector")[1], "utf-8")
     llamadas = []
-    codigo = main(["web"], entorno=ENTORNO, servir=lambda *a: llamadas.append(a))
+    codigo = main(["web"], entorno=ENTORNO, servir=lambda *a: llamadas.append(a), secretos=tmp_path)
     assert codigo == 0
     ((app, host, puerto),) = llamadas
     assert (host, puerto) == ("0.0.0.0", 8000)  # noqa: S104

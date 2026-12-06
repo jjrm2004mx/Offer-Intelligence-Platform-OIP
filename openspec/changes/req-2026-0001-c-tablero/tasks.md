@@ -147,8 +147,8 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **Depende de:** T40. **Estimación:** 7 h.
 - **DoD:** común; revisión independiente de seguridad.
 
-- [ ] 41.1 Implementar usuarios, tokens, sesión, límite de intentos y registro y verificar sus pruebas unitarias
-- [ ] 41.2 Agregar `/entrar`, `/salir` y `oip acceso` y verificar la prueba que recorre todas las rutas sin credenciales
+- [x] 41.1 Implementar usuarios, tokens, sesión, límite de intentos y registro y verificar sus pruebas unitarias
+- [x] 41.2 Agregar `/entrar`, `/salir` y `oip acceso` y verificar la prueba que recorre todas las rutas sin credenciales
 
 ## 42. T42 — API de solo lectura, columnas y CSV (`api-y-acceso`, `tablero`)
 

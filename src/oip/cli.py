@@ -20,6 +20,12 @@
   salida de errores.
 - ``oip web``: arranca el servicio web de solo lectura (CMP-41) con los ajustes de CTR-13 leídos
   del entorno; si falta o es inválida una variable, dice su nombre (sin valor) y sale con 1.
+  Lee los secretos ``oip_web_usuarios`` y ``oip_api_tokens`` de ``/run/secrets``; si uno está
+  vacío, ilegible o mal formado, sale con 1 con un mensaje sin su contenido (T41).
+- ``oip acceso contrasena <usuario>``: pide la contraseña dos veces (``getpass``, sin eco) e
+  imprime solo la línea ``usuario:scrypt$...`` del secreto de usuarios (T41).
+- ``oip acceso token <nombre>``: imprime un token nuevo una sola vez y la línea
+  ``nombre:sha256$...`` del secreto de tokens (T41).
 
 Sin lógica propia: arma las dependencias y llama a la configuración (CMP-04), al cargador
 (CMP-08) y al repositorio (CMP-20). Es el **borde** que lee el reloj: sin ``--instante``, el
@@ -40,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import getpass
 import json
 import os
 import sys
@@ -114,6 +121,17 @@ def _analizador() -> argparse.ArgumentParser:
     recalcular.add_argument("id", type=_id_evaluacion)
 
     comandos.add_parser("web", help="arrancar el servicio web de solo lectura (CMP-41)")
+
+    acceso = comandos.add_parser("acceso", help="generar líneas para los secretos del servicio web")
+    acciones_acceso = acceso.add_subparsers(dest="accion", required=True)
+    acceso_contrasena = acciones_acceso.add_parser(
+        "contrasena", help="línea de usuario con su contraseña en scrypt (CTR-12)"
+    )
+    acceso_contrasena.add_argument("usuario")
+    acceso_token = acciones_acceso.add_parser(
+        "token", help="token nuevo para la API y la línea de su hash (CTR-12)"
+    )
+    acceso_token.add_argument("nombre")
     return analizador
 
 
@@ -136,7 +154,9 @@ def _web(
     reloj: Reloj,
     servir: Callable[[object, str, int], None],
     errores: TextIO,
+    secretos: Path,
 ) -> int:
+    from oip.web.acceso import Acceso, ErrorAcceso
     from oip.web.ajustes import AjustesWeb, ErrorAjustes
     from oip.web.app import crear_app
 
@@ -145,8 +165,38 @@ def _web(
     except ErrorAjustes as error:
         print(f"oip: {error}", file=errores)  # solo nombres de variables, sin valores
         return 1
-    # Las consultas (T38, T39) y el acceso (T41) se conectan en sus tareas.
-    servir(crear_app(None, ajustes, None, reloj), ajustes.host, ajustes.puerto)
+    try:
+        acceso = Acceso.desde_archivos(secretos, ajustes, reloj)
+    except ErrorAcceso as error:
+        print(f"oip: {error}", file=errores)  # nombre del archivo, nunca su contenido
+        return 1
+    # Las consultas (T38, T39) se conectan en sus tareas.
+    servir(crear_app(None, ajustes, acceso, reloj), ajustes.host, ajustes.puerto)
+    return 0
+
+
+def _acceso(
+    argumentos: argparse.Namespace,
+    salida: TextIO,
+    errores: TextIO,
+    leer_contrasena: Callable[[str], str],
+) -> int:
+    from oip.web.acceso import ErrorAcceso, generar_token, linea_usuario
+
+    try:
+        if argumentos.accion == "contrasena":
+            contrasena = leer_contrasena("Contraseña: ")
+            if contrasena != leer_contrasena("Repita la contraseña: "):
+                print("oip: las contraseñas no coinciden", file=errores)
+                return 1
+            print(linea_usuario(argumentos.usuario, contrasena), file=salida)
+            return 0
+        token, linea = generar_token(argumentos.nombre)
+    except ErrorAcceso as error:
+        print(f"oip: {error}", file=errores)
+        return 1
+    print(f"Token (se muestra una sola vez): {token}", file=salida)
+    print(linea, file=salida)
     return 0
 
 
@@ -159,6 +209,8 @@ def main(
     errores: TextIO | None = None,
     entorno: Mapping[str, str] | None = None,
     servir: Callable[[object, str, int], None] = _servir_con_uvicorn,
+    secretos: Path = Path("/run/secrets"),
+    leer_contrasena: Callable[[str], str] = getpass.getpass,
 ) -> int:
     """Corre un comando de ``oip``. ``repositorio`` y ``reloj`` se pueden cambiar (pruebas)."""
     fijar_log_de_psycopg()
@@ -169,7 +221,9 @@ def main(
     except SystemExit as fin:
         return 0 if fin.code == 0 else 2
     if argumentos.comando == "web":
-        return _web(os.environ if entorno is None else entorno, reloj, servir, errores)
+        return _web(os.environ if entorno is None else entorno, reloj, servir, errores, secretos)
+    if argumentos.comando == "acceso":
+        return _acceso(argumentos, salida, errores, leer_contrasena)
     try:
         if argumentos.comando == "evaluacion":
             return _recalcular(argumentos.id, repositorio(), salida)
