@@ -493,6 +493,21 @@ def test_un_cursor_alterado_da_400_sin_eco(cliente, cabecera):
     assert cliente.get("/api/v1/evaluaciones", params=otro, headers=cabecera).status_code == 400
 
 
+def test_la_barra_final_no_redirige_ni_con_host_ajeno(lectura, tmp_path, credenciales, cabecera):
+    cliente = TestClient(
+        app_de_prueba(lectura.consultas, tmp_path, credenciales), follow_redirects=False
+    )
+    for cabeceras in ({"Host": "malo.example"}, {"Host": "malo.example", **cabecera}):
+        r = cliente.get("/api/v1/evaluaciones/", headers=cabeceras)
+        assert r.status_code != 307
+        assert not any("malo.example" in v for v in r.headers.values())
+    assert cliente.get("/api/v1/evaluaciones/", headers={"Host": "malo.example"}).status_code in (
+        401,
+        404,
+    )
+    assert cliente.get("/api/v1/evaluaciones/", headers=cabecera).status_code == 404
+
+
 # --- ``oip web`` conecta las consultas -------------------------------------------------------
 
 

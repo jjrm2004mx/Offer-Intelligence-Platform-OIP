@@ -149,7 +149,11 @@ def crear_app(
 ) -> FastAPI:
     """Arma la aplicación. Las dependencias se guardan en ``app.state`` para las rutas."""
     app = FastAPI(
-        docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(exigir_acceso)]
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        redirect_slashes=False,  # la redirección saldría antes del acceso y con el Host del cliente
+        dependencies=[Depends(exigir_acceso)],
     )
     app.state.consultas = consultas
     app.state.ajustes = ajustes
