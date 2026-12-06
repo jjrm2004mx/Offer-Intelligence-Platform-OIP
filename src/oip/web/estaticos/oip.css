@@ -1,1 +1,717 @@
-/* Esqueleto de T40: la hoja de estilos real (tokens de la guía §2) llega con CMP-38. */
+/* Hoja de estilos del tablero de OIP (guía de estilo v1.1; CMP-38).
+   Todo color sale de un token: los literales viven solo en los dos bloques de tokens. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("/estaticos/fuentes/InterVariable-subset.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("/estaticos/fuentes/InterVariable-Italic-subset.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* --- Tokens (guía §2.1 y §2.2), claro --- */
+:root {
+  --background: hsl(0 0% 98%);
+  --foreground: hsl(0 0% 12%);
+  --surface: hsl(0 0% 96%);
+  --border: hsl(0 0% 90%);
+  --accent: hsl(0 0% 94%);
+  --primary: hsl(0 0% 9%);
+  --primary-foreground: hsl(0 0% 100%);
+  --text-secondary: hsl(0 0% 40%);
+  --text-tertiary: hsl(0 0% 44%);
+  --success: hsl(142 64% 28%);
+  --success-soft: hsl(142 50% 94%);
+  --warning: hsl(28 85% 34%);
+  --warning-soft: hsl(40 90% 93%);
+  --danger: hsl(0 70% 42%);
+  --danger-soft: hsl(0 80% 96%);
+  --info: hsl(214 70% 40%);
+  --info-soft: hsl(214 80% 95%);
+  --radius: 1rem;
+}
+
+/* --- Tokens, oscuro --- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: hsl(0 0% 7%);
+    --foreground: hsl(0 0% 92%);
+    --surface: hsl(0 0% 11%);
+    --border: hsl(0 0% 20%);
+    --accent: hsl(0 0% 15%);
+    --primary: hsl(0 0% 96%);
+    --primary-foreground: hsl(0 0% 9%);
+    --text-secondary: hsl(0 0% 68%);
+    --text-tertiary: hsl(0 0% 55%);
+    --success: hsl(142 55% 55%);
+    --success-soft: hsl(142 40% 14%);
+    --warning: hsl(36 90% 60%);
+    --warning-soft: hsl(36 60% 13%);
+    --danger: hsl(0 80% 68%);
+    --danger-soft: hsl(0 50% 15%);
+    --info: hsl(214 85% 68%);
+    --info-soft: hsl(214 50% 15%);
+  }
+}
+
+/* --- Base --- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  line-height: 1.5;
+}
+
+a {
+  color: var(--foreground);
+  text-underline-offset: 0.2em;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+h1 {
+  font-size: 1.5rem;
+}
+
+h2 {
+  font-size: 1.125rem;
+}
+
+h3 {
+  font-size: 1rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* --- Escalas (guía §3) --- */
+.data {
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.data-strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-xs {
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--text-tertiary);
+}
+
+.body-sm {
+  font-size: 0.875rem;
+  line-height: 1.625;
+  color: var(--text-secondary);
+}
+
+.headline-sm {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ausente {
+  color: var(--text-tertiary);
+}
+
+/* --- Estructura --- */
+.contenedor {
+  max-width: 90rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .contenedor {
+    padding: 1.5rem 2rem;
+  }
+}
+
+.encabezado-sitio {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: color-mix(in srgb, var(--background) 85%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+
+.encabezado-sitio .contenedor {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding-block: 0.5rem;
+}
+
+.marca {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.navegacion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  flex: 1;
+}
+
+.navegacion a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  text-decoration: none;
+  color: var(--text-secondary);
+}
+
+.navegacion a[aria-current="page"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.salir {
+  margin: 0;
+}
+
+/* --- Botones --- */
+.boton,
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.boton-primario {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* --- Barra de aviso (guía §6) --- */
+.aviso {
+  border-left: 4px solid var(--info);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.aviso .contenedor {
+  padding-block: 0.5rem;
+}
+
+/* --- Embudo y resumen --- */
+.cabecera-pantalla {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.embudo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.embudo li {
+  display: flex;
+  flex-direction: column;
+}
+
+/* --- Pestañas y vistas --- */
+.pestanas,
+.vistas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.pestanas a,
+.vistas a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  text-decoration: none;
+  color: var(--text-secondary);
+}
+
+.pestanas a[aria-current="page"],
+.vistas a[aria-current="page"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* --- Filtros y chips (guía §5) --- */
+.filtros {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.filtros fieldset {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.filtros legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.chip input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.chip:has(input:checked) {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.chip:has(input:focus-visible) {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+.campos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+select,
+input[type="date"],
+input[type="text"],
+input[type="password"] {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 1rem;
+}
+
+/* --- Tabla densa (guía §6) --- */
+.tabla {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+thead th {
+  padding: 0.625rem 0.75rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+thead th .sub {
+  display: block;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+tbody td {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+tbody tr:hover {
+  background: var(--accent);
+}
+
+td a.producto {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+td .linea {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+td .linea + .linea {
+  color: var(--text-tertiary);
+}
+
+td .relativo {
+  display: block;
+}
+
+.bloque {
+  margin-top: 2rem;
+}
+
+.bloque > h2 {
+  margin-bottom: 0.75rem;
+}
+
+.vacio {
+  margin: 1.5rem 0;
+  padding: 1.5rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+}
+
+.paginacion {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+/* --- Insignias (guía §6 y §7) --- */
+.ins {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.ins-neutra {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+
+.ins-exito {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.ins-aviso {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.ins-peligro {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ins-info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.ins-estrella::before {
+  content: "\2605";
+}
+
+.ins-alerta::before {
+  content: "\26A0";
+}
+
+/* Nivel: escala monocroma por intensidad (guía §7.1). */
+.nivel-1 {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.nivel-1::before {
+  content: "\26A1";
+}
+
+.nivel-2 {
+  background: color-mix(in srgb, var(--foreground) 75%, transparent);
+  color: var(--primary-foreground);
+}
+
+.nivel-3 {
+  border: 2px solid var(--foreground);
+  color: var(--foreground);
+}
+
+.nivel-4 {
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.atenuado {
+  opacity: 0.7;
+}
+
+/* --- Detalle --- */
+.migas {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 0.5rem;
+}
+
+.tarjeta {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+@media (min-width: 640px) {
+  .tarjeta {
+    padding: 1.5rem;
+  }
+}
+
+.insignias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+
+dl.datos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+dl.datos dt {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+dl.datos dd {
+  margin: 0;
+  text-align: right;
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.rejilla {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 768px) {
+  .rejilla-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.canal-elegido {
+  border: 2px solid var(--foreground);
+}
+
+.lista-plana {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+/* --- Entrar y errores --- */
+.centrado {
+  max-width: 28rem;
+  margin: 0 auto;
+}
+
+/* --- Móvil (guía §8): la tabla se ve como tarjetas, sin scroll horizontal --- */
+@media (max-width: 767px) {
+  .tabla {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  table,
+  tbody,
+  tr,
+  td {
+    display: block;
+    width: 100%;
+  }
+
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  tbody tr {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.375rem 0;
+    border-bottom: 0;
+    text-align: right;
+  }
+
+  tbody td::before {
+    content: attr(data-encabezado);
+    flex: none;
+    max-width: 45%;
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-tertiary);
+  }
+
+  td .linea {
+    justify-content: flex-end;
+  }
+}

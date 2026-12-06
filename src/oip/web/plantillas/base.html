@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"allowEval": false, "includeIndicatorStyles": false, "selfRequestsOnly": true}'>
+<title>{% block titulo %}OIP{% endblock %} · OIP</title>
+<link rel="stylesheet" href="/estaticos/oip.css">
+<script src="/estaticos/htmx.min.js" defer></script>
+</head>
+<body>
+<header class="encabezado-sitio">
+<div class="contenedor">
+<span class="marca">OIP</span>
+<nav class="navegacion" aria-label="Principal">
+<a href="/oportunidades"{% if activa == "oportunidades" %} aria-current="page"{% endif %}>{{ titulos["oportunidades"] }}</a>
+</nav>
+<form class="salir" method="post" action="/salir"><button type="submit">Salir</button></form>
+</div>
+</header>
+{% if aviso %}
+<div class="aviso" role="status"><div class="contenedor">{{ aviso }}</div></div>
+{% endif %}
+<main class="contenedor">
+{% block contenido %}{% endblock %}
+</main>
+</body>
+</html>
