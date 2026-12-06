@@ -7,3 +7,6 @@
 *.network text eol=lf
 *.volume text eol=lf
 .githooks/* text eol=lf
+# Archivos de terceros con huella SHA-256 en VENDOR.md: ninguna conversión de fin de línea.
+src/oip/web/estaticos/htmx.min.js -text
+src/oip/web/estaticos/fuentes/* -text

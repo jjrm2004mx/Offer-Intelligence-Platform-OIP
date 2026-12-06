@@ -1,0 +1,22 @@
+<div class="pestanas" role="group" aria-label="Pestañas">
+{% for p in pestanas %}
+<a href="{{ p.href }}"{% if p.activa %} aria-current="page"{% endif %}>{{ p.texto }}</a>
+{% endfor %}
+</div>
+<div class="vistas" role="group" aria-label="Vista">
+{% for v in vistas %}
+<a href="{{ v.href }}"{% if v.activa %} aria-current="page"{% endif %}>{{ v.texto }}</a>
+{% endfor %}
+<a class="boton" href="{{ exportar }}">Exportar CSV</a>
+</div>
+{% with tabla = principal, id_tabla = "tabla-evaluaciones" %}
+{% include "_tabla_evaluaciones.html" %}
+{% endwith %}
+{% if ya_no %}
+<section class="bloque" aria-labelledby="ya-no-recomendadas">
+<h2 id="ya-no-recomendadas">Ya no recomendadas</h2>
+{% with tabla = ya_no, id_tabla = "tabla-ya-no-recomendadas" %}
+{% include "_tabla_evaluaciones.html" %}
+{% endwith %}
+</section>
+{% endif %}

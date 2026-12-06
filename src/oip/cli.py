@@ -190,7 +190,11 @@ def _web(
         return 1
     consultas = ConsultasLecturaPostgres(motor, config, config.contenido.general.timezone)
     try:
-        servir(crear_app(consultas, ajustes, acceso, reloj), ajustes.host, ajustes.puerto)
+        servir(
+            crear_app(consultas, ajustes, acceso, reloj, zona=config.contenido.general.timezone),
+            ajustes.host,
+            ajustes.puerto,
+        )
     finally:
         consultas.cerrar()
     return 0

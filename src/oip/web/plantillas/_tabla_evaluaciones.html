@@ -1,0 +1,37 @@
+{% from "_macros.html" import pieza %}
+{% if not tabla.filas %}
+<p class="vacio">{{ tabla.vacio }}</p>
+{% else %}
+<div class="tabla">
+<table id="{{ id_tabla }}">
+<thead>
+<tr>
+{% for c in tabla.titulos %}
+<th scope="col" class="th" data-clave="{{ c.clave }}"{% if c.aria_sort %} aria-sort="{{ c.aria_sort }}"{% endif %}>{{ c.encabezado }}{% for s in c.subs %}<span class="sub">{{ s }}</span>{% endfor %}</th>
+{% endfor %}
+</tr>
+</thead>
+<tbody>
+{% for fila in tabla.filas %}
+<tr>
+{% for c in fila %}
+<td data-encabezado="{{ c.encabezado }}"{% if c.clase %} class="{{ c.clase }}"{% endif %}>
+{% if c.grupo %}
+<span class="linea">{{ pieza(c.partes[0]) }}</span>
+<span class="linea">{% for p in c.partes[1:] %}<span class="num">{{ pieza(p) }}</span>{% endfor %}</span>
+{% else %}
+{{ pieza(c.partes[0]) }}
+{% endif %}
+</td>
+{% endfor %}
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
+{% if tabla.siguiente %}
+<div class="paginacion">
+<a class="boton" rel="next" href="{{ tabla.siguiente }}" hx-get="{{ tabla.siguiente }}" hx-target="#resultados" hx-push-url="true">Siguiente</a>
+</div>
+{% endif %}

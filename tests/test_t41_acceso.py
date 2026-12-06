@@ -84,7 +84,7 @@ def app(tmp_path, secretos_generados, reloj):
     ajustes = AjustesWeb.desde_entorno(ENTORNO)
     acceso = Acceso.desde_archivos(tmp_path, ajustes, reloj)
     app = crear_app(object(), ajustes, acceso, reloj)
-    app.add_api_route("/oportunidades", lambda: {"ok": True})
+    app.add_api_route("/pantalla-de-prueba", lambda: {"ok": True})
     app.add_api_route("/api/v1/prueba", lambda: {"ok": True})
     app.add_api_route("/api/v1/otra", lambda: {"ok": True}, methods=["POST"])
     return app
@@ -135,7 +135,7 @@ def test_ninguna_ruta_responde_sin_credenciales(app, cliente):
 
 
 def test_html_sin_cookie_redirige_y_la_api_da_401(cliente):
-    html = cliente.get("/oportunidades")
+    html = cliente.get("/pantalla-de-prueba")
     assert html.status_code == 303
     assert html.headers["location"] == "/entrar"
     api = cliente.get("/api/v1/prueba")
@@ -161,7 +161,7 @@ def test_contrasena_correcta_pone_la_cookie_y_abre_las_rutas(cliente, registro):
     for atributo in ("httponly", "samesite=strict", "path=/", "max-age=43200"):
         assert atributo in cookie
     assert "secure" not in cookie
-    assert cliente.get("/oportunidades").status_code == 200
+    assert cliente.get("/pantalla-de-prueba").status_code == 200
     assert cliente.get("/api/v1/prueba").status_code == 200
     (linea,) = registro()
     assert linea["evento"] == "acceso_concedido"
@@ -208,12 +208,12 @@ def test_el_formulario_exige_su_tipo_y_un_tamano_razonable(cliente):
 def test_la_sesion_vence_a_las_horas_del_ajuste(cliente, reloj, registro):
     _entrar(cliente)
     reloj.avanzar(hours=11, minutes=59)
-    assert cliente.get("/oportunidades").status_code == 200
+    assert cliente.get("/pantalla-de-prueba").status_code == 200
     reloj.avanzar(minutes=1)
-    respuesta = cliente.get("/oportunidades")
+    respuesta = cliente.get("/pantalla-de-prueba")
     assert respuesta.status_code == 303
     assert registro()[-1]["causa"] == "sesion_vencida"
-    assert cliente.get("/oportunidades").status_code == 303
+    assert cliente.get("/pantalla-de-prueba").status_code == 303
 
 
 def test_salir_borra_la_sesion(cliente, registro):
@@ -222,13 +222,13 @@ def test_salir_borra_la_sesion(cliente, registro):
     assert respuesta.status_code == 303
     assert respuesta.headers["location"] == "/entrar"
     assert "oip_sesion" in respuesta.headers["set-cookie"]
-    assert cliente.get("/oportunidades").status_code == 303
+    assert cliente.get("/pantalla-de-prueba").status_code == 303
     assert [x["evento"] for x in registro()][:2] == ["acceso_concedido", "salida"]
 
 
 def test_una_cookie_inventada_es_sesion_vencida(cliente, registro):
     cliente.cookies.set("oip_sesion", "inventada")
-    assert cliente.get("/oportunidades").status_code == 303
+    assert cliente.get("/pantalla-de-prueba").status_code == 303
     assert registro()[-1]["causa"] == "sesion_vencida"
 
 
@@ -288,7 +288,7 @@ def test_origin_ajeno_da_403_y_se_registra(cliente, registro):
     for origen in ("http://sitio-ajeno.example", "null"):
         assert _entrar(cliente, Origin=origen).status_code == 403
     assert [x["causa"] for x in registro()] == ["origen_invalido"] * 2
-    assert cliente.get("/oportunidades").status_code == 303  # no se abrió sesión
+    assert cliente.get("/pantalla-de-prueba").status_code == 303  # no se abrió sesión
 
 
 def test_origin_propio_o_ausente_pasa(cliente):
@@ -300,7 +300,7 @@ def test_salir_con_origin_ajeno_da_403(cliente):
     assert (
         cliente.post("/salir", headers={"Origin": "http://sitio-ajeno.example"}).status_code == 403
     )
-    assert cliente.get("/oportunidades").status_code == 200
+    assert cliente.get("/pantalla-de-prueba").status_code == 200
 
 
 # --- Tokens -----------------------------------------------------------------------------
@@ -328,7 +328,7 @@ def test_cada_causa_se_registra_con_sus_campos_y_sin_credenciales(cliente, token
     cliente.get(f"/api/v1/prueba?{CONSULTA}")  # sin_credencial
     cliente.get(f"/api/v1/prueba?{CONSULTA}", headers={"Authorization": f"Bearer {mala}"})
     cliente.cookies.set("oip_sesion", "vieja")
-    cliente.get(f"/oportunidades?{CONSULTA}")  # sesion_vencida
+    cliente.get(f"/pantalla-de-prueba?{CONSULTA}")  # sesion_vencida
     cliente.cookies.clear()
     _entrar(cliente, usuario="intruso", clave=CLAVE_MALA, Origin="http://sitio-ajeno.example")
     for _ in range(INTENTOS):

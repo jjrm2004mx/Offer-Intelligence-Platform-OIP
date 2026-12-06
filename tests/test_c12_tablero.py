@@ -8,6 +8,7 @@ corre con ``memoria`` y, bajo ``integracion``, con PostgreSQL (``OIP_TEST_DATABA
 
 import csv
 import io
+from html.parser import HTMLParser
 
 import pytest
 from fastapi.testclient import TestClient
@@ -88,3 +89,81 @@ def test_el_csv_de_revision_manual_y_de_solo_referencia(api):
     assert filas[0][encabezados.index("Nivel calculado")] == "Muy recomendable"
     encabezados, *filas = _csv(api, "/api/v1/evaluaciones", resultado="SOLO_REFERENCIA")
     assert encabezados == encabezados_csv(COLUMNAS_EVALUACIONES) and len(filas) == 1
+
+
+# --- La pantalla (T43) -----------------------------------------------------------------------
+
+
+class _LectorDeTabla(HTMLParser):
+    """Los enlaces ``/evaluaciones/<id>`` en orden y los encabezados de la primera tabla."""
+
+    def __init__(self):
+        super().__init__()
+        self.enlaces: list[str] = []
+        self.encabezados: list[tuple[str, list[str]]] = []
+        self._tablas = 0
+        self._en_th = False
+        self._en_sub = False
+
+    def handle_starttag(self, etiqueta, atributos):
+        atributos = dict(atributos)
+        if etiqueta == "table":
+            self._tablas += 1
+        elif etiqueta == "a" and atributos.get("href", "").startswith("/evaluaciones/"):
+            self.enlaces.append(atributos["href"].removeprefix("/evaluaciones/"))
+        elif etiqueta == "th" and self._tablas == 1:
+            self._en_th = True
+            self.encabezados.append(("", []))
+        elif etiqueta == "span" and self._en_th and atributos.get("class") == "sub":
+            self._en_sub = True
+            self.encabezados[-1][1].append("")
+
+    def handle_endtag(self, etiqueta):
+        if etiqueta == "th":
+            self._en_th = False
+        elif etiqueta == "span":
+            self._en_sub = False
+
+    def handle_data(self, datos):
+        if not self._en_th:
+            return
+        principal, subs = self.encabezados[-1]
+        if self._en_sub:
+            subs[-1] += datos
+        else:
+            self.encabezados[-1] = (principal + datos, subs)
+
+    def planos(self) -> list[str]:
+        """Hoja suelta: su texto; grupo: ``<grupo> <sub>`` por cada subcolumna."""
+        resultado = []
+        for principal, subs in self.encabezados:
+            principal = principal.strip()
+            resultado += [f"{principal} {s.strip()}" for s in subs] if subs else [principal]
+        return resultado
+
+
+def _pantalla(api, **params):
+    r = api.get("/oportunidades", params={**AL_PARAMS, **params})
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    lector = _LectorDeTabla()
+    lector.feed(r.text)
+    return lector
+
+
+@pytest.mark.scenario("C12")
+def test_la_pantalla_oportunidades_muestra_b1_antes_que_b2(api):
+    assert _pantalla(api, resultado="NIVEL_ASIGNADO").enlaces[:2] == [str(B1), str(B2)]
+
+
+@pytest.mark.scenario("C12")
+def test_la_pantalla_solo_referencia_muestra_b7(api):
+    assert _pantalla(api, resultado="SOLO_REFERENCIA").enlaces == [str(B7)]
+
+
+@pytest.mark.scenario("C12")
+def test_los_encabezados_de_la_pantalla_son_los_del_csv(api):
+    filtro = {"resultado": "NIVEL_ASIGNADO"}
+    esperados = encabezados_csv(COLUMNAS_EVALUACIONES)
+    assert _pantalla(api, **filtro).planos() == esperados
+    assert _csv(api, "/api/v1/evaluaciones", **filtro)[0] == esperados

@@ -179,8 +179,8 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **Depende de:** T42. **Estimación:** 8 h.
 - **DoD:** común; capturas de pantalla (escritorio y 375 px) en el PR.
 
-- [ ] 43.1 Escribir la base visual (`base.html`, `oip.css`, HTMX y fuente) y verificar cabeceras, CSP sin errores y la lista de la guía §13
-- [ ] 43.2 Escribir Oportunidades y Detalle y verificar C12 en pantalla y las pruebas de vistas
+- [x] 43.1 Escribir la base visual (`base.html`, `oip.css`, HTMX y fuente) y verificar cabeceras, CSP sin errores y la lista de la guía §13
+- [x] 43.2 Escribir Oportunidades y Detalle y verificar C12 en pantalla y las pruebas de vistas
 
 ## 44. T44 — Revisión manual y Cargas (`tablero`)
 
