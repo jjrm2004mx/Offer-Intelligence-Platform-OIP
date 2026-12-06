@@ -4,11 +4,10 @@ DEC-198), la demanda local baja que cierra la venta local (RN-017), las invarian
 registro por estado del canal (decisión 14 del #34; REQ §3.2.1, §3.2.2; DEC-224 a) y el canal
 con 0 unidades sin nivel (DEC-285). Escenarios B3, B22, B23 y B29.
 
-Los datos y los resultados esperados se copian de REQ-2026-0001 v2.9 (§5), no del código. Los
-fixtures son propios (no se importan los del developer). B3 y B29: con la lectura vigente del
-mínimo de 60 días de Amazon (incluye el día evaluado; DEC-287), "hoy Amazon con botón de
-compra" y "sin mínimo de 60 días" no se pueden dar a la vez; el castigo del REQ queda en
-``xfail(strict=True)`` y una prueba aparte fija, con números, lo que da la lectura vigente.
+Los datos y los resultados esperados se copian de REQ-2026-0001 v2.9 (§5), no del código; B3 y
+B29 siguen el REQ v2.10 (DEC-334, que cierra DEC-287 y DEC-307): el botón de compra de Amazon de
+hoy es su mínimo de 60 días (S-01), el castigo local da $0 y el ajustado −$14.22 (B3) y −$9.12
+(B29). Los fixtures son propios (no se importan los del developer).
 
 Fixtures sintéticos: comercios ficticios de example.com y las sucursales de
 ``config_tienda_prueba``; ninguna prueba abre una URL. Instante explícito, sin reloj.
@@ -500,34 +499,15 @@ def test_b29_tester_sin_historial_y_margen_negativo_descartada():
 
 
 @pytest.mark.scenario("B29")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "DEC-287 (mismo patrón que B3 y B15): B29 toma los datos de B2 (botón de compra $149 "
-        "hoy) y pide 'sin mínimo de 60 días'; con la lectura vigente el mínimo es $149, el "
-        "castigo local da $0 y el ajustado -$9.12. Pendiente de la versión nueva del REQ "
-        "(issue #34, T18-2)."
-    ),
-)
-def test_b29_tester_castigo_del_req_sin_minimo_de_60_dias():
-    """REQ B29: sin mínimo → castigo 10% × 85.50 = $8.55 → ajustado −$17.67 (−20.8%)."""
-    registro = motor.evaluar(_contexto_b29())
-    local = _canal(registro, Canal.LOCAL)
-    assert registro.referencias.minimo_60_dias_amazon is None
-    assert local.castigo == D("8.55")
-    assert local.margen_ajustado == D("-17.67")
-    assert _pct(local.margen_ajustado_pct) == "-20.8"
-
-
-@pytest.mark.scenario("B29")
-def test_b29_tester_lectura_vigente_del_minimo_fija_t18_2():
-    """Evidencia de T18-2 (#34): con la lectura vigente (el mínimo incluye el día evaluado,
-    DEC-287) el mínimo de 60 días es el botón de compra de hoy, $149; 85.50 < 149 → castigo
-    $0 y ajustado = neto −$9.12, no −$17.67. El resultado y los motivos no cambian."""
+def test_b29_tester_castigo_del_req_con_el_minimo_de_hoy():
+    """REQ v2.10 B29 (DEC-334): el botón de compra de hoy ($149) es el único en los 60 días,
+    así que es el mínimo (S-01); 85.50 no pasa de 149 → castigo $0 → ajustado −$9.12
+    (−10.7%)."""
     registro = motor.evaluar(_contexto_b29())
     assert registro.referencias.minimo_60_dias_amazon == D("149.00")
     local = _canal(registro, Canal.LOCAL)
     assert (local.castigo, local.margen_ajustado) == (D("0.00"), D("-9.12"))
+    assert _pct(local.margen_ajustado_pct) == "-10.7"
 
 
 # =========================================================================================
@@ -615,25 +595,10 @@ def test_b3_tester_lampara_descartada_mercado_ya_barato_y_margen_negativo():
 
 
 @pytest.mark.scenario("B3")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "DEC-287: el 'Dado' de B3 (hoy solo Amazon $22 y sin mínimo de 60 días) se corrige en "
-        "una versión nueva del REQ; con la lectura vigente el mínimo es $22 y el castigo local "
-        "da $0 (ajustado -$14.22)."
-    ),
-)
-def test_b3_tester_castigo_del_req_sin_minimo_de_60_dias():
-    """REQ B3: castigo 10% × 16.83 = $1.68 → ajustado −$15.90."""
-    local = _canal(motor.evaluar(_contexto_b3()), Canal.LOCAL)
-    assert local.castigo == D("1.68")
-    assert local.margen_ajustado == D("-15.90")
-
-
-@pytest.mark.scenario("B3")
-def test_b3_tester_lectura_vigente_del_minimo():
-    """Con la lectura vigente (DEC-287) el mínimo es el botón de compra de hoy, $22; 16.83 <
-    22 → castigo $0 y ajustado = neto −$14.22. Sigue negativo: resultado y motivos iguales."""
+def test_b3_tester_castigo_del_req_con_el_minimo_de_hoy():
+    """REQ v2.10 B3 (DEC-334): el botón de compra de hoy ($22) es el único en los 60 días, así
+    que es el mínimo (S-01); 16.83 no pasa de 22 → castigo $0 → ajustado −$14.22. Sigue
+    negativo: resultado y motivos iguales."""
     registro = motor.evaluar(_contexto_b3())
     assert registro.referencias.minimo_60_dias_amazon == D("22.00")
     local = _canal(registro, Canal.LOCAL)

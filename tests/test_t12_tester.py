@@ -16,11 +16,10 @@ example.com; la ficha de Amazon es el comercio ``amazon`` de la base con una URL
 nadie abre. Instante explícito en ``America/Tijuana`` (PAR-01), sin reloj, sin red y sin
 aleatoriedad.
 
-B15 tiene una contradicción abierta (issue #34, comentario 7177510987): con la lectura vigente
-de ``minimo_60_dias_amazon`` (cuenta el botón de compra de hoy, como exigen B2 b y B9 b) y el
-botón de compra de $149 de hoy, el mínimo de 60 días siempre existe. La regla S-05 se prueba
-como unidad; el escenario de punta a punta queda en ``xfail(strict=True)`` hasta que Jesús
-decida, sin debilitar la aserción.
+B15 sigue el REQ v2.10 (DEC-334, que cierra la contradicción del issue #34, comentario
+7177510987): el producto no está en Amazon, Amazon queda cerrado con ``SIN PRECIO DE VENTA EN
+AMAZON`` y S-05 se comprueba de punta a punta en la venta local. La regla S-05 también se
+prueba como unidad en los dos canales.
 """
 
 from __future__ import annotations
@@ -67,11 +66,6 @@ from oip.evaluacion.contexto import (
 D = Decimal
 TIJUANA = ZoneInfo("America/Tijuana")
 INSTANTE = dt.datetime(2026, 11, 16, 14, 0, tzinfo=TIJUANA)  # día 0 de B2
-
-URL_B15_34 = (
-    "https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/issues/34"
-    "#issuecomment-7177510987"
-)
 
 # --- Configuración: base de los escenarios + sucursales sintéticas ------------------------
 # Para las pruebas del techo se agrega una ciudad FUERA de la zona de venta local (PAR-09,
@@ -274,14 +268,12 @@ def _ficha(
     )
 
 
-def _fichas_b2(*, con_minimo_139: bool = True, categoria: str = "tools") -> list:
+def _fichas_b2(*, categoria: str = "tools") -> list:
     """Ficha de Amazon de B2: botón de compra hoy $149 (hace 2 h); mínimo de 60 días $139
     (botón de compra del día −40); ranking 8,500 (promedio de 7 días, días −6 a 0) y hace 30
     días 8,000 (días −36 a −30); 9 vendedores y 300 comprados en la ficha más reciente. Las
     fichas de ranking no traen botón de compra, para no sumar al precio habitual."""
-    fichas = []
-    if con_minimo_139:
-        fichas.append(_ficha(_hace(dias=40), buy_box="139.00", rank=None, categoria=categoria))
+    fichas = [_ficha(_hace(dias=40), buy_box="139.00", rank=None, categoria=categoria)]
     fichas += [_ficha(_hace(dias=d), rank=8000, categoria=categoria) for d in range(36, 29, -1)]
     fichas += [_ficha(_hace(dias=d), rank=8500, categoria=categoria) for d in range(6, 0, -1)]
     fichas.append(_ficha(_hace(2), buy_box="149.00", categoria=categoria))
@@ -579,8 +571,9 @@ def _insumos(canal: Canal, precio: str, costo_venta: str, tasa: str, perdida: st
 @pytest.mark.scenario("B15")
 def test_b15_castigo_sin_minimo_es_10_por_ciento_del_precio_del_canal():
     """S-05 y RN-005 §11: sin mínimo de 60 días, castigo = 10% del precio de venta del
-    canal (PAR-11 ``without_minimum_pct``). B15: 10% × 149 = $14.90; 10% × 116.10 =
-    11.61 → $11.61."""
+    canal (PAR-11 ``without_minimum_pct``). B15 (local): 10% × 116.10 = 11.61 → $11.61. En
+    Amazon, 10% × 149 = $14.90 solo como unidad: con la configuración base no se da de punta a
+    punta (DEC-334 c)."""
     castigo = PARAMS.amazon.drop_penalty
     assert castigo.without_minimum_pct == D("10")
     assert rentabilidad.castigo_por_baja(D("149.00"), None, castigo) == D("14.90")
@@ -589,8 +582,9 @@ def test_b15_castigo_sin_minimo_es_10_por_ciento_del_precio_del_canal():
 
 @pytest.mark.scenario("B15")
 def test_b15_margenes_sin_minimo_por_canal():
-    """B15 con los insumos de B2 y sin mínimo: Amazon ajustado 27.53 − 5.22 − 14.90 =
-    $7.41; local 21.48 − 0 − 11.61 = $9.87 (11.6%). Los dos < $10 (mínimo por unidad)."""
+    """Insumos de B2 sin mínimo, como unidad: local 21.48 − 0 − 11.61 = $9.87 (11.6%), los
+    números de B15; Amazon 27.53 − 5.22 − 14.90 = $7.41, que con la configuración base no se
+    da de punta a punta (DEC-334 c). Los dos < $10 (mínimo por unidad)."""
     castigo = PARAMS.amazon.drop_penalty
     a = rentabilidad.calcular_margenes(
         _insumos(Canal.AMAZON, "149.00", "36.35", "7", "50"), COMPRA_B2, None, castigo
@@ -619,27 +613,26 @@ def test_b15_margenes_sin_minimo_por_canal():
 
 
 @pytest.mark.scenario("B15")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Contradicción abierta en B15 (#34): con el botón de compra de $149 de hoy, la "
-        "lectura vigente de minimo_60_dias_amazon (B2 b, B9 b) siempre da mínimo y el "
-        "castigo sale $0; Jesús decide entre tres opciones. " + URL_B15_34
-    ),
-)
 def test_b15_de_punta_a_punta():
-    """REQ §5 B15: "los datos de B2, sin mínimo de 60 días en Amazon". Fixture coherente con
-    la lectura vigente: se quita el botón de compra de $139 del día −40 (el único dato del
-    mínimo en los 60 días anteriores) y se conserva el de hoy ($149), que B2 necesita para la
-    venta esperada y el mercado hoy. Esperado del REQ: Amazon castigo $14.90, ajustado $7.41;
-    local castigo $11.61, ajustado $9.87 (11.6%); los dos < $10 → SIN_NIVEL."""
-    registro = motor.evaluar(_contexto(fichas=_fichas_b2(con_minimo_139=False)))
+    """REQ v2.10 §5 B15 (DEC-334): los datos de B2, salvo que el producto no está en Amazon
+    (sin ficha: sin botón de compra, ranking, vendedores ni mínimo de 60 días); precio
+    habitual $149 de las observaciones de las tiendas; mercado hoy $152. Esperado: Amazon
+    cerrado con SIN PRECIO DE VENTA EN AMAZON (como B28 a), sin margen; local venta $116.10,
+    neto $21.48, castigo 10% × 116.10 = $11.61 (S-05), ajustado $9.87 (11.6%) < $10 →
+    SIN_NIVEL."""
+    registro = motor.evaluar(_contexto(fichas=[]))
     assert registro.referencias is not None
+    assert registro.referencias.precio_habitual == D("149")
+    assert registro.referencias.precio_mercado_hoy == D("152")
     assert registro.referencias.minimo_60_dias_amazon is None
     a = _canal(registro, Canal.AMAZON)
-    assert a.castigo == D("14.90")
-    assert a.margen_ajustado == D("7.41")
+    assert a.estado is EstadoCanal.CERRADO
+    assert CausaCanalCerrado.SIN_PRECIO_DE_VENTA_EN_AMAZON in a.causas_cerrado
+    assert (a.margen_neto, a.castigo, a.margen_ajustado) == (None, None, None)
     loc = _canal(registro, Canal.LOCAL)
+    assert loc.estado is EstadoCanal.DISPONIBLE
+    assert loc.precio_venta == D("116.10")
+    assert loc.margen_neto == D("21.48")
     assert loc.castigo == D("11.61")
     assert loc.margen_ajustado == D("9.87")
     assert _pct(loc.margen_ajustado_pct) == "11.6 %"

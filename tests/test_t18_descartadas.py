@@ -4,11 +4,9 @@ que cierra la venta local (RN-017), las invariantes del registro por estado del 
 (decisión 14 del #34; REQ §3.2.1, §3.2.2; DEC-224 a) y el canal con 0 unidades sin nivel
 (DEC-285). Escenarios B3, B22, B23 y B29.
 
-B3 de punta a punta: su "Dado" ("hoy solo Amazon $22" y "sin mínimo de 60 días") no se puede
-armar con la lectura vigente del mínimo, que incluye el día evaluado (DEC-287). Se prueba todo
-lo que no depende del mínimo; el castigo local de $1.68 y el ajustado de −$15.90 quedan en
-``xfail(strict=True)``. Con el mínimo de $22 el castigo da $0 y el ajustado −$14.22, que sigue
-siendo negativo, así que el resultado y los motivos de B3 no cambian.
+B3 y B29 siguen el REQ v2.10 (DEC-334, que cierra DEC-287 y DEC-307): el botón de compra de
+Amazon de hoy es su mínimo de 60 días (S-01), así que el castigo local da $0 y el ajustado
+−$14.22 (B3) y −$9.12 (B29); el resultado y los motivos no cambian.
 
 Fixtures sintéticos: comercios ficticios con dominios de example.com y las sucursales de
 ``config_tienda_prueba``; ninguna prueba abre una URL. Instante explícito, sin reloj.
@@ -70,19 +68,6 @@ _URL = {
     TIENDA_PRUEBA_2: "https://otra.example.com/p/18",
     "amazon": "https://amazon.example.com/dp/T18",
 }
-
-_DEC_287 = (
-    "DEC-287: el 'Dado' de B3 (hoy solo Amazon $22 y sin mínimo de 60 días) se corrige en una "
-    "versión nueva del REQ; con la lectura vigente el mínimo es $22 y el castigo local da $0 "
-    "(ajustado -14.22). "
-    "https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/issues/34"
-    "#issuecomment-7177510987"
-)
-_DEC_287_B29 = (
-    "Mismo patrón que B3 y B15 (DEC-287): B29 toma los datos de B2 (botón de compra $149 hoy) "
-    "y pide 'sin mínimo de 60 días'; con la lectura vigente el mínimo es $149 y el castigo "
-    "local da $0 (ajustado -9.12). Reportado en el issue #34 para Jesús."
-)
 
 
 def _momento(dias: int = 0, horas_antes: int = 0) -> dt.datetime:
@@ -339,8 +324,8 @@ def _historial_b29():
 
 def _fichas_b29():
     """Como B2 hoy (botón de compra $149, 9 vendedores, 300 comprados), con ranking 200,000 los
-    7 días que terminan hoy; los días anteriores, sin botón de compra. Con la lectura vigente
-    el mínimo de 60 días es el $149 de hoy (DEC-287)."""
+    7 días que terminan hoy; los días anteriores, sin botón de compra. El mínimo de 60 días es
+    el $149 de hoy (S-01; REQ v2.10, DEC-334)."""
     fichas = [
         _ficha_b2("149.00", _momento(horas_antes=2), rankMain=200_000, sellersNew=9,
                   boughtLastMonth=300)
@@ -385,16 +370,15 @@ def test_b29_sin_historial_y_margen_negativo_descartada():
 
 
 @pytest.mark.scenario("B29")
-@pytest.mark.xfail(strict=True, reason=_DEC_287_B29)
-def test_b29_castigo_local_sin_minimo_de_60_dias():
-    """B29: "sin mínimo de 60 días" → castigo 10% × 85.50 = $8.55 → ajustado −$17.67
-    (−20.8%)."""
+def test_b29_castigo_local_con_el_minimo_de_hoy():
+    """REQ v2.10 B29: el botón de compra de hoy ($149) es el mínimo de 60 días → castigo $0
+    (85.50 no pasa de 149) → ajustado −$9.12 (−10.7%)."""
     registro = motor.evaluar(_contexto_b29())
-    assert registro.referencias.minimo_60_dias_amazon is None
+    assert registro.referencias.minimo_60_dias_amazon == D("149.00")
     local = _canal(registro, Canal.LOCAL)
-    assert local.castigo == D("8.55")
-    assert local.margen_ajustado == D("-17.67")
-    assert _pct(local.margen_ajustado_pct) == "-20.8"
+    assert local.castigo == D("0.00")
+    assert local.margen_ajustado == D("-9.12")
+    assert _pct(local.margen_ajustado_pct) == "-10.7"
 
 
 # =========================================================================================
@@ -485,12 +469,14 @@ def test_b3_lampara_descartada_por_mercado_ya_barato_y_margen_negativo():
 
 
 @pytest.mark.scenario("B3")
-@pytest.mark.xfail(strict=True, reason=_DEC_287)
-def test_b3_castigo_local_sin_minimo_de_60_dias():
-    """B3: "sin mínimo de 60 días" → castigo 10% × 16.83 = $1.68 → ajustado −$15.90."""
-    local = _canal(motor.evaluar(_contexto_b3()), Canal.LOCAL)
-    assert local.castigo == D("1.68")
-    assert local.margen_ajustado == D("-15.90")
+def test_b3_castigo_local_con_el_minimo_de_hoy():
+    """REQ v2.10 B3: el botón de compra de hoy ($22) es el mínimo de 60 días → castigo $0
+    (16.83 no pasa de 22) → ajustado −$14.22."""
+    registro = motor.evaluar(_contexto_b3())
+    assert registro.referencias.minimo_60_dias_amazon == D("22.00")
+    local = _canal(registro, Canal.LOCAL)
+    assert local.castigo == D("0.00")
+    assert local.margen_ajustado == D("-14.22")
 
 
 # =========================================================================================

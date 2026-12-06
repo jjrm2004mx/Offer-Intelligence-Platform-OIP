@@ -10,24 +10,24 @@ Resultado de cada evaluación de la parte B: todos los motivos, el motivo princi
 El sistema SHALL reunir todos los motivos de §3.2.3 y decidir el resultado con la precedencia DESCARTADA > SOLO_REFERENCIA > REVISION_MANUAL > nivel; el motivo principal MUST ser el primero que aplique en el orden de §3.2.3. Todos los motivos se guardan en el registro de evaluación, con los datos de REQ §7 (RN-009 v2; S-18; DEC-198).
 
 #### Scenario: B3 — Lámpara → descartada
-- **GIVEN** Walmart en línea, hogar e iluminación, 0.8 kg, código confirmado, $20.00 con tachado $200.00; precio típico de Walmart en 60 días $25 (historial suficiente); precio habitual $22; hoy solo Amazon $22; sin mínimo de 60 días en Amazon; ranking 420,000, 6 vendedores; sin estimado local de Jesús y **sin comparables locales**
+- **GIVEN** Walmart en línea, hogar e iluminación, 0.8 kg, código confirmado, $20.00 con tachado $200.00; precio típico de Walmart en 60 días $25 (historial suficiente); precio habitual $22; hoy solo Amazon $22 (botón de compra); en los 60 días no hay otra ficha de Amazon con botón de compra, así que el mínimo de 60 días en Amazon es **$22** (incluye el día evaluado, S-01); ranking 420,000, 6 vendedores; sin estimado local de Jesús y **sin comparables locales**
 - **WHEN** se evalúa
 - **THEN** anunciado 90.0%; `PRECIO ANTES INFLADO` (200 > 37.50); real **9.1%** → `MERCADO YA BARATO`
 - **AND** calidad **Descuento cuestionable**
 - **AND** compra $21.55. Neto Amazon (informativo): comisión $3.30 + envío $8 + empaque $1 → **−$11.85**. Neto local: 22 × 85% = $18.70 → $16.83 → **−$14.22**
 - **AND** marca `DEMANDA INSUFICIENTE EN AMAZON` (420,000 > 168,440) → Amazon cerrado
-- **AND** venta local disponible, sin techo (marca `SIN COMPARABLES LOCALES`, RN-016 §11): ajustado aunque no haya descuento real (EXT-004): castigo 10% × 16.83 = **$1.68** (sin mínimo de 60 días) → **−$15.90**. No se calculan unidades, días, rendimiento ni nivel
+- **AND** venta local disponible, sin techo (marca `SIN COMPARABLES LOCALES`, RN-016 §11): ajustado aunque no haya descuento real (EXT-004): castigo **$0** (16.83 no pasa del mínimo de $22) → **−$14.22**. No se calculan unidades, días, rendimiento ni nivel
 - **AND** ajustado < 0 en el único canal disponible y ningún canal por revisar → `MARGEN NEGATIVO`
-- **AND** resultado **`DESCARTADA`**, motivo principal `MERCADO YA BARATO` (va antes en §3.2.3); también se guarda `MARGEN NEGATIVO`
+- **AND** resultado **`DESCARTADA`**, motivo principal `MERCADO YA BARATO` (va antes en §3.2.3); también se guarda `MARGEN NEGATIVO` (REQ v2.10, DEC-334)
 
 #### Scenario: B29 — Sin historial y margen negativo → descartada
-- **GIVEN** los datos de B23, pero el producto es nuevo en el sistema: 3 observaciones en 2 días, sin precio habitual ni mínimo de 60 días en Amazon
+- **GIVEN** los datos de B23, pero el producto es nuevo en el sistema: 3 observaciones en 2 días, sin precio habitual; el botón de compra de Amazon de hoy ($149) es el único en los 60 días, así que el mínimo de 60 días en Amazon es **$149** (S-01)
 - **WHEN** se evalúa la oferta
 - **THEN** sin descuento real (`SIN HISTORIAL SUFICIENTE`); calidad **Precio competitivo** (79 ≤ 149 × 1.02 = 151.98; sin historial no pasa de aquí)
 - **AND** Amazon cerrado (`DEMANDA INSUFICIENTE EN AMAZON`, 200,000 > 168,440)
-- **AND** local (disponible): compra **$85.12**; pedido $95 → venta **$85.50**; neto 85.50 − 85.12 − 9.50 = **−$9.12**; sin mínimo de 60 días → castigo 10% × 85.50 = **$8.55**; ajustado **−$17.67 (−20.8%)**, calculado aunque no haya descuento real (EXT-004). Sin unidades, días, rendimiento ni `nivel_calculado`
+- **AND** local (disponible): compra **$85.12**; pedido $95 → venta **$85.50**; neto 85.50 − 85.12 − 9.50 = **−$9.12**; castigo **$0** (85.50 no pasa del mínimo de $149); ajustado **−$9.12 (−10.7%)**, calculado aunque no haya descuento real (EXT-004). Sin unidades, días, rendimiento ni `nivel_calculado`
 - **AND** ajustado < 0 en el único canal disponible y ningún canal por revisar → `MARGEN NEGATIVO`
-- **AND** resultado **`DESCARTADA`**, motivo principal `MARGEN NEGATIVO`; también se guarda `SIN HISTORIAL SUFICIENTE`
+- **AND** resultado **`DESCARTADA`**, motivo principal `MARGEN NEGATIVO`; también se guarda `SIN HISTORIAL SUFICIENTE` (REQ v2.10, DEC-334)
 
 ### Requirement: Margen negativo descarta
 Con margen ajustado < 0 en todos los canales disponibles y ningún canal por revisar, el sistema SHALL dar `DESCARTADA` con `MARGEN NEGATIVO`, haya o no descuento real. El margen ajustado MUST calcularse siempre en un canal disponible (RN-001 v2, RN-005 v2, RN-009 v2, RN-016 v1; S-11; DEC-198).
