@@ -5,7 +5,8 @@
 #
 #   podman build -f deploy/Containerfile -t localhost/oip-core:latest .
 #
-# - Python 3.12 (RNF-10). Sin FastAPI: la parte B no expone servicio.
+# - Python 3.12 (RNF-10). `pip install .` trae las dependencias web de la parte C (DEC-338);
+#   el servicio es `oip web` (deploy/quadlet/oip-web.container).
 # - Usuario sin privilegios (oip, uid 10001).
 # - Sin secretos en ninguna capa ni en ENV/ARG: la contraseña de la base llega en tiempo de
 #   ejecución como podman secret, montado en /run/secrets/oip_db_password (design.md §5).
@@ -32,6 +33,9 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 
 USER oip
+
+# Puerto del servicio web (OIP_WEB_PUERTO); lo que se publica lo decide el Quadlet.
+EXPOSE 8000
 
 # Comando por defecto: la CLI oip (CMP-22). Los comandos se pasan al correr el contenedor.
 CMD ["oip", "--help"]

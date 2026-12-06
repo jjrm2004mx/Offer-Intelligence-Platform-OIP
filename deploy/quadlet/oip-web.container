@@ -1,0 +1,58 @@
+# Tablero y API de solo lectura de la parte C (CMP-34; design.md CTR-13, CTR-15; RNF-1, RNF-2,
+# RNF-3, RNF-8; DEC-339).
+#
+# - Imagen del Core (localhost/oip-core:latest, Pull=never): Exec=oip web arranca Uvicorn.
+# - Publica SOLO en 127.0.0.1 (DEC-178). Para la VPN, un drop-in
+#   ~/.config/containers/systemd/oip-web.container.d/vpn.conf agrega PublishPort con la IP de
+#   wg0 (docs/operacion/runbook.md §1.12). Nunca en todas las interfaces ni con la plantilla de
+#   podman para la IP del host, que el podman de Rocky no reconoce.
+# - Se conecta a la base como oip_lector (MIG-0006), nunca como el dueño. La contraseña, los
+#   usuarios y los tokens llegan como podman secret montado; ningún valor secreto va en este
+#   archivo (RNF-8).
+# - config/ se monta de ~/oip/config (el runbook la copia del clon en el paso 1): un Quadlet no
+#   debe depender de dónde está el clon.
+# - Arranca con el usuario (default.target). No depende de oip-migraciones, que es de una sola
+#   ejecución y se lanza a mano.
+[Unit]
+Description=OIP: tablero y API de solo lectura (oip-web)
+Wants=oip-db.service
+After=oip-db.service
+
+[Container]
+ContainerName=oip-web
+Image=localhost/oip-core:latest
+Pull=never
+Network=oip-core.network
+PublishPort=127.0.0.1:8000:8000
+Exec=oip web
+ReadOnly=true
+NoNewPrivileges=true
+Volume=%h/oip/config:/app/config:ro,Z
+Secret=oip_lector_password,type=mount,target=/run/secrets/oip_lector_password
+Secret=oip_web_usuarios,type=mount,target=/run/secrets/oip_web_usuarios
+Secret=oip_api_tokens,type=mount,target=/run/secrets/oip_api_tokens
+# Ajustes de CTR-13 (valores iniciales). OIP_WEB_HOST=0.0.0.0 es la interfaz DENTRO del
+# contenedor: lo que sale al host lo decide PublishPort (127.0.0.1 o, con el drop-in, la IP de
+# la VPN), no esta variable.
+Environment=OIP_WEB_HOST=0.0.0.0
+Environment=OIP_WEB_PUERTO=8000
+Environment=OIP_LECTURA_DATABASE_URL=postgresql://oip_lector@oip-db:5432/oip
+Environment=OIP_CONFIG=/app/config/oip-config.yaml
+Environment=OIP_WEB_LIMITE=50
+Environment=OIP_WEB_LIMITE_MAX=200
+Environment=OIP_WEB_CSV_MAX_FILAS=10000
+Environment=OIP_WEB_SESION_HORAS=12
+Environment=OIP_WEB_INTENTOS=5
+Environment=OIP_WEB_VENTANA_INTENTOS_MIN=15
+Environment=OIP_WEB_AVISO=ninguno
+# Socket TCP de Python: la imagen no trae curl ni cliente HTTP (trampa T-10).
+HealthCmd=python -c "import socket; socket.create_connection(('127.0.0.1', 8000), 3).close()"
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=30s
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

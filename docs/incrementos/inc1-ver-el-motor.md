@@ -47,6 +47,11 @@ Guion: [`demo/guion-inc1.md`](../../demo/guion-inc1.md).
 
 ## Pendiente de seguridad (decide Jesús)
 
+> **Cerrado por MIG-0006 (T45, parte C).** `0006_rol_lector` ejecuta `REVOKE CONNECT,
+> TEMPORARY ON DATABASE <actual> FROM PUBLIC` y da `CONNECT` solo al dueño y a `oip_lector`
+> (`docs/operacion/runbook.md` §1.12). El puente de Metabase se apaga tras C13 (DEC-336).
+> Lo que sigue es el contexto original.
+
 La revisión de seguridad del PR encontró un riesgo medio (confianza 8/10). En PostgreSQL, los
 roles son de todo el servidor y heredan los permisos por defecto de `PUBLIC`. Por eso
 `oip_demo_lector` **puede conectarse a la base `oip`**: no lee datos, porque nadie le dio

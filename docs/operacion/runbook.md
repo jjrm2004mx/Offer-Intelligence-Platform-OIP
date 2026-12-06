@@ -4,13 +4,14 @@ Runbook de DEC-183 (arquitectura §9.2): tabla maestra de los hosts, secretos, v
 nunca se borran, despliegue, migraciones y trampas conocidas. Hoy cubre **solo el servidor de
 Jesús (Rocky Linux 10.2 + Podman rootless) con la parte B** del REQ-2026-0001 (T23 y T29 de
 `req-2026-0001-b-evaluacion`). El VPS (`oip-worker`) tiene su propio runbook en su repo; el
-servicio HTTP, Metabase y Telegram llegan con la parte C.
+servicio HTTP de la parte C (`oip-web`) se despliega en §1.12; Metabase y Telegram llegan después.
 
 Reglas que valen para todos los comandos de este documento:
 
 - **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194). Los archivos de carga son
   sintéticos (`tests/fixtures/`).
-- **Todos los puertos en `127.0.0.1`** (DEC-178).
+- **Todos los puertos en `127.0.0.1`** (DEC-178). Única excepción: `oip-web` también en la IP de
+  la VPN, con su *drop-in* (§1.12, DEC-339); nunca en todas las interfaces.
 - **La contraseña de la base nunca se escribe** en un comando, un archivo del repo, un log ni el
   historial del shell: vive solo en el `podman secret` `oip_db_password` (RNF-8).
 - Los comandos se corren como el usuario de Jesús (rootless), **desde la raíz del clon** del
@@ -32,7 +33,8 @@ Reglas que valen para todos los comandos de este documento:
 | `oip-db` | `oip-db.service` (`deploy/quadlet/oip-db.container`) | `docker.io/timescale/timescaledb@sha256:2f190aac…e413843` (`latest-pg16`, fijada por digest) | `127.0.0.1:5432` → `5432` | `oip-core` | `oip-db-datos` → `/var/lib/postgresql/data` | Recibe de `oip-migraciones`, de los comandos de `deploy/oip-contenedor.sh` y de `pytest` en el host (por `127.0.0.1`) |
 | `oip-migraciones` | `oip-migraciones.service` (`deploy/quadlet/oip-migraciones.container`), una sola ejecución | `localhost/oip-core:latest` | ninguno | `oip-core` | ninguno | `oip-db:5432` |
 | efímero (`podman run --rm`) | ninguna: `deploy/oip-contenedor.sh` | `localhost/oip-core:latest` | ninguno | `oip-core` | `config/` del clon → `/app/config` (solo lectura); `OIP_DATOS_DIR` → `/datos` (solo lectura) | `oip-db:5432` |
-| `oip-api`, `oip-dashboard`, `oip-backup` | — | — | — | — | — | **No desplegados** (parte C) |
+| `oip-api`, `oip-dashboard`, `oip-backup` | — | — | — | — | — | **No desplegados** (parte C: el tablero y la API son `oip-web`, §1.12) |
+| `oip-web` | `oip-web.service` (`deploy/quadlet/oip-web.container`) | `localhost/oip-core:latest` | `127.0.0.1:8000` → `8000` (con la VPN, además la IP de `wg0`, §1.12) | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura) | `oip-db:5432` como `oip_lector` (§1.12) |
 
 | Dato | Valor |
 |---|---|
@@ -41,6 +43,7 @@ Reglas que valen para todos los comandos de este documento:
 | Base de producción | `oip` |
 | Bases desechables | `oip_poc_migraciones` (PoC de las migraciones, §1.6), `oip_poc` (cargas sintéticas, §1.7), `oip_test` (pruebas de integración, §1.8), `oip_restaurada`, `oip_respaldo` y `oip_config_poc` (pruebas de §1.10) |
 | Secreto | `oip_db_password`, montado en `/run/secrets/oip_db_password` en `oip-db`, `oip-migraciones` y los contenedores efímeros |
+| Secretos de la parte C (§1.12) | `oip_lector_password`, `oip_web_usuarios` y `oip_api_tokens`, montados en `/run/secrets/` en `oip-web` (el primero también en el contenedor efímero que pone la contraseña de `oip_lector`) |
 | URL dentro de la red | `postgresql://oip@oip-db:5432/<base>` (sin contraseña: `OIP_DATABASE_URL`) |
 | URL desde el host | `postgresql+psycopg://oip@127.0.0.1:5432/<base>` (sin contraseña) |
 | Usuario de la imagen del Core | `oip` (uid 10001), sin privilegios |
@@ -186,7 +189,7 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
      migraciones se lanzan a mano, **después del respaldo** del paso 3.
 
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
-   (debe decir `0005_tab12_por_observacion (head)` con las migraciones de hoy).
+   (debe decir `0006_rol_lector (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
 
 Ninguna migración se edita ni se reemplaza por un `ALTER` manual (DEC-179). Desde el primer
@@ -220,7 +223,7 @@ cd ~/oip-pruebas
   $A current                                                      # 0001_esquema
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 0
   $A upgrade head
-  $A current                                                      # 0005_tab12_por_observacion (head)
+  $A current                                                      # 0006_rol_lector (head)
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 3
   podman exec oip-db dropdb -U oip oip_poc_migraciones
 )
@@ -540,6 +543,259 @@ grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' oip_
 
 Si el conteo de `journalctl` da 0, el journal del usuario no guarda nada (rootless sin journal
 persistente) y la evidencia de los logs queda pendiente: se anota así, no como `0`.
+
+Con `oip-web` en marcha (§1.12), lo mismo para sus tres secretos: `podman inspect` solo muestra
+sus nombres y el journal no trae contraseñas ni tokens. Cada `grep` usa como patrones las
+líneas de los secretos (sin mostrarlas) y tiene que dar `0` sobre un conteo mayor que 0:
+
+```bash
+cd ~/oip-pruebas
+podman inspect --format '{{json .Config.Env}} {{json .Mounts}}' oip-web | wc -c   # > 0
+journalctl --user -q -u oip-web --no-pager | wc -l                                # > 0
+for s in oip_lector_password oip_web_usuarios oip_api_tokens; do
+  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
+    <(podman inspect oip-web)                                           # 0 (tres veces)
+  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
+    <(journalctl --user -q -u oip-web --no-pager)                       # 0 (tres veces)
+done
+```
+
+### 1.12 Tablero y API (parte C; T45)
+
+`oip-web` sirve el tablero y la API de solo lectura (`oip web`, CMP-34). Se conecta a la base
+como `oip_lector` (MIG-0006, `0006_rol_lector`), un rol que solo lee las 16 tablas de CTR-15 y
+no puede escribir, crear tablas temporales ni leer `client_request`, `store_visit`,
+`opportunity_outcome` ni `ingest_receipt`. `0006` también quita `CONNECT` y `TEMPORARY` de la
+base a `PUBLIC` (cierra el pendiente de seguridad del Inc. 1). Reglas de esta sección:
+
+- **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194).
+- **Nunca en todas las interfaces del host.** El Quadlet publica en `127.0.0.1:8000`; la VPN
+  agrega solo la IP de `wg0` con un *drop-in* (DEC-339). `OIP_WEB_HOST` vale "todas las
+  interfaces" solo **dentro del contenedor** (es su propia interfaz): lo que sale al host lo
+  decide `PublishPort`.
+- **Los secretos nunca pasan por la línea de comandos, el historial ni un archivo del repo**
+  (RNF-8). Los hashes de usuarios y tokens se generan **dentro del contenedor** (paso 3).
+- WireGuard lo instala Jesús con su guía, fuera de este runbook (DEC-339).
+
+**1. Migrar a `0006` y copiar `config/`.** Se sigue §1.5 tal cual (etiqueta de vuelta atrás,
+construir, respaldo y su prueba, `systemctl --user restart oip-migraciones`). Después:
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0006_rol_lector (head)
+mkdir -p ~/oip/config
+cp config/*.yaml ~/oip/config/
+ls -l ~/oip/config
+```
+
+`~/oip/config` lo monta `oip-web` en solo lectura: el Quadlet no depende de dónde esté el clon.
+Es un directorio junto a `~/oip/respaldos/`; cada despliegue que cambie `config/` lo vuelve a
+copiar.
+
+**2. `LOGIN` y contraseña de `oip_lector`**, sin que la contraseña pase por la línea de
+comandos ni por el historial. Primero el secreto, aleatorio y por una tubería:
+
+```bash
+cd ~/oip-pruebas
+openssl rand -base64 32 | tr -d '\n' | podman secret create oip_lector_password -
+podman secret ls --filter name=oip_lector_password   # solo nombre y fechas
+```
+
+Si `podman secret create` no acepta `-`, se usa un archivo temporal 0600 en
+`$XDG_RUNTIME_DIR` que se borra al final, como en §1.8 (`mktemp`, `trap 'rm -f ...' EXIT` y
+`podman secret create oip_lector_password "$archivo"`).
+
+Para ponerla **sin reiniciar `oip-db`**, un contenedor de una sola ejecución con la imagen del
+Core, en la red `oip-core` y con los dos secretos montados, lee los archivos y ejecuta
+`ALTER ROLE` con la contraseña como **parámetro** (`ClientCursor` la escapa; nunca se interpola
+a mano). No imprime nada salvo `listo` o el tipo de error:
+
+```bash
+cd ~/oip-pruebas
+podman run --rm --network oip-core \
+  --secret oip_db_password,type=mount,target=/run/secrets/oip_db_password \
+  --secret oip_lector_password,type=mount,target=/run/secrets/oip_lector_password \
+  localhost/oip-core:latest python -c '
+import psycopg
+def leer(n):
+    with open("/run/secrets/" + n) as f:
+        return f.read().strip()
+try:
+    with psycopg.connect(host="oip-db", dbname="oip", user="oip", connect_timeout=10,
+                         password=leer("oip_db_password")) as c:
+        psycopg.ClientCursor(c).execute(
+            "ALTER ROLE oip_lector LOGIN PASSWORD %s", (leer("oip_lector_password"),))
+    print("listo")
+except Exception as e:
+    print(type(e).__name__)
+'
+```
+
+Verificación con el mismo método: conectarse como `oip_lector`, contar `evaluation` e intentar
+un `INSERT`, que tiene que fallar:
+
+```bash
+cd ~/oip-pruebas
+podman run --rm --network oip-core \
+  --secret oip_lector_password,type=mount,target=/run/secrets/oip_lector_password \
+  localhost/oip-core:latest python -c '
+import psycopg
+with open("/run/secrets/oip_lector_password") as f:
+    p = f.read().strip()
+try:
+    with psycopg.connect(host="oip-db", dbname="oip", user="oip_lector", password=p,
+                         connect_timeout=10) as c:
+        print("evaluation:", c.execute("SELECT count(*) FROM evaluation").fetchone()[0])
+        try:
+            c.execute("INSERT INTO evaluation DEFAULT VALUES")
+            print("ERROR: pudo escribir")
+        except psycopg.Error as e:
+            print("INSERT negado:", type(e).__name__)
+except Exception as e:
+    print(type(e).__name__)
+'
+```
+
+Se espera `evaluation: <número>` e `INSERT negado: ...`. Cualquier otra salida detiene el
+despliegue.
+
+**3. Usuarios y tokens de la API**, generados **dentro del contenedor**. Con el Python del host
+(FIPS) `hashlib.scrypt` falla; por eso los hashes se generan en la imagen del Core:
+
+> **Aviso:** no se generan con el Python del host. Rocky corre en modo FIPS y ahí scrypt no
+> funciona; la línea saldría mal o no saldría.
+
+```bash
+cd ~/oip-pruebas
+podman run --rm -it localhost/oip-core:latest oip acceso contrasena jesus
+```
+
+Pide la contraseña dos veces (sin eco) y muestra la línea `jesus:scrypt$...`. Se copia esa
+línea y se crea el secreto leyendo de la entrada estándar: se pega la línea, Enter y Ctrl+D (no
+queda en el historial ni en un archivo):
+
+```bash
+cd ~/oip-pruebas
+podman secret create oip_web_usuarios -
+```
+
+Igual para la API (el nombre es el del token):
+
+```bash
+cd ~/oip-pruebas
+podman run --rm -it localhost/oip-core:latest oip acceso token jesus-api
+podman secret create oip_api_tokens -
+```
+
+El primer renglón es el token en claro y se muestra **una sola vez**: va al gestor de
+contraseñas de Jesús y no se escribe en ningún archivo del servidor. Se pega solo la línea
+`jesus-api:sha256$...` en el secreto.
+
+**4. Instalar y arrancar `oip-web`:**
+
+```bash
+cd ~/oip-pruebas
+file deploy/quadlet/oip-web.container   # sin "with CRLF line terminators"
+cp deploy/quadlet/oip-web.container ~/.config/containers/systemd/
+systemctl --user daemon-reload
+systemctl --user start oip-web
+systemctl --user is-active oip-web                # active
+podman healthcheck run oip-web && echo sano       # sano
+ss -ltnp | grep 8000                              # solo 127.0.0.1:8000
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/v1/resumen   # 401
+```
+
+Si `ss` muestra el puerto en todas las interfaces (`*:8000`), se detiene el servicio y no se sigue. Si el servicio
+no arranca, `journalctl --user -u oip-web --no-pager -n 50` dice qué variable o archivo falta
+(solo nombres, nunca valores).
+
+**5. VPN (DEC-339).** WireGuard lo instala Jesús con su guía. Para este runbook tiene que
+existir: la interfaz `wg0` con **dirección fija**, el puerto UDP de WireGuard abierto en
+firewalld y la interfaz `wg0` en su zona de firewalld. Después se publica además en la IP de
+`wg0` con un *drop-in* (se **suma** al `127.0.0.1` del Quadlet):
+
+```bash
+cd ~/oip-pruebas
+ip -4 -br addr show wg0                    # la IP fija de la VPN
+mkdir -p ~/.config/containers/systemd/oip-web.container.d
+cat > ~/.config/containers/systemd/oip-web.container.d/vpn.conf <<'EOF'
+[Container]
+PublishPort=IP_DE_WG0:8000:8000
+EOF
+```
+
+`IP_DE_WG0` se cambia por la dirección que mostró `ip` (en el archivo, antes de seguir). Después:
+
+```bash
+cd ~/oip-pruebas
+systemctl --user daemon-reload
+systemctl --user restart oip-web
+ss -ltnp | grep 8000        # 127.0.0.1:8000 y la IP de wg0:8000, nada más
+```
+
+La regla de firewalld permite `8000/tcp` **solo en la zona de `wg0`**, nunca en `public`:
+
+```bash
+cd ~/oip-pruebas
+z="$(sudo firewall-cmd --get-zone-of-interface=wg0)"; echo "zona de wg0: $z"
+test -n "$z" && test "$z" != public \
+  || echo "wg0 no tiene zona propia (o es public): crear una zona para la VPN antes de seguir" >&2
+sudo firewall-cmd --permanent --zone="$z" --add-port=8000/tcp
+sudo firewall-cmd --reload
+sudo firewall-cmd --zone=public --query-port=8000/tcp   # no
+```
+
+Si `wg0` no estaba arriba cuando arrancó `oip-web`, la publicación falla: se levanta la VPN y
+se corre `systemctl --user restart oip-web`.
+
+**6. C13 con evidencia.** Cada prueba deja su salida en el PR de T45, sin tokens ni
+contraseñas (`IP_DE_WG0` e `IP_PUBLICA` se cambian por las direcciones reales):
+
+| Escenario | Dónde | Comando | Resultado esperado |
+|---|---|---|---|
+| C13 (a) | Desde internet, fuera de la VPN (datos del teléfono, sin VPN) | `curl -m 10 http://IP_PUBLICA:8000/` | No responde: tiempo agotado o conexión rechazada |
+| C13 (b) | Desde la VPN, sin credenciales | `curl -si http://IP_DE_WG0:8000/api/v1/resumen` | `401` con `WWW-Authenticate: Bearer` |
+| C13 (b) | Desde la VPN, sin credenciales | `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://IP_DE_WG0:8000/` | `303` hacia `/entrar` |
+| C13 (b) | En el servidor | `journalctl --user -u oip-web --since "-5 min" \| grep acceso_negado` | La línea `acceso_negado` (sin token ni contraseña) |
+| C13 (c) | Desde la VPN, con credenciales | `/api/v1/resumen` con el token (abajo) | `200` |
+| C13 (c) | Desde la VPN, con credenciales | La pantalla en el navegador: `http://IP_DE_WG0:8000/` | Entra con usuario y contraseña |
+
+El token se lee sin eco y viaja en un archivo de cabeceras que no pasa por la línea de
+comandos (`printf` es interno del shell):
+
+```bash
+cd ~/oip-pruebas
+read -rsp 'Token: ' T; echo
+curl -s -o /dev/null -w '%{http_code}\n' \
+  -H @<(printf 'Authorization: Bearer %s' "$T") http://IP_DE_WG0:8000/api/v1/resumen   # 200
+unset T
+```
+
+**7. Apagar el puente de Metabase (DEC-336)**, después de C13: `demo/inc1.sh apagar` detiene
+Metabase y conserva todo; `demo/inc1.sh borrar` solo si Jesús lo decide. La nota del Inc. 1
+(`docs/incrementos/inc1-ver-el-motor.md`) ya dice que el puente se apaga tras C13.
+
+```bash
+cd ~/oip-pruebas
+demo/inc1.sh apagar
+```
+
+**8. Vuelta atrás:**
+
+```bash
+cd ~/oip-pruebas
+systemctl --user stop oip-web
+rm -f ~/.config/containers/systemd/oip-web.container.d/vpn.conf
+systemctl --user daemon-reload
+```
+
+Solo si hace falta bajar el esquema (con respaldo probado, §1.10): como el contenedor de
+migraciones corre `upgrade head`, se baja con el contenedor efímero:
+`deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade 0005_tab12_por_observacion`
+(quita lo de `oip_lector` y devuelve `CONNECT, TEMPORARY` a `PUBLIC`; el rol **no** se borra).
+Después se restaura la imagen: `podman tag localhost/oip-core:rollback-<fecha>-<hora>
+localhost/oip-core:latest` (§1.10). La evidencia de que no hay secretos en `oip-web` está en
+§1.11.
 
 ## 2. Trampas conocidas
 
