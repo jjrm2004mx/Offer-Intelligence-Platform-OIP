@@ -2,8 +2,8 @@
 
 ``crear_app`` arma el servicio sin ``/docs``, ``/redoc`` ni ``/openapi.json``, con las cabeceras
 de seguridad en toda respuesta y los errores en ``application/problem+json`` sin eco del valor
-ni traza. Aquí no hay rutas de datos (T42, T43) ni autenticación (T41): ``acceso`` se guarda
-tal cual para que las rutas lo usen.
+ni traza. Aquí no hay rutas de datos (T42, T43). El acceso (T41) se exige en todo router salvo
+``/entrar`` y ``/estaticos`` con una dependencia global; ``acceso`` queda en ``app.state``.
 """
 
 from __future__ import annotations
@@ -13,13 +13,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as ErrorHttp
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from oip.web.acceso import exigir_acceso, montar_rutas_de_acceso
 from oip.web.ajustes import AjustesWeb
 
 __all__ = ["crear_app"]
@@ -99,8 +100,12 @@ def _problema(estado: int, titulo: str, detalle: str, ruta: str) -> JSONResponse
 
 async def _http(solicitud: Request, error: Exception) -> Response:
     error = cast(ErrorHttp, error)
-    titulo = _TITULOS.get(error.status_code, "Error")
-    respuesta = _problema(error.status_code, titulo, titulo, solicitud.url.path)
+    if error.status_code == 303:
+        # Redirección al formulario de entrada: sin cuerpo.
+        respuesta: Response = Response(status_code=303, headers=_cabeceras_de(solicitud.url.path))
+    else:
+        titulo = _TITULOS.get(error.status_code, "Error")
+        respuesta = _problema(error.status_code, titulo, titulo, solicitud.url.path)
     # Conserva las cabeceras que pide la respuesta (WWW-Authenticate, Allow).
     for nombre, valor in (error.headers or {}).items():
         respuesta.headers[nombre] = valor
@@ -124,7 +129,9 @@ def crear_app(
     reloj: Callable[[], datetime],
 ) -> FastAPI:
     """Arma la aplicación. Las dependencias se guardan en ``app.state`` para las rutas."""
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(exigir_acceso)]
+    )
     app.state.consultas = consultas
     app.state.ajustes = ajustes
     app.state.acceso = acceso
@@ -133,5 +140,6 @@ def crear_app(
     app.add_exception_handler(ErrorHttp, _http)
     app.add_exception_handler(RequestValidationError, _validacion)
     app.add_exception_handler(Exception, _inesperado)
+    montar_rutas_de_acceso(app)
     app.mount(_PREFIJO_ESTATICOS, StaticFiles(directory=DIRECTORIO_ESTATICOS), name="estaticos")
     return app
