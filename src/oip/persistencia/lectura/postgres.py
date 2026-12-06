@@ -31,7 +31,7 @@ from sqlalchemy import (
     text,
     true,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -460,7 +460,7 @@ class ConsultasLecturaPostgres:
         )
         desde = (
             select(cadena.c.raiz, cadena.c.evaluada)
-            .distinct(cadena.c.raiz)
+            .ext(distinct_on(cadena.c.raiz))
             .order_by(cadena.c.raiz, cadena.c.n.desc())
             .subquery("desde")
         )

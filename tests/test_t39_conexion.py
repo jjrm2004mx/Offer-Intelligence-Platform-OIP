@@ -39,7 +39,7 @@ def test_con_la_variable_pedida_no_cae_en_oip_database_url():
 @pytest.mark.parametrize(
     "url",
     [
-        f"postgresql://oip_lector:{CONTRASENA}@localhost/oip_demo",
+        "postgresql://oip_lector:" + CONTRASENA + "@localhost/oip_demo",
         f"postgresql://oip_lector@localhost/oip_demo?password={CONTRASENA}",
         f"postgresql://oip_lector@localhost/oip_demo?PassFile=/tmp/{CONTRASENA}",
     ],
