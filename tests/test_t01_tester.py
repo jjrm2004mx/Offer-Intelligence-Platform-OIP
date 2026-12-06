@@ -20,6 +20,7 @@ from importlib import metadata
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
 
 from oip import catalogos
 from oip.dinero import TipoMonto, redondear
@@ -109,9 +110,24 @@ def _dependencias_declaradas() -> list[str]:
     return [_nombre(r) for r in datos["project"]["dependencies"]]
 
 
-def test_dependencias_declaradas_son_las_de_design_5():
+def _requisitos_declarados() -> list[Requirement]:
+    datos = tomllib.loads((RAIZ_REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    return [Requirement(r) for r in datos["project"]["dependencies"]]
+
+
+def test_dependencias_declaradas_son_las_de_design_5_y_las_de_la_parte_c():
     assert sorted(_dependencias_declaradas()) == sorted(
-        ["pydantic", "pyyaml", "sqlalchemy", "psycopg", "alembic", "tzdata"]
+        [
+            "pydantic",
+            "pyyaml",
+            "sqlalchemy",
+            "psycopg",
+            "alembic",
+            "tzdata",
+            "fastapi",
+            "uvicorn",
+            "jinja2",
+        ]
     )
 
 
@@ -119,11 +135,18 @@ def test_ninguna_dependencia_directa_es_cliente_http():
     assert set(_dependencias_declaradas()) & CLIENTES_HTTP == set()
 
 
-def test_ninguna_dependencia_transitiva_instalada_es_cliente_http():
-    # Cierre de las dependencias obligatorias (sin extras) tal como quedaron instaladas.
-    pendientes, vistas = list(_dependencias_declaradas()), set()
+def test_ninguna_dependencia_pide_extras_salvo_psycopg_binary():
+    # fastapi[standard] o uvicorn[standard] traerían httpx y más (DEC-338).
+    con_extras = {r.name.lower(): sorted(r.extras) for r in _requisitos_declarados() if r.extras}
+    assert con_extras == {"psycopg": ["binary"]}
+
+
+def _cierre_instalado() -> set[str]:
+    """Nombres de las dependencias declaradas y su cierre instalado, con los extras declarados."""
+    pendientes = [(_nombre(r.name), set(r.extras)) for r in _requisitos_declarados()]
+    vistas: set[str] = set()
     while pendientes:
-        nombre = pendientes.pop()
+        nombre, extras = pendientes.pop()
         if nombre in vistas:
             continue
         vistas.add(nombre)
@@ -131,5 +154,14 @@ def test_ninguna_dependencia_transitiva_instalada_es_cliente_http():
             requisitos = metadata.requires(nombre) or []
         except metadata.PackageNotFoundError:
             continue
-        pendientes.extend(_nombre(r) for r in requisitos if "extra ==" not in r)
-    assert vistas & CLIENTES_HTTP == set()
+        for texto in requisitos:
+            requisito = Requirement(texto)
+            if requisito.marker is None or any(
+                requisito.marker.evaluate({"extra": extra}) for extra in extras | {""}
+            ):
+                pendientes.append((_nombre(requisito.name), set(requisito.extras)))
+    return vistas
+
+
+def test_ninguna_dependencia_transitiva_instalada_es_cliente_http():
+    assert _cierre_instalado() & CLIENTES_HTTP == set()

@@ -18,6 +18,8 @@
   no (con las diferencias en la salida). Una evaluación que no existe o un
   ``RECHAZADA_VALIDACION`` (sin ``input_snapshot``, DEC-250) sale con 1 y un mensaje en la
   salida de errores.
+- ``oip web``: arranca el servicio web de solo lectura (CMP-41) con los ajustes de CTR-13 leídos
+  del entorno; si falta o es inválida una variable, dice su nombre (sin valor) y sale con 1.
 
 Sin lógica propia: arma las dependencias y llama a la configuración (CMP-04), al cargador
 (CMP-08) y al repositorio (CMP-20). Es el **borde** que lee el reloj: sin ``--instante``, el
@@ -39,8 +41,9 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TextIO
 from uuid import UUID
@@ -109,7 +112,42 @@ def _analizador() -> argparse.ArgumentParser:
         "recalcular", help="recalcular una evaluación guardada y compararla (RNF-3)"
     )
     recalcular.add_argument("id", type=_id_evaluacion)
+
+    comandos.add_parser("web", help="arrancar el servicio web de solo lectura (CMP-41)")
     return analizador
+
+
+def _servir_con_uvicorn(app: object, host: str, puerto: int) -> None:  # pragma: no cover
+    import uvicorn
+
+    uvicorn.run(
+        app,  # type: ignore[arg-type]
+        host=host,
+        port=puerto,
+        workers=1,
+        proxy_headers=False,
+        server_header=False,
+        date_header=False,
+    )
+
+
+def _web(
+    entorno: Mapping[str, str],
+    reloj: Reloj,
+    servir: Callable[[object, str, int], None],
+    errores: TextIO,
+) -> int:
+    from oip.web.ajustes import AjustesWeb, ErrorAjustes
+    from oip.web.app import crear_app
+
+    try:
+        ajustes = AjustesWeb.desde_entorno(entorno)
+    except ErrorAjustes as error:
+        print(f"oip: {error}", file=errores)  # solo nombres de variables, sin valores
+        return 1
+    # Las consultas (T38, T39) y el acceso (T41) se conectan en sus tareas.
+    servir(crear_app(None, ajustes, None, reloj), ajustes.host, ajustes.puerto)
+    return 0
 
 
 def main(
@@ -119,6 +157,8 @@ def main(
     reloj: Reloj = _reloj_utc,
     salida: TextIO | None = None,
     errores: TextIO | None = None,
+    entorno: Mapping[str, str] | None = None,
+    servir: Callable[[object, str, int], None] = _servir_con_uvicorn,
 ) -> int:
     """Corre un comando de ``oip``. ``repositorio`` y ``reloj`` se pueden cambiar (pruebas)."""
     fijar_log_de_psycopg()
@@ -128,6 +168,8 @@ def main(
         argumentos = _analizador().parse_args(argv)
     except SystemExit as fin:
         return 0 if fin.code == 0 else 2
+    if argumentos.comando == "web":
+        return _web(os.environ if entorno is None else entorno, reloj, servir, errores)
     try:
         if argumentos.comando == "evaluacion":
             return _recalcular(argumentos.id, repositorio(), salida)

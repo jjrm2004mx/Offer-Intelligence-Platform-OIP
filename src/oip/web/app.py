@@ -1,0 +1,137 @@
+"""Aplicación FastAPI del tablero (CMP-36; design.md §16).
+
+``crear_app`` arma el servicio sin ``/docs``, ``/redoc`` ni ``/openapi.json``, con las cabeceras
+de seguridad en toda respuesta y los errores en ``application/problem+json`` sin eco del valor
+ni traza. Aquí no hay rutas de datos (T42, T43) ni autenticación (T41): ``acceso`` se guarda
+tal cual para que las rutas lo usen.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import Any, cast
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as ErrorHttp
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from oip.web.ajustes import AjustesWeb
+
+__all__ = ["crear_app"]
+
+DIRECTORIO_ESTATICOS = Path(__file__).parent / "estaticos"
+
+_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+    "form-action 'self'"
+)
+_CABECERAS = {
+    "content-security-policy": _CSP,
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "x-frame-options": "DENY",
+    "x-robots-tag": "noindex",
+}
+_PREFIJO_ESTATICOS = "/estaticos"
+_TITULOS = {
+    400: "Solicitud no válida",
+    401: "No autenticado",
+    403: "Prohibido",
+    404: "No encontrado",
+    405: "Método no permitido",
+    429: "Demasiados intentos",
+}
+
+
+def _es_estatico(ruta: str) -> bool:
+    return ruta == _PREFIJO_ESTATICOS or ruta.startswith(_PREFIJO_ESTATICOS + "/")
+
+
+def _cabeceras_de(ruta: str) -> dict[str, str]:
+    cabeceras = dict(_CABECERAS)
+    if not _es_estatico(ruta):
+        cabeceras["cache-control"] = "no-store"  # respuestas con datos
+    return cabeceras
+
+
+class _CabecerasDeSeguridad:
+    """Middleware ASGI: pone las cabeceras de seguridad a toda respuesta."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        nuevas = _cabeceras_de(scope["path"])
+
+        async def enviar(mensaje: Message) -> None:
+            if mensaje["type"] == "http.response.start":
+                existentes = {k.lower() for k, _ in mensaje["headers"]}
+                mensaje["headers"] = [
+                    *mensaje["headers"],
+                    *(
+                        (k.encode(), v.encode())
+                        for k, v in nuevas.items()
+                        if k.encode() not in existentes
+                    ),
+                ]
+            await send(mensaje)
+
+        await self.app(scope, receive, enviar)
+
+
+def _problema(estado: int, titulo: str, detalle: str, ruta: str) -> JSONResponse:
+    return JSONResponse(
+        {"type": "about:blank", "title": titulo, "status": estado, "detail": detalle},
+        status_code=estado,
+        media_type="application/problem+json",
+        headers=_cabeceras_de(ruta),
+    )
+
+
+async def _http(solicitud: Request, error: Exception) -> Response:
+    error = cast(ErrorHttp, error)
+    titulo = _TITULOS.get(error.status_code, "Error")
+    respuesta = _problema(error.status_code, titulo, titulo, solicitud.url.path)
+    # Conserva las cabeceras que pide la respuesta (WWW-Authenticate, Allow).
+    for nombre, valor in (error.headers or {}).items():
+        respuesta.headers[nombre] = valor
+    return respuesta
+
+
+async def _validacion(solicitud: Request, error: Exception) -> Response:
+    # Sin el detalle de pydantic: traería el valor recibido.
+    return _problema(422, "Solicitud no válida", "Un parámetro no es válido.", solicitud.url.path)
+
+
+async def _inesperado(solicitud: Request, error: Exception) -> Response:
+    # ServerErrorMiddleware va por fuera del middleware de cabeceras: se ponen aquí.
+    return _problema(500, "Error interno", "No se pudo atender la solicitud.", solicitud.url.path)
+
+
+def crear_app(
+    consultas: Any,
+    ajustes: AjustesWeb,
+    acceso: Any,
+    reloj: Callable[[], datetime],
+) -> FastAPI:
+    """Arma la aplicación. Las dependencias se guardan en ``app.state`` para las rutas."""
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.consultas = consultas
+    app.state.ajustes = ajustes
+    app.state.acceso = acceso
+    app.state.reloj = reloj
+    app.add_middleware(_CabecerasDeSeguridad)
+    app.add_exception_handler(ErrorHttp, _http)
+    app.add_exception_handler(RequestValidationError, _validacion)
+    app.add_exception_handler(Exception, _inesperado)
+    app.mount(_PREFIJO_ESTATICOS, StaticFiles(directory=DIRECTORIO_ESTATICOS), name="estaticos")
+    return app
