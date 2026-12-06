@@ -473,25 +473,34 @@ def oportunidades(solicitud: Request) -> Response:
         "principal": principal,
         "ya_no": ya_no,
     }
-    if solicitud.headers.get("hx-request") == "true":
-        return _responder(solicitud, "_resultados.html", **contexto)
-    resumen = consultas.resumen(pedido.al)
-    return _responder(
-        solicitud,
-        "oportunidades.html",
-        activa="oportunidades",
-        al=al,
-        resumen=resumen,
-        vista=filtro.vista,
-        grupos=_opciones(consultas, filtro),
-        ordenes=[
-            {"valor": valor, "texto": texto, "elegida": valor == orden.texto}
-            for valor, texto in _ORDENES
-        ],
-        desde=_fecha_de_formulario(pares, "desde"),
-        hasta=_fecha_de_formulario(pares, "hasta"),
-        **contexto,
+    # HTMX pide la URL con HX-Request al volver atrás sin caché y pone la respuesta en el <body>:
+    # ahí hace falta la página completa.
+    es_fragmento = (
+        solicitud.headers.get("hx-request") == "true"
+        and solicitud.headers.get("hx-history-restore-request") != "true"
     )
+    if es_fragmento:
+        respuesta = _responder(solicitud, "_resultados.html", **contexto)
+    else:
+        resumen = consultas.resumen(pedido.al)
+        respuesta = _responder(
+            solicitud,
+            "oportunidades.html",
+            activa="oportunidades",
+            al=al,
+            resumen=resumen,
+            vista=filtro.vista,
+            grupos=_opciones(consultas, filtro),
+            ordenes=[
+                {"valor": valor, "texto": texto, "elegida": valor == orden.texto}
+                for valor, texto in _ORDENES
+            ],
+            desde=_fecha_de_formulario(pares, "desde"),
+            hasta=_fecha_de_formulario(pares, "hasta"),
+            **contexto,
+        )
+    respuesta.headers["Vary"] = "HX-Request, HX-History-Restore-Request"
+    return respuesta
 
 
 # --- Detalle ---------------------------------------------------------------------------------

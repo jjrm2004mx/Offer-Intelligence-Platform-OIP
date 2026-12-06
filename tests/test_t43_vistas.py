@@ -204,6 +204,18 @@ def test_con_hx_request_solo_el_fragmento_y_sin_el_la_pagina_completa(hacer):
     assert cliente.get("/").text == pagina  # la raíz es la misma vista
 
 
+def test_al_volver_atras_htmx_pide_la_pagina_completa_y_la_respuesta_varia(hacer):
+    cliente = hacer(Doble([_fila()]))
+    restaurar = {**HTMX, "HX-History-Restore-Request": "true"}
+    pagina = cliente.get("/oportunidades", headers=restaurar)
+    assert pagina.status_code == 200
+    assert "<nav" in pagina.text and 'class="filtros"' in pagina.text and "<form" in pagina.text
+    fragmento = cliente.get("/oportunidades", headers=HTMX)
+    assert "<nav" not in fragmento.text
+    for r in (pagina, fragmento, cliente.get("/oportunidades")):
+        assert r.headers["vary"] == "HX-Request, HX-History-Restore-Request"
+
+
 def test_el_filtro_por_omision_es_oportunidades_vigentes_y_el_bloque_ya_no_recomendadas(hacer):
     doble = Doble([_fila()])
     hacer(doble).get("/oportunidades")
