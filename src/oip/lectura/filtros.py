@@ -28,11 +28,14 @@ from oip.catalogos import (
 from oip.configuracion import ConfiguracionVersionada
 
 __all__ = [
+    "CLAVES_ARTICULOS",
     "CLAVES_EVALUACIONES",
     "CLAVES_REVISION",
     "COMERCIO_PARTICULAR",
+    "ORDEN_ARTICULOS",
     "ORDEN_EVALUACIONES",
     "ORDEN_REVISION",
+    "FiltroArticulos",
     "FiltroCargas",
     "FiltroEvaluaciones",
     "FiltroInvalido",
@@ -43,6 +46,7 @@ __all__ = [
     "comercios_validos",
     "leer_cursor",
     "lista_de_comercios",
+    "validar_serie",
 ]
 
 COMERCIO_PARTICULAR = "particular"
@@ -60,6 +64,8 @@ CLAVES_EVALUACIONES = (
     "evaluada",
 )
 CLAVES_REVISION = ("nivel_calculado", "desde", "evaluada")
+CLAVES_ARTICULOS = ("visto", "nombre", "descuento")
+_MAXIMO_TEXTO = 100
 
 
 class FiltroInvalido(ValueError):
@@ -222,6 +228,55 @@ class FiltroCargas:
 
 
 @dataclass(frozen=True, slots=True)
+class FiltroArticulos:
+    """Filtros de la lista de Artículos. ``texto``: aparece (sin distinguir mayúsculas) en la
+    marca, el modelo o algún identificador. ``comercios``: el artículo tiene una publicación
+    de alguno. ``con_oportunidad`` y ``en_revision``: alguna publicación del artículo tiene su
+    evaluación vigente con ese resultado (``True``) o ninguna (``False``)."""
+
+    texto: str | None = None
+    categorias: frozenset[str] = frozenset()
+    comercios: frozenset[str] = frozenset()
+    con_oportunidad: bool | None = None
+    en_revision: bool | None = None
+
+    def __post_init__(self) -> None:
+        texto = self.texto
+        if texto is not None:
+            if not isinstance(texto, str) or len(texto.strip()) > _MAXIMO_TEXTO:
+                raise FiltroInvalido("texto", "no es un texto válido")
+            texto = texto.strip() or None
+        for nombre in ("con_oportunidad", "en_revision"):
+            valor = getattr(self, nombre)
+            if valor is not None and not isinstance(valor, bool):
+                raise FiltroInvalido(nombre)
+        _fijar(
+            self,
+            texto=texto,
+            categorias=_codigos("categorias", self.categorias, Categoria),
+            comercios=_texto_de_comercios("comercios", self.comercios),
+        )
+
+    def validar_comercios(self, configuracion: ConfiguracionVersionada) -> None:
+        _comercios_en("comercios", self.comercios, configuracion)
+
+
+def validar_serie(
+    desde: datetime | None,
+    hasta: datetime | None,
+    comercio: str | None,
+    configuracion: ConfiguracionVersionada,
+) -> None:
+    """Valida el rango y el comercio de una serie (precios, disponibilidad, Amazon); levanta
+    ``FiltroInvalido`` sin repetir el valor."""
+    _rango(desde, hasta)
+    if comercio is not None and (
+        not isinstance(comercio, str) or comercio not in comercios_validos(configuracion)
+    ):
+        raise FiltroInvalido("comercio", "no es un comercio de la configuración")
+
+
+@dataclass(frozen=True, slots=True)
 class Orden:
     """Claves de orden con su sentido: ``(clave, descendente)``. Las claves de las listas de
     evaluaciones son ``CLAVES_EVALUACIONES`` y las de la revisión manual, ``CLAVES_REVISION``;
@@ -235,7 +290,7 @@ class Orden:
         vistas = set()
         for clave, descendente in self.claves:
             if (
-                clave not in (*CLAVES_EVALUACIONES, *CLAVES_REVISION)
+                clave not in (*CLAVES_EVALUACIONES, *CLAVES_REVISION, *CLAVES_ARTICULOS)
                 or clave in vistas
                 or not isinstance(descendente, bool)
             ):
@@ -272,6 +327,8 @@ ORDEN_EVALUACIONES = Orden((("nivel", False), ("rendimiento", True)))
 #: Orden por omisión de la revisión manual (mapa §5): el nivel calculado más alto y, luego,
 #: lo más viejo.
 ORDEN_REVISION = Orden((("nivel_calculado", False), ("desde", False)))
+#: Orden por omisión de Artículos: lo visto más recientemente primero.
+ORDEN_ARTICULOS = Orden((("visto", True),))
 
 
 @dataclass(frozen=True, slots=True)

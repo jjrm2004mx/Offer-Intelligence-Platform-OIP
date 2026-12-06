@@ -33,6 +33,7 @@ __all__ = [
     "EN_UNA_FRASE",
     "ESTADO_VACIO_OPORTUNIDADES",
     "TITULOS",
+    "clase_de_identificador",
     "comercio",
     "en_una_frase",
     "etiqueta",
@@ -166,6 +167,16 @@ _POR_CODIGO: dict[str, str] = {
 #: Códigos base que llevan un dato entre paréntesis: ``ESTIMADO (peso)``.
 _BASES_CON_DATO = (Marca.ESTIMADO, MotivoRechazo.CAMPO_OBLIGATORIO_FALTANTE)
 
+#: Clases de identificador de un producto (``product_identifier.kind``), por su código.
+_CLASES_DE_IDENTIFICADOR = MappingProxyType(
+    {
+        "gtin": "Código de barras",
+        "brand_model": "Marca y modelo",
+        "retailer_sku": "SKU del comercio",
+        "asin": "ASIN",
+    }
+)
+
 #: Comercios de PAR-02 y ``particular``, por su código.
 _COMERCIOS = MappingProxyType(
     {
@@ -270,6 +281,12 @@ def comercio(codigo: str) -> str:
     """Nombre del comercio por su código (``homedepot`` → ``Home Depot``); otro código se
     devuelve tal cual."""
     return _COMERCIOS.get(codigo, codigo)
+
+
+def clase_de_identificador(codigo: str) -> str:
+    """Nombre de la clase de un identificador (``gtin`` → ``Código de barras``); otra clase se
+    devuelve tal cual."""
+    return _CLASES_DE_IDENTIFICADOR.get(codigo, codigo)
 
 
 def que_significa(motivo_rechazo: StrEnum | str) -> str:
