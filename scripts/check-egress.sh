@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Gate estático de egress del Core (DEC-041, DEC-122, DEC-173).
-# Falla si src/ contiene spiders, navegadores automatizados o dominios de comercios.
+# Falla si src/ contiene spiders, navegadores automatizados o dominios de comercios
+# (en Python, plantillas HTML, CSS y JS).
 # Los dominios autorizados de cada comercio viven en la configuración versionada,
 # fuera de src/; este gate solo mira el código.
 #
@@ -12,8 +13,8 @@ src="${1:-src}"
 fail=0
 
 dominios='(homedepot|walmart|target|bestbuy|gamestop|nintendo|amazon)\.com'
-if grep -rEniI --include='*.py' "$dominios" "$src"; then
-  echo "ERROR: el Core menciona dominios de comercios (DEC-173)." >&2
+if grep -rEniI --include='*.py' --include='*.html' --include='*.css' --include='*.js' "$dominios" "$src"; then
+  echo "ERROR: el Core menciona dominios de comercios en código, plantillas o estáticos (DEC-173)." >&2
   fail=1
 fi
 
