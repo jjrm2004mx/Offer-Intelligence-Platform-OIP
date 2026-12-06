@@ -75,8 +75,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T49. **Estimación:** 8 h.
 - **DoD:** común; revisión independiente (dinero).
 
-- [ ] 50.1 Escribir `costos.py` y verificar zona, costo y ganancia con los números del REQ
-- [ ] 50.2 Escribir `rutas.py` y verificar C2, C3, C4, C14 (b) y los límites del armado
+- [x] 50.1 Escribir `costos.py` y verificar zona, costo y ganancia con los números del REQ
+- [x] 50.2 Escribir `rutas.py` y verificar C2, C3, C4, C14 (b) y los límites del armado
 
 ## 51. T51 — Confianza del viaje, llamada, historial de la tienda y re-consulta
 
