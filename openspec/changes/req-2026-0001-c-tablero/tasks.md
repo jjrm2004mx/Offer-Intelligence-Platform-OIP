@@ -115,7 +115,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **Depende de:** T38. **Estimación:** 7 h.
 - **DoD:** común; la batería de integración corrida en Rocky con evidencia en el PR.
 
-- [ ] 39.1 Implementar `ConsultasLecturaPostgres` y `crear_motor_lectura` y verificar la batería de contrato en PostgreSQL (integración)
+- [x] 39.1 Implementar `ConsultasLecturaPostgres` y `crear_motor_lectura` y verificar la batería de contrato en PostgreSQL (integración)
 - [x] 39.2 Extender `url_de_conexion` con la variable opcional y verificar que sus pruebas de B siguen en verde
 
 ## 40. T40 — Dependencias web, ajustes y esqueleto del servicio (cimientos)
