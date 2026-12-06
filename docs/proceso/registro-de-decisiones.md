@@ -532,6 +532,14 @@ Origen: observaciones de `oip-tester` en el #34 durante H12 (T35; comentario 742
 | DEC-332 | **Reevaluación omitida por DEC-327 sin rastro: limitación del Inc. 1** (T35-2). Una reevaluación que no cabe no se guarda ni sale en CTR-05 ni en la base, así que la oportunidad conserva su aviso anterior aunque una referencia cambió. Se escribe como limitación del Inc. 1 en `design.md` §10 punto 16; no cambia CTR-05 ni el contrato de ingesta 3.1. La parte C decide si lo muestra en avisos o tablero. | VIGENTE (Jesús, 2026-12-05) | T35, observación 2: solo pasa con montos fuera del tope | `design.md` §10 punto 16; parte C |
 | DEC-333 | **Confirma el orden de motivos de un monto con exponente y más de 2 decimales en CSV** (T35-3). `price.was = 1e-3` da `CAMPO OBLIGATORIO FALTANTE (price.was)` y no `PRECIO INVÁLIDO`, porque la regla de más de 2 decimales (DEC-257) va antes en el orden de `design.md` §6; las demás variantes con exponente dan `PRECIO INVÁLIDO` (DEC-328). Confirma la lectura de T35, ya escrita en CTR-03. | VIGENTE (Jesús, 2026-12-05) | T35, observación 3 y lectura 3 del developer (PR #86) | CTR-03 |
 
+## 9.26 REQ-2026-0001 v2.10: B3, B15 y B29 (2026-12-05)
+
+Origen: DEC-287 y DEC-307 dejaron los "Dado" de B3, B15 y B29 para una versión nueva del REQ, con la verificación de que el escenario se pudiera armar. La verificación (documento de trabajo `req-2026-0001-v2.10-cambios.md`, fuera del repo) mostró que no se puede con la configuración base. Jesús aceptó la propuesta el 2026-12-05 en el hilo del proyecto (B15 sin ficha de Amazon) y aprobó publicar el REQ v2.10 ([comentario de cambios](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/issues/2#issuecomment-7448365949)).
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-334 | **B3, B15 y B29 en el REQ v2.10** (cierra DEC-287 y DEC-307). (a) **B3 y B29** conservan el botón de compra de hoy, que es su mínimo de 60 días (S-01): castigo local $0, ajustado −$14.22 (B3) y −$9.12 (−10.7%, B29); resultado y motivos sin cambio. (b) **B15**: el producto no está en Amazon (Amazon cerrado, `SIN PRECIO DE VENTA EN AMAZON`, como B28 a); S-05 se comprueba en venta local: castigo $11.61, ajustado $9.87 (11.6%), `SIN_NIVEL`. (c) Con la configuración base, el castigo sin mínimo de 60 días (S-05) no le toca nunca al canal Amazon; no cambia ninguna RN ni el código | VIGENTE (Jesús, 2026-12-05) | El "Dado" de DEC-287 no se puede armar con la configuración base: el precio de venta en Amazon sale del botón de compra de hoy (48 h) o del precio habitual en Amazon (5 observaciones en 3 días de los días −60 a −1), y los dos dejan al menos un botón de compra dentro de la ventana del mínimo (días −59 a 0). La alternativa (ventana del mínimo de 30 días solo en B15) sacaba un escenario de la configuración base | REQ #2 v2.10 §5 (B3, B15, B29); specs `canales-y-margen` (B15) y `resultado-y-reevaluacion` (B3, B29); `xfail` de B3, B15 y B29 en `tests/test_t12_canales.py`, `tests/test_t12_tester.py`, `tests/test_t18_descartadas.py` y `tests/test_t18_tester.py` |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |
@@ -560,7 +568,7 @@ Origen: observaciones de `oip-tester` en el #34 durante H12 (T35; comentario 742
 | **PostgreSQL + TimescaleDB en `gates.yml`** (DEC-233): servicio `timescale/timescaledb` con `OIP_TEST_DATABASE_URL` en el job de pruebas, en un PR propio | Jesús | Pruebas de integración como gate |
 | Revisar la configuración inicial de producción (`config/oip-config.yaml`, valores de las RN donde REQ §5 tiene "—", DEC-234 punto 7) en el PR de T02 | Jesús | Merge de T02 |
 | Fijar en CTR-04 los rangos de montos y fechas de las capturas (`local_estimate.price`, `msrp.value`, `actual_result.purchasePrice` / `salePrice` / `actualCosts`, `units`, `soldOn` ≥ `purchasedOn`) antes de T08 (DEC-243) | Jesús | T08 |
-| Corregir REQ §6: `client_request` lista `acceptedConditions` como obligatorio; por DEC-241 es opcional con `[new]` por defecto | Jesús | — |
+| ~~Corregir REQ §6: `client_request` lista `acceptedConditions` como obligatorio; por DEC-241 es opcional con `[new]` por defecto~~ **Hecho en el REQ v2.10** (2026-12-05) | — | — |
 | ~~Decidir `content` en la publicación de un particular (DEC-236): descartarlo choca con RN-013 §4.1 y B18 ("mismo contenido")~~ **Resuelto por DEC-245** (se conserva) | — | — |
 | Pasar el `[new]` por defecto de `acceptedConditions` a la configuración versionada cuando entren los parámetros de RN-011; `leer_captura` lo recibirá como hoy recibe `zona` (DEC-246) | Jesús | Parte D |
 | Contrato con el Worker: emitir los enteros como enteros JSON sin parte decimal (`3`, no `3.0`), que el Core rechaza (DEC-248) | Jesús | Parte A |
@@ -571,7 +579,7 @@ Origen: observaciones de `oip-tester` en el #34 durante H12 (T35; comentario 742
 | Sesión 3 con el experto: si "disponible confirmada" en línea y en recoger en tienda lleva límite de antigüedad (DEC-268) | Jesús | Parte C |
 | Validar `storeCode` contra PAR-03 y su comercio en el paso 1 (decisión 28 del #34; hoy no se valida y la cadena sale de `retailerCode`) | Jesús | Parte C |
 | Origen de un rechazo del Worker, sin carga ni renglón (por ejemplo `crawlJobId` + huella, DEC-250 punto 2; decisión 33 del #34) | Jesús | Parte A |
-| Corregir REQ §10: la lista de lo que se guarda del particular (plataforma, enlace, ciudad, precio, estado) es de datos de la publicación; los datos del producto que escribe Jesús (`brand`, `model`, `content`, `category`, `condition`) se conservan (DEC-227, DEC-245). Va en la misma versión del REQ que la corrección de `acceptedConditions` (O-10 del #34) | Jesús | — |
+| ~~Corregir REQ §10: la lista de lo que se guarda del particular (plataforma, enlace, ciudad, precio, estado) es de datos de la publicación; los datos del producto que escribe Jesús (`brand`, `model`, `content`, `category`, `condition`) se conservan (DEC-227, DEC-245). Va en la misma versión del REQ que la corrección de `acceptedConditions` (O-10 del #34)~~ **Hecho en el REQ v2.10** (2026-12-05) | — | — |
 | Parte C, con el experto: si una oferta evaluada en línea (envío o recoger en tienda) que viene agotada debe cerrar la evaluación o solo afectar el aviso (DEC-295) | Jesús | Parte C |
 | Índice en `evaluation.offer_observation_id` (o ventana acotada) para la búsqueda de pendientes de DEC-284 cuando crezca el volumen | Jesús | Parte A |
 | CHECK `chosen_channel IS NULL OR result IN ('NIVEL_ASIGNADO','SIN_NIVEL')` con `NOT VALID` en `evaluation` (DEC-306, DEC-319) | Jesús | Parte A |
