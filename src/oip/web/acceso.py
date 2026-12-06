@@ -221,6 +221,7 @@ class Acceso:
         self._reloj = reloj
         self._sesiones: dict[str, _Sesion] = {}
         self._fallos: dict[str, list[datetime]] = {}
+        self._en_curso: dict[str, int] = {}
         # Hash ficticio con los parámetros de CTR-12: un usuario inexistente cuesta lo mismo.
         sal = secrets.token_bytes(_LARGO_SAL)
         self._ficticio = _HashUsuario(
@@ -318,8 +319,25 @@ class Acceso:
             self._fallos.pop(origen, None)
         return vigentes
 
-    def bloqueado(self, origen: str) -> bool:
-        return len(self._podar(origen)) >= self._ajustes.intentos
+    def apartar_intento(self, origen: str) -> bool:
+        """Revisa el límite y aparta un intento en curso, sin ``await`` entre los dos pasos.
+
+        Cuenta los fallos de la ventana más los intentos en curso de esa IP; si ya llegan a
+        ``OIP_WEB_INTENTOS`` da ``False`` y no aparta nada. Quien reciba ``True`` debe llamar a
+        ``soltar_intento`` (``try/finally``).
+        """
+        if len(self._podar(origen)) + self._en_curso.get(origen, 0) >= self._ajustes.intentos:
+            return False
+        self._en_curso[origen] = self._en_curso.get(origen, 0) + 1
+        return True
+
+    def soltar_intento(self, origen: str) -> None:
+        """Quita el intento en curso; ``entrar`` ya anotó el fallo si lo hubo."""
+        restantes = self._en_curso.get(origen, 0) - 1
+        if restantes > 0:
+            self._en_curso[origen] = restantes
+        else:
+            self._en_curso.pop(origen, None)
 
     def _verificar(self, usuario: str, contrasena: str) -> bool:
         guardado = self._usuarios.get(usuario)
@@ -406,13 +424,17 @@ def montar_rutas_de_acceso(app: FastAPI) -> None:
         if not acceso.origen_permitido(solicitud):
             acceso.negar(solicitud, "origen_invalido")
             raise ErrorHttp(403)
-        if acceso.bloqueado(origen_de(solicitud)):
+        origen = origen_de(solicitud)
+        if not acceso.apartar_intento(origen):
             acceso.negar(solicitud, "demasiados_intentos")
             raise ErrorHttp(429)
-        campos = await _campos(solicitud)
-        usuario = campos.get("usuario", [""])[0]
-        contrasena = campos.get("contrasena", [""])[0]
-        ident = await acceso.entrar(solicitud, usuario, contrasena)
+        try:
+            campos = await _campos(solicitud)
+            usuario = campos.get("usuario", [""])[0]
+            contrasena = campos.get("contrasena", [""])[0]
+            ident = await acceso.entrar(solicitud, usuario, contrasena)
+        finally:
+            acceso.soltar_intento(origen)
         if ident is None:
             return _formulario(MENSAJE_INVALIDO, 401)
         respuesta = RedirectResponse("/", status_code=303)

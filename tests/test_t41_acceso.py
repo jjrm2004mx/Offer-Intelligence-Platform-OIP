@@ -248,6 +248,30 @@ def test_tras_los_intentos_fallidos_responde_429_aun_con_la_clave_buena(cliente,
     assert _entrar(cliente).status_code == 303
 
 
+def test_solicitudes_simultaneas_no_saltan_el_limite_de_intentos(app):
+    import asyncio
+
+    import httpx
+
+    async def correr():
+        transporte = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transporte, base_url="http://testserver") as c:
+            envios = [
+                c.post("/entrar", data={"usuario": USUARIO, "contrasena": f"{CLAVE_MALA}-{i}"})
+                for i in range(30)
+            ]
+            return await asyncio.gather(*envios)
+
+    estados = sorted(r.status_code for r in asyncio.run(correr()))
+    assert estados == [401] * INTENTOS + [429] * (30 - INTENTOS)
+
+
+def test_un_formulario_invalido_no_deja_el_intento_apartado(cliente):
+    for _ in range(INTENTOS + 2):
+        assert cliente.post("/entrar", json={"usuario": USUARIO}).status_code == 400
+    assert _entrar(cliente).status_code == 303
+
+
 def test_los_intentos_bloqueados_no_extienden_la_ventana(cliente, reloj):
     for _ in range(INTENTOS):
         _entrar(cliente, clave=CLAVE_MALA)
