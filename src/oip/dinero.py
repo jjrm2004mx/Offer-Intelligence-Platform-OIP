@@ -18,6 +18,7 @@ __all__ = [
     "TOPE_MONTO",
     "TipoMonto",
     "cabe_en_monto",
+    "formatear_monto",
     "formatear_porcentaje",
     "leer_monto",
     "redondear",
@@ -99,6 +100,22 @@ def cabe_en_monto(valor: Decimal) -> bool:
     """``True`` si ``valor`` cabe en una columna de monto, ``numeric(12,2)``: su valor
     absoluto no pasa de ``TOPE_MONTO`` (CTR-02; DEC-304). No redondea ni cambia el valor."""
     return abs(_exigir_decimal_finito(valor, "el monto")) <= TOPE_MONTO
+
+
+def formatear_monto(monto: Decimal) -> str:
+    """Texto del monto en USD, solo para mostrar (``Decimal("1234.5")`` → ``"$1,234.50"``).
+
+    Un valor con más de 2 decimales (el ``sale_price`` de Amazon sin oferta, S-02) se muestra
+    con 2 por ``ROUND_HALF_UP``; el valor guardado o comparado no cambia. Los negativos llevan
+    el signo menos tipográfico U+2212 (``−$9.21``); un redondeo a cero no lleva signo.
+    Formato de la guía de estilo §11. Un ``float`` levanta ``TypeError``.
+    """
+    monto = _exigir_decimal_finito(monto, "el monto")
+    mostrado = monto.quantize(_CENTAVO, rounding=ROUND_HALF_UP)
+    if mostrado.is_zero():
+        mostrado = abs(mostrado)  # sin "−$0.00"
+    cuerpo = f"${abs(mostrado):,.2f}"
+    return f"\N{MINUS SIGN}{cuerpo}" if mostrado < 0 else cuerpo
 
 
 def formatear_porcentaje(porcentaje: Decimal) -> str:

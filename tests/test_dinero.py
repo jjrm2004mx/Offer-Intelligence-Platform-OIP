@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from oip.dinero import TipoMonto, formatear_porcentaje, leer_monto, redondear
+from oip.dinero import TipoMonto, formatear_monto, formatear_porcentaje, leer_monto, redondear
 
 # --- Lista cerrada --------------------------------------------------------------------
 
@@ -176,3 +176,45 @@ def test_formatear_porcentaje_rechaza_float():
 def test_formatear_porcentaje_rechaza_no_finitos():
     with pytest.raises(ValueError):
         formatear_porcentaje(Decimal("NaN"))
+
+
+# --- formatear_monto (CMP-24; guía §11) -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("monto", "esperado"),
+    [
+        ("1234.5", "$1,234.50"),
+        ("1234567.89", "$1,234,567.89"),
+        ("999.99", "$999.99"),
+        ("-9.21", "\u2212$9.21"),
+        ("-1234.5", "\u2212$1,234.50"),
+        ("0", "$0.00"),
+        ("0.000", "$0.00"),
+        ("119.1250", "$119.13"),
+        ("119.1249", "$119.12"),
+        ("-119.1250", "\u2212$119.13"),
+        ("-0.004", "$0.00"),
+        ("9999999999.99", "$9,999,999,999.99"),
+    ],
+)
+def test_formatear_monto(monto, esperado):
+    assert formatear_monto(Decimal(monto)) == esperado
+
+
+def test_formatear_monto_no_altera_el_valor():
+    valor = Decimal("119.1250")
+    assert formatear_monto(valor) == "$119.13"
+    assert valor == Decimal("119.1250")
+
+
+def test_formatear_monto_rechaza_float_y_no_decimal():
+    with pytest.raises(TypeError):
+        formatear_monto(9.21)
+    with pytest.raises(TypeError):
+        formatear_monto("9.21")
+
+
+def test_formatear_monto_rechaza_no_finitos():
+    with pytest.raises(ValueError):
+        formatear_monto(Decimal("Infinity"))
