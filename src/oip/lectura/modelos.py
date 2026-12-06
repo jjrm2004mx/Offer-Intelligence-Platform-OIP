@@ -8,23 +8,39 @@ dan formato ni calculan reglas. Sin ``fastapi``, ``jinja2`` ni ``sqlalchemy``.
 
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
 
 __all__ = [
     "CanalLeido",
+    "CapturasArticulo",
+    "ComparableLeido",
+    "DemandaLeida",
+    "DetalleArticulo",
     "DetalleCarga",
     "DetalleEvaluacion",
+    "DisponibilidadLeida",
+    "EstimadoLeido",
+    "EvaluacionDeArticulo",
     "EvaluacionDeCarga",
+    "FilaArticulo",
     "FilaCarga",
     "FilaEvaluacion",
     "FilaRechazo",
     "FilaRevision",
+    "IdentificadorLeido",
+    "MsrpLeido",
     "ObservacionUsadaLeida",
     "Pagina",
+    "PublicacionLeida",
+    "PuntoAmazon",
+    "PuntoPrecio",
     "ReferenciasLeidas",
     "Resumen",
+    "SerieDisponibilidad",
+    "SeriePrecios",
     "VersionConfiguracionLeida",
 ]
 
@@ -231,6 +247,192 @@ class Resumen:
     evaluadas: int
     abiertas: int
     ultimo_dato: Momento | None
+
+
+# --- Artículos (T47) -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class IdentificadorLeido:
+    """Un identificador del producto: su clase (``Código de barras``, ...) y su valor."""
+
+    clase: Codigo
+    valor: str
+
+
+@dataclass(frozen=True, slots=True)
+class EvaluacionDeArticulo:
+    """Una evaluación de un artículo, resumida: resultado, aviso y motivo."""
+
+    id: UUID
+    resultado: Codigo
+    nivel: Codigo | None
+    canal_del_nivel: Codigo | None
+    motivo_principal: Codigo | None
+    evaluada: Momento
+    id_publicacion: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class FilaArticulo:
+    """Una fila de la lista de Artículos (mapa §4)."""
+
+    id: UUID
+    nombre: str
+    categoria: Codigo | None
+    identificadores: tuple[IdentificadorLeido, ...]
+    comercios: int
+    precio_mas_bajo: Monto | None
+    comercio_mas_bajo: Codigo | None
+    disponibilidad: Codigo | None
+    ultima_evaluacion: EvaluacionDeArticulo | None
+    visto: Momento
+
+
+@dataclass(frozen=True, slots=True)
+class DisponibilidadLeida:
+    """Una observación de disponibilidad de una publicación."""
+
+    estado: Codigo
+    cantidad: int | None
+    alcance: Codigo | None
+    agregar_al_carrito: bool | None
+    sucursal: str | None
+    observada: Momento
+
+
+@dataclass(frozen=True, slots=True)
+class PublicacionLeida:
+    """Una publicación del artículo con lo último que se vio de ella a ``al``."""
+
+    id: UUID
+    comercio: Codigo
+    sucursal: str | None
+    plataforma: str | None
+    recoger_en: str | None
+    enlace: str | None
+    vista_desde: Momento
+    vendedor: Codigo | None
+    condicion: Codigo | None
+    precio: Monto
+    antes: Monto | None
+    liquidacion: bool | None
+    envio: Monto | None
+    disponibilidad: DisponibilidadLeida | None
+    observada: Momento
+    ultima_evaluacion: EvaluacionDeArticulo | None
+    referencias: ReferenciasLeidas | None
+
+
+@dataclass(frozen=True, slots=True)
+class DetalleArticulo:
+    """El detalle de un artículo (mapa §4): sus publicaciones y todas sus evaluaciones."""
+
+    id: UUID
+    nombre: str
+    categoria: Codigo | None
+    contenido: str | None
+    identificadores: tuple[IdentificadorLeido, ...]
+    identificacion: Codigo | None
+    visto: Momento
+    publicaciones: tuple[PublicacionLeida, ...]
+    evaluaciones: tuple[EvaluacionDeArticulo, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PuntoPrecio:
+    """Una observación de precio, tal como se guardó."""
+
+    id_observacion: UUID
+    observada: Momento
+    precio: Monto
+    antes: Monto | None
+    liquidacion: bool | None
+    vendedor: Codigo | None
+    condicion: Codigo | None
+
+
+@dataclass(frozen=True, slots=True)
+class SeriePrecios:
+    id_publicacion: UUID
+    comercio: Codigo
+    sucursal: str | None
+    puntos: tuple[PuntoPrecio, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SerieDisponibilidad:
+    id_publicacion: UUID
+    comercio: Codigo
+    sucursal: str | None
+    puntos: tuple[DisponibilidadLeida, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PuntoAmazon:
+    """Una observación de la ficha de Amazon del artículo."""
+
+    id_observacion: UUID
+    id_publicacion: UUID
+    observada: Momento
+    precio_buy_box: Monto | None
+    vendedores_nuevos: int | None
+    ranking_principal: int | None
+    ranking_secundario: int | None
+    resenas: int | None
+    comprados_ultimo_mes: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class ComparableLeido:
+    """Un comparable local. ``tipo_de_cambio`` y ``precio_usd.valor`` van sin redondear."""
+
+    id: UUID
+    condicion: Codigo
+    precio_pedido: Monto
+    moneda: str
+    tipo_de_cambio: Decimal | None
+    precio_usd: Monto
+    ciudad: str
+    fecha: date
+    vendido: bool
+    capturada: Momento
+
+
+@dataclass(frozen=True, slots=True)
+class EstimadoLeido:
+    id: UUID
+    condicion: Codigo | None
+    precio: Monto
+    fecha: date
+    capturada: Momento
+
+
+@dataclass(frozen=True, slots=True)
+class MsrpLeido:
+    id: UUID
+    valor: Monto
+    fuente: str
+    fecha: date
+    capturada: Momento
+
+
+@dataclass(frozen=True, slots=True)
+class DemandaLeida:
+    categoria: Codigo
+    nivel: Codigo
+    fecha: date
+    capturada: Momento
+
+
+@dataclass(frozen=True, slots=True)
+class CapturasArticulo:
+    """Las capturas por archivo de un artículo (sin carga, huella ni datos del renglón)."""
+
+    comparables: tuple[ComparableLeido, ...]
+    estimados: tuple[EstimadoLeido, ...]
+    msrp: tuple[MsrpLeido, ...]
+    demanda_local: DemandaLeida | None
 
 
 @dataclass(frozen=True, slots=True)

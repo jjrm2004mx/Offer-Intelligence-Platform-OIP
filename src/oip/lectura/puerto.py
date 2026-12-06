@@ -5,8 +5,8 @@ pruebas de la web) y, en producción, el adaptador de PostgreSQL. Reglas de todo
 lee; nada posterior a ``al``; un id del tipo equivocado levanta ``TypeError`` sin el valor;
 ningún mensaje lleva SQL, URL, contraseñas ni valores de un registro; no decide nada.
 
-Los métodos de Artículos (``articulos``, ``articulo``, ``precios``, ``disponibilidad``,
-``amazon`` y ``capturas``) entran con T47.
+Los métodos de Artículos (``articulos``, ``articulos_todos``, ``articulo``, ``precios``,
+``disponibilidad``, ``amazon`` y ``capturas``) son de T47.
 """
 
 from collections.abc import Mapping
@@ -14,17 +14,29 @@ from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
 
-from oip.lectura.filtros import FiltroCargas, FiltroEvaluaciones, FiltroRevision, Orden
+from oip.lectura.filtros import (
+    FiltroArticulos,
+    FiltroCargas,
+    FiltroEvaluaciones,
+    FiltroRevision,
+    Orden,
+)
 from oip.lectura.filtros import Pagina as PedidoDePagina
 from oip.lectura.formato import Codigo
 from oip.lectura.modelos import (
+    CapturasArticulo,
+    DetalleArticulo,
     DetalleCarga,
     DetalleEvaluacion,
+    FilaArticulo,
     FilaCarga,
     FilaEvaluacion,
     FilaRevision,
     Pagina,
+    PuntoAmazon,
     Resumen,
+    SerieDisponibilidad,
+    SeriePrecios,
     VersionConfiguracionLeida,
 )
 
@@ -65,6 +77,52 @@ class ConsultasLectura(Protocol):
     def revision_manual(
         self, filtro: FiltroRevision, orden: Orden, pagina: PedidoDePagina, al: datetime
     ) -> Pagina[FilaRevision]: ...
+
+    # --- Artículos (T47) ---
+
+    def articulos(
+        self, filtro: FiltroArticulos, orden: Orden, pagina: PedidoDePagina, al: datetime
+    ) -> Pagina[FilaArticulo]:
+        """Los artículos visibles a ``al`` (con alguna observación de precio ≤ ``al``)."""
+        ...
+
+    def articulos_todos(
+        self, filtro: FiltroArticulos, orden: Orden, al: datetime, maximo: int
+    ) -> tuple[FilaArticulo, ...]:
+        """Todas las filas del filtro, sin paginar (para el CSV); levanta ``DemasiadasFilas``
+        si son más de ``maximo``."""
+        ...
+
+    def articulo(self, id: UUID, al: datetime) -> DetalleArticulo | None:
+        """El detalle de un artículo (``None`` si no existe o no es visible a ``al``)."""
+        ...
+
+    def precios(
+        self,
+        id: UUID,
+        desde: datetime | None,
+        hasta: datetime | None,
+        comercio: str | None,
+        al: datetime,
+    ) -> tuple[SeriePrecios, ...] | None:
+        """Una serie por publicación con puntos en el rango; ``None`` si el artículo no existe
+        o no es visible a ``al``; ``()`` si no hay puntos."""
+        ...
+
+    def disponibilidad(
+        self,
+        id: UUID,
+        desde: datetime | None,
+        hasta: datetime | None,
+        comercio: str | None,
+        al: datetime,
+    ) -> tuple[SerieDisponibilidad, ...] | None: ...
+
+    def amazon(
+        self, id: UUID, desde: datetime | None, hasta: datetime | None, al: datetime
+    ) -> tuple[PuntoAmazon, ...] | None: ...
+
+    def capturas(self, id: UUID, al: datetime) -> CapturasArticulo | None: ...
 
     def cargas(
         self, filtro: FiltroCargas, pagina: PedidoDePagina, al: datetime

@@ -19,9 +19,10 @@ from typing import Any
 
 from oip.lectura import textos as _textos
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
-from oip.lectura.modelos import CanalLeido, FilaRevision
+from oip.lectura.modelos import CanalLeido, FilaArticulo, FilaRevision
 
 __all__ = [
+    "COLUMNAS_ARTICULOS",
     "COLUMNAS_CARGAS",
     "COLUMNAS_EVALUACIONES",
     "COLUMNAS_RECHAZOS",
@@ -209,6 +210,33 @@ COLUMNAS_CARGAS: tuple[Columna, ...] = (
     _hoja("rechazados", "Rechazados"),
     _hoja("duplicados", "Duplicados"),
     _hoja("version_configuracion", "Versión de la configuración"),
+)
+
+
+def _de_evaluacion(atributo: str) -> Callable[[FilaArticulo], Any]:
+    def extraer(fila: FilaArticulo) -> Any:
+        ultima = fila.ultima_evaluacion
+        return None if ultima is None else getattr(ultima, atributo)
+
+    return extraer
+
+
+def _identificadores(fila: FilaArticulo) -> str | None:
+    return " · ".join(i.valor for i in fila.identificadores) or None
+
+
+#: Artículos (mapa §4): una fila por producto con alguna observación a ``al``.
+COLUMNAS_ARTICULOS: tuple[Columna, ...] = (
+    _hoja("nombre", "Artículo"),
+    _hoja("categoria", "Categoría"),
+    _hoja("identificadores", "Identificadores", _identificadores),
+    _hoja("comercios", "Comercios"),
+    _hoja("precio_mas_bajo", "Precio más bajo"),
+    _hoja("comercio_mas_bajo", "Comercio del precio más bajo"),
+    _hoja("disponibilidad", "Disponibilidad"),
+    _hoja("ultima_resultado", "Última evaluación (resultado)", _de_evaluacion("resultado")),
+    _hoja("ultima_nivel", "Nivel", _de_evaluacion("nivel")),
+    _hoja("visto", "Visto"),
 )
 
 COLUMNAS_RECHAZOS: tuple[Columna, ...] = (

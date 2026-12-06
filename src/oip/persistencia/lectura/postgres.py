@@ -11,7 +11,7 @@ traducido con ``traducir_error`` (sin SQL, URL ni valores). La vigente sale de
 from collections.abc import Callable, Mapping
 from datetime import datetime, tzinfo
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -40,8 +40,10 @@ from oip.configuracion import ConfiguracionVersionada
 from oip.evaluacion.contexto import RegistroEvaluacion
 from oip.lectura import textos
 from oip.lectura.filtros import (
+    CLAVES_ARTICULOS,
     CLAVES_EVALUACIONES,
     CLAVES_REVISION,
+    FiltroArticulos,
     FiltroCargas,
     FiltroEvaluaciones,
     FiltroRevision,
@@ -49,22 +51,29 @@ from oip.lectura.filtros import (
     codificar_cursor,
     leer_cursor,
     lista_de_comercios,
+    validar_serie,
 )
 from oip.lectura.filtros import Pagina as PedidoDePagina
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
 from oip.lectura.modelos import (
     CanalLeido,
+    CapturasArticulo,
+    DetalleArticulo,
     DetalleCarga,
     DetalleEvaluacion,
     EvaluacionDeCarga,
+    FilaArticulo,
     FilaCarga,
     FilaEvaluacion,
     FilaRechazo,
     FilaRevision,
     ObservacionUsadaLeida,
     Pagina,
+    PuntoAmazon,
     ReferenciasLeidas,
     Resumen,
+    SerieDisponibilidad,
+    SeriePrecios,
     VersionConfiguracionLeida,
 )
 from oip.lectura.puerto import DemasiadasFilas
@@ -77,9 +86,12 @@ from oip.persistencia.lectura.memoria import (
     _entero,
     _json,
     _monto,
+    _MotorArticulos,
     _nombre,
     _porcentaje,
+    _referencias,
     _uuid,
+    tope_de_serie,
 )
 from oip.persistencia.repositorios._evaluaciones import evaluacion_de_filas
 from oip.persistencia.repositorios._tipos import ErrorRepositorio, RegistroRechazo
@@ -110,7 +122,13 @@ _O = tablas.price_observation
 _C = tablas.load_run
 _R = tablas.load_rejection
 _V = tablas.config_version
-
+_D = tablas.availability_observation
+_A = tablas.amazon_listing_observation
+_I = tablas.product_identifier
+_N = tablas.local_demand
+_CP = tablas.local_comparable
+_ES = tablas.local_estimate
+_MS = tablas.msrp_capture
 _RANGO_NIVEL = {nivel.value: posicion for posicion, nivel in enumerate(Nivel)}
 _RECHAZADA = Resultado.RECHAZADA_VALIDACION.value
 _AMAZON = Canal.AMAZON.value
@@ -142,6 +160,20 @@ def _con(fila: Fila, prefijo: str) -> dict[str, Any]:
     """Las columnas de ``fila`` que empiezan con ``prefijo``, sin él."""
     largo = len(prefijo)
     return {k[largo:]: v for k, v in fila.items() if k.startswith(prefijo)}
+
+
+def _filas(c: Connection, consulta: Select[Any]) -> list[dict[str, Any]]:
+    return [dict(r) for r in c.execute(consulta).mappings()]
+
+
+def _rango_de_serie(
+    tabla: Any, desde: datetime | None, hasta: datetime | None, al: datetime
+) -> list[ColumnElement[bool]]:
+    """``observed_at`` desde ``desde`` (si viene) hasta ``hasta`` sin pasar de ``al``."""
+    condiciones = [tabla.c.observed_at <= tope_de_serie(hasta, al)]
+    if desde is not None:
+        condiciones.append(tabla.c.observed_at >= desde)
+    return condiciones
 
 
 class _Fuentes:
@@ -696,21 +728,7 @@ class ConsultasLecturaPostgres:
             descuento_anunciado=_porcentaje(r.descuento_anunciado),
             descuento_real=_porcentaje(r.descuento_real),
             costo_compra=_monto(r.costo_compra),
-            referencias=None
-            if refs is None
-            else ReferenciasLeidas(
-                precio_habitual=_monto(refs.precio_habitual),
-                fuente_precio_habitual=refs.fuente_precio_habitual,
-                episodio_inicio=None if refs.episodio is None else refs.episodio.inicio,
-                episodio_valor_congelado=None
-                if refs.episodio is None
-                else _monto(refs.episodio.valor_congelado),
-                precio_mercado_hoy=_monto(refs.precio_mercado_hoy),
-                msrp=_monto(refs.msrp),
-                minimo_60_dias_amazon=_monto(refs.minimo_60_dias_amazon),
-                precio_venta_amazon=_monto(refs.precio_venta_amazon),
-                valor_referencia_usados=_monto(refs.valor_referencia_usados),
-            ),
+            referencias=_referencias(refs),
             canales=canales,
             observaciones_usadas=tuple(
                 ObservacionUsadaLeida(o.id, self._momento(o.fecha, referencia))
@@ -912,6 +930,236 @@ class ConsultasLecturaPostgres:
             version=fila["version"],
             huella=fila["sha256"],
             cargada=self._momento(fila["loaded_at"], referencia),
+        )
+
+    # --- Artículos (T47) ------------------------------------------------------------------
+
+    def articulos(
+        self, filtro: FiltroArticulos, orden: Orden, pagina: PedidoDePagina, al: datetime
+    ) -> Pagina[FilaArticulo]:
+        al = _con_zona(al, "al")
+        filtro.validar_comercios(self._config)
+        orden.validar(CLAVES_ARTICULOS)
+        inicio = self._inicio(pagina, al)
+
+        def tx(c: Connection) -> list[FilaArticulo]:
+            motor = self._motor_articulos(c, al, evaluaciones="ultimas", con_vigentes=True)
+            ids = motor.ids(filtro, orden)
+            return [motor.fila(i) for i in ids[inicio : inicio + pagina.limite + 1]]
+
+        return self._pagina(self._correr(tx), pagina, al, inicio)
+
+    def articulos_todos(
+        self, filtro: FiltroArticulos, orden: Orden, al: datetime, maximo: int
+    ) -> tuple[FilaArticulo, ...]:
+        al = _con_zona(al, "al")
+        if not isinstance(maximo, int) or isinstance(maximo, bool) or maximo < 1:
+            raise ValueError("maximo: se esperaba un entero positivo")
+        filtro.validar_comercios(self._config)
+        orden.validar(CLAVES_ARTICULOS)
+
+        def tx(c: Connection) -> tuple[FilaArticulo, ...]:
+            motor = self._motor_articulos(c, al, evaluaciones="ultimas", con_vigentes=True)
+            ids = motor.ids(filtro, orden)
+            if len(ids) > maximo:
+                raise DemasiadasFilas
+            return tuple(motor.fila(i) for i in ids)
+
+        return self._correr(tx)
+
+    def articulo(self, id: UUID, al: datetime) -> DetalleArticulo | None:
+        id = _uuid(id, "id")
+        al = _con_zona(al, "al")
+
+        def tx(c: Connection) -> DetalleArticulo | None:
+            motor = self._motor_articulos(c, al, id, evaluaciones="todas")
+            if not motor.visible(id):
+                return None
+            referencias: dict[UUID, ReferenciasLeidas | None] = {}
+            for id_evaluacion in motor.ultimas_evaluaciones(id):
+                fila = _una(c, _E, _E.c.id == id_evaluacion)
+                registro = (
+                    None
+                    if fila is None
+                    else evaluacion_de_filas(
+                        fila, _leer(c, _K, _K.c.evaluation_id == id_evaluacion)
+                    )
+                )
+                referencias[id_evaluacion] = (
+                    _referencias(registro.referencias)
+                    if isinstance(registro, RegistroEvaluacion)
+                    else None
+                )
+            return motor.detalle(id, referencias)
+
+        return self._correr(tx)
+
+    def precios(
+        self,
+        id: UUID,
+        desde: datetime | None,
+        hasta: datetime | None,
+        comercio: str | None,
+        al: datetime,
+    ) -> tuple[SeriePrecios, ...] | None:
+        id = _uuid(id, "id")
+        al = _con_zona(al, "al")
+        validar_serie(desde, hasta, comercio, self._config)
+
+        def tx(c: Connection) -> tuple[SeriePrecios, ...] | None:
+            motor = self._motor_articulos(c, al, id)
+            if not motor.visible(id):
+                return None
+            consulta = select(*_planas(_O)).where(
+                _O.c.listing_id.in_(motor.publicaciones(id)), *_rango_de_serie(_O, desde, hasta, al)
+            )
+            return motor.series_precios(id, _filas(c, consulta), comercio)
+
+        return self._correr(tx)
+
+    def disponibilidad(
+        self,
+        id: UUID,
+        desde: datetime | None,
+        hasta: datetime | None,
+        comercio: str | None,
+        al: datetime,
+    ) -> tuple[SerieDisponibilidad, ...] | None:
+        id = _uuid(id, "id")
+        al = _con_zona(al, "al")
+        validar_serie(desde, hasta, comercio, self._config)
+
+        def tx(c: Connection) -> tuple[SerieDisponibilidad, ...] | None:
+            motor = self._motor_articulos(c, al, id)
+            if not motor.visible(id):
+                return None
+            consulta = select(*_planas(_D)).where(
+                _D.c.listing_id.in_(motor.publicaciones(id)), *_rango_de_serie(_D, desde, hasta, al)
+            )
+            return motor.series_disponibilidad(id, _filas(c, consulta), comercio)
+
+        return self._correr(tx)
+
+    def amazon(
+        self, id: UUID, desde: datetime | None, hasta: datetime | None, al: datetime
+    ) -> tuple[PuntoAmazon, ...] | None:
+        id = _uuid(id, "id")
+        al = _con_zona(al, "al")
+        validar_serie(desde, hasta, None, self._config)
+
+        def tx(c: Connection) -> tuple[PuntoAmazon, ...] | None:
+            motor = self._motor_articulos(c, al, id)
+            if not motor.visible(id):
+                return None
+            consulta = select(*_planas(_A)).where(
+                _A.c.product_id == id, *_rango_de_serie(_A, desde, hasta, al)
+            )
+            return motor.puntos_amazon(_filas(c, consulta))
+
+        return self._correr(tx)
+
+    def capturas(self, id: UUID, al: datetime) -> CapturasArticulo | None:
+        id = _uuid(id, "id")
+        al = _con_zona(al, "al")
+
+        def tx(c: Connection) -> CapturasArticulo | None:
+            motor = self._motor_articulos(c, al, id)
+            if not motor.visible(id):
+                return None
+
+            def del_producto(tabla: Any, *columnas: str) -> list[Fila]:
+                consulta = select(*(tabla.c[n] for n in ("id", "captured_at", "date", *columnas)))
+                return _filas(
+                    c, consulta.where(tabla.c.product_id == id, tabla.c.captured_at <= al)
+                )
+
+            categoria = motor.categoria(id)
+            demanda = (
+                []
+                if categoria is None
+                else _filas(
+                    c,
+                    select(*(_N.c[n] for n in ("id", "captured_at", "date", "category", "level")))
+                    .where(_N.c.category == categoria, _N.c.captured_at <= al)
+                    .order_by(_N.c.date.desc(), _N.c.captured_at.desc(), _N.c.id.desc())
+                    .limit(1),
+                )
+            )
+            return motor.capturas(
+                del_producto(
+                    _CP,
+                    "condition",
+                    "asking_price",
+                    "currency",
+                    "exchange_rate",
+                    "price_usd",
+                    "city",
+                    "sold",
+                ),
+                del_producto(_ES, "condition", "price"),
+                del_producto(_MS, "value", "source"),
+                demanda,
+            )
+
+        return self._correr(tx)
+
+    def _motor_articulos(
+        self,
+        c: Connection,
+        al: datetime,
+        id_producto: UUID | None = None,
+        *,
+        evaluaciones: Literal["ninguna", "ultimas", "todas"] = "ninguna",
+        con_vigentes: bool = False,
+    ) -> _MotorArticulos:
+        """Las filas que ve ``_MotorArticulos`` a ``al``: las de todos los productos
+        (``id_producto`` ``None``) o las de uno. De las evaluaciones, ``"ultimas"`` trae solo la
+        última de cada producto y ``"todas"``, todas las del producto; sin los rechazos."""
+        de_publicaciones = select(*_planas(_L))
+        de_productos = select(*_planas(_P))
+        de_identificadores = select(_I.c.kind, _I.c.value, _I.c.product_id)
+        if id_producto is not None:
+            de_publicaciones = de_publicaciones.where(_L.c.product_id == id_producto)
+            de_productos = de_productos.where(_P.c.id == id_producto)
+            de_identificadores = de_identificadores.where(_I.c.product_id == id_producto)
+        publicaciones = _filas(c, de_publicaciones)
+
+        def ultimas(tabla: Any) -> dict[UUID, Fila]:
+            """La fila de mayor ``observed_at`` (y ``observation_id``) de cada publicación."""
+            consulta = select(*_planas(tabla)).where(tabla.c.observed_at <= al)
+            if id_producto is not None:
+                consulta = consulta.where(tabla.c.listing_id.in_([p["id"] for p in publicaciones]))
+            consulta = consulta.ext(distinct_on(tabla.c.listing_id)).order_by(
+                tabla.c.listing_id, tabla.c.observed_at.desc(), tabla.c.observation_id.desc()
+            )
+            return {f["listing_id"]: f for f in _filas(c, consulta)}
+
+        propias = select(*_planas(_E)).where(
+            _E.c.product_id.is_not(None),
+            _E.c.evaluated_at <= al,
+            _E.c.result != _RECHAZADA,
+        )
+        if id_producto is not None:
+            propias = propias.where(_E.c.product_id == id_producto)
+        if evaluaciones == "ultimas":
+            propias = propias.ext(distinct_on(_E.c.product_id)).order_by(
+                _E.c.product_id, _E.c.evaluated_at.desc(), _E.c.id.desc()
+            )
+        vigentes = (
+            _filas(c, select(*_planas(_E)).where(_E.c.id.in_(consulta_vigentes(al))))
+            if con_vigentes
+            else []
+        )
+        return _MotorArticulos(
+            al=al,
+            momento=self._momento,
+            productos={p["id"]: p for p in _filas(c, de_productos)},
+            identificadores=_filas(c, de_identificadores),
+            publicaciones={p["id"]: p for p in publicaciones},
+            ultimas=ultimas(_O),
+            disponibilidades=ultimas(_D),
+            evaluaciones=[] if evaluaciones == "ninguna" else _filas(c, propias),
+            vigentes=vigentes,
         )
 
     # --- Comunes --------------------------------------------------------------------------

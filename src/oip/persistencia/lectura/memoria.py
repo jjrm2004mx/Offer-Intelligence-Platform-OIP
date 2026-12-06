@@ -17,11 +17,13 @@ from zoneinfo import ZoneInfo
 
 from oip.catalogos import Canal, EstadoCanal, Motivo, Nivel, Resultado
 from oip.configuracion import ConfiguracionVersionada
-from oip.evaluacion.contexto import RegistroEvaluacion
+from oip.evaluacion.contexto import Referencias, RegistroEvaluacion
 from oip.lectura import textos
 from oip.lectura.filtros import (
+    CLAVES_ARTICULOS,
     CLAVES_EVALUACIONES,
     CLAVES_REVISION,
+    FiltroArticulos,
     FiltroCargas,
     FiltroEvaluaciones,
     FiltroRevision,
@@ -29,22 +31,38 @@ from oip.lectura.filtros import (
     codificar_cursor,
     leer_cursor,
     lista_de_comercios,
+    validar_serie,
 )
 from oip.lectura.filtros import Pagina as PedidoDePagina
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
 from oip.lectura.modelos import (
     CanalLeido,
+    CapturasArticulo,
+    ComparableLeido,
+    DemandaLeida,
+    DetalleArticulo,
     DetalleCarga,
     DetalleEvaluacion,
+    DisponibilidadLeida,
+    EstimadoLeido,
+    EvaluacionDeArticulo,
     EvaluacionDeCarga,
+    FilaArticulo,
     FilaCarga,
     FilaEvaluacion,
     FilaRechazo,
     FilaRevision,
+    IdentificadorLeido,
+    MsrpLeido,
     ObservacionUsadaLeida,
     Pagina,
+    PublicacionLeida,
+    PuntoAmazon,
+    PuntoPrecio,
     ReferenciasLeidas,
     Resumen,
+    SerieDisponibilidad,
+    SeriePrecios,
     VersionConfiguracionLeida,
 )
 from oip.lectura.puerto import DemasiadasFilas
@@ -537,21 +555,7 @@ class ConsultasLecturaMemoria:
             descuento_anunciado=_porcentaje(r.descuento_anunciado),
             descuento_real=_porcentaje(r.descuento_real),
             costo_compra=_monto(r.costo_compra),
-            referencias=None
-            if refs is None
-            else ReferenciasLeidas(
-                precio_habitual=_monto(refs.precio_habitual),
-                fuente_precio_habitual=refs.fuente_precio_habitual,
-                episodio_inicio=None if refs.episodio is None else refs.episodio.inicio,
-                episodio_valor_congelado=None
-                if refs.episodio is None
-                else _monto(refs.episodio.valor_congelado),
-                precio_mercado_hoy=_monto(refs.precio_mercado_hoy),
-                msrp=_monto(refs.msrp),
-                minimo_60_dias_amazon=_monto(refs.minimo_60_dias_amazon),
-                precio_venta_amazon=_monto(refs.precio_venta_amazon),
-                valor_referencia_usados=_monto(refs.valor_referencia_usados),
-            ),
+            referencias=_referencias(refs),
             canales=canales,
             observaciones_usadas=tuple(
                 ObservacionUsadaLeida(o.id, self._momento(o.fecha, referencia))
@@ -722,6 +726,170 @@ class ConsultasLecturaMemoria:
             cargada=self._momento(version.cargada_en, referencia),
         )
 
+    # --- Artículos (T47) ------------------------------------------------------------------
+
+    def articulos(
+        self, filtro: FiltroArticulos, orden: Orden, pagina: PedidoDePagina, al: datetime
+    ) -> Pagina[FilaArticulo]:
+        al = _con_zona(al, "al")
+        motor, ids = self._ids_articulos(filtro, orden, al)
+        return self._pagina([motor.fila(i) for i in ids], pagina, al)
+
+    def articulos_todos(
+        self, filtro: FiltroArticulos, orden: Orden, al: datetime, maximo: int
+    ) -> tuple[FilaArticulo, ...]:
+        al = _con_zona(al, "al")
+        if not isinstance(maximo, int) or isinstance(maximo, bool) or maximo < 1:
+            raise ValueError("maximo: se esperaba un entero positivo")
+        motor, ids = self._ids_articulos(filtro, orden, al)
+        if len(ids) > maximo:
+            raise DemasiadasFilas
+        return tuple(motor.fila(i) for i in ids)
+
+    def _ids_articulos(
+        self, filtro: FiltroArticulos, orden: Orden, al: datetime
+    ) -> tuple["_MotorArticulos", list[UUID]]:
+        filtro.validar_comercios(self._config)
+        orden.validar(CLAVES_ARTICULOS)
+        motor = self._motor_articulos(al)
+        return motor, motor.ids(filtro, orden)
+
+    def articulo(self, id: UUID, al: datetime) -> DetalleArticulo | None:
+        id = _uuid(id, "id")
+        al = _con_zona(al, "al")
+        motor = self._motor_articulos(al)
+        if not motor.visible(id):
+            return None
+        referencias = {}
+        for id_evaluacion in motor.ultimas_evaluaciones(id):
+            registro = self._repo.leer_evaluacion(id_evaluacion)
+            referencias[id_evaluacion] = (
+                _referencias(registro.referencias)
+                if isinstance(registro, RegistroEvaluacion)
+                else None
+            )
+        return motor.detalle(id, referencias)
+
+    def precios(
+        self,
+        id: UUID,
+        desde: datetime | None,
+        hasta: datetime | None,
+        comercio: str | None,
+        al: datetime,
+    ) -> tuple[SeriePrecios, ...] | None:
+        id = _uuid(id, "id")
+        al = _con_zona(al, "al")
+        validar_serie(desde, hasta, comercio, self._config)
+        motor = self._motor_articulos(al)
+        if not motor.visible(id):
+            return None
+        publicaciones = set(motor.publicaciones(id))
+        filas = [
+            f
+            for f in self._repo.filas(tablas.price_observation)
+            if f["listing_id"] in publicaciones and _en_rango(f["observed_at"], desde, hasta, al)
+        ]
+        return motor.series_precios(id, filas, comercio)
+
+    def disponibilidad(
+        self,
+        id: UUID,
+        desde: datetime | None,
+        hasta: datetime | None,
+        comercio: str | None,
+        al: datetime,
+    ) -> tuple[SerieDisponibilidad, ...] | None:
+        id = _uuid(id, "id")
+        al = _con_zona(al, "al")
+        validar_serie(desde, hasta, comercio, self._config)
+        motor = self._motor_articulos(al)
+        if not motor.visible(id):
+            return None
+        publicaciones = set(motor.publicaciones(id))
+        filas = [
+            f
+            for f in self._repo.filas(tablas.availability_observation)
+            if f["listing_id"] in publicaciones and _en_rango(f["observed_at"], desde, hasta, al)
+        ]
+        return motor.series_disponibilidad(id, filas, comercio)
+
+    def amazon(
+        self, id: UUID, desde: datetime | None, hasta: datetime | None, al: datetime
+    ) -> tuple[PuntoAmazon, ...] | None:
+        id = _uuid(id, "id")
+        al = _con_zona(al, "al")
+        validar_serie(desde, hasta, None, self._config)
+        motor = self._motor_articulos(al)
+        if not motor.visible(id):
+            return None
+        filas = [
+            f
+            for f in self._repo.filas(tablas.amazon_listing_observation)
+            if f["product_id"] == id and _en_rango(f["observed_at"], desde, hasta, al)
+        ]
+        return motor.puntos_amazon(filas)
+
+    def capturas(self, id: UUID, al: datetime) -> CapturasArticulo | None:
+        id = _uuid(id, "id")
+        al = _con_zona(al, "al")
+        motor = self._motor_articulos(al)
+        if not motor.visible(id):
+            return None
+
+        def del_producto(tabla: Any) -> list[Fila]:
+            return [
+                f
+                for f in self._repo.filas(tabla)
+                if f["product_id"] == id and f["captured_at"] <= al
+            ]
+
+        categoria = motor.categoria(id)
+        demanda = [
+            f
+            for f in self._repo.filas(tablas.local_demand)
+            if categoria is not None and f["category"] == categoria and f["captured_at"] <= al
+        ]
+        return motor.capturas(
+            del_producto(tablas.local_comparable),
+            del_producto(tablas.local_estimate),
+            del_producto(tablas.msrp_capture),
+            demanda,
+        )
+
+    def _motor_articulos(self, al: datetime) -> "_MotorArticulos":
+        """Lo que se ve a ``al``: la última observación de precio y de disponibilidad de cada
+        publicación y las evaluaciones, con la vigente de cada publicación."""
+        ultimas: dict[UUID, Fila] = {}
+        for f in self._repo.filas(tablas.price_observation):
+            if f["observed_at"] <= al:
+                _quedarse_con_la_ultima(ultimas, f)
+        disponibilidades: dict[UUID, Fila] = {}
+        for f in self._repo.filas(tablas.availability_observation):
+            if f["observed_at"] <= al:
+                _quedarse_con_la_ultima(disponibilidades, f)
+        todas = self._repo.filas(tablas.evaluation)
+        ids_vigentes = set(
+            vigentes_en_memoria(todas, self._repo.filas(tablas.price_observation), al)
+        )
+        return _MotorArticulos(
+            al=al,
+            momento=self._momento,
+            productos={f["id"]: f for f in self._repo.filas(tablas.product)},
+            identificadores=self._repo.filas(tablas.product_identifier),
+            publicaciones={f["id"]: f for f in self._repo.filas(tablas.listing)},
+            ultimas=ultimas,
+            disponibilidades=disponibilidades,
+            evaluaciones=[
+                e
+                for e in todas
+                if e["evaluated_at"] <= al
+                and e["product_id"] is not None
+                and e["result"] != Resultado.RECHAZADA_VALIDACION.value
+            ],
+            vigentes=[e for e in todas if e["id"] in ids_vigentes],
+        )
+
     # --- Comunes --------------------------------------------------------------------------
 
     def _momento(self, utc: datetime, al: datetime) -> Momento:
@@ -742,3 +910,446 @@ def _nombre(producto: Fila, oferta: Fila | None) -> str:
     if producto["brand"] and producto["model"]:
         return f"{producto['brand']} {producto['model']}"
     return oferta["title"] if oferta is not None else _SIN_NOMBRE
+
+
+def _referencias(refs: Referencias | None) -> ReferenciasLeidas | None:
+    """Las referencias de precio de una evaluación tal como se guardaron (sin redondear)."""
+    if refs is None:
+        return None
+    return ReferenciasLeidas(
+        precio_habitual=_monto(refs.precio_habitual),
+        fuente_precio_habitual=refs.fuente_precio_habitual,
+        episodio_inicio=None if refs.episodio is None else refs.episodio.inicio,
+        episodio_valor_congelado=None
+        if refs.episodio is None
+        else _monto(refs.episodio.valor_congelado),
+        precio_mercado_hoy=_monto(refs.precio_mercado_hoy),
+        msrp=_monto(refs.msrp),
+        minimo_60_dias_amazon=_monto(refs.minimo_60_dias_amazon),
+        precio_venta_amazon=_monto(refs.precio_venta_amazon),
+        valor_referencia_usados=_monto(refs.valor_referencia_usados),
+    )
+
+
+# --- Artículos (T47) -----------------------------------------------------------------------
+
+_POSICION_CLASE = {clase: i for i, clase in enumerate(tablas.CLASES_IDENTIFICADOR)}
+_NIVEL_ASIGNADO = Resultado.NIVEL_ASIGNADO.value
+_REVISION_MANUAL = Resultado.REVISION_MANUAL.value
+
+
+def tope_de_serie(hasta: datetime | None, al: datetime) -> datetime:
+    """El límite superior de una serie: ``hasta``, sin pasar de ``al`` (pasarse no es error)."""
+    return al if hasta is None else min(hasta, al)
+
+
+def _en_rango(
+    instante: datetime, desde: datetime | None, hasta: datetime | None, al: datetime
+) -> bool:
+    return (desde is None or instante >= desde) and instante <= tope_de_serie(hasta, al)
+
+
+def _clave_observacion(fila: Fila) -> tuple[datetime, UUID]:
+    return (fila["observed_at"], fila["observation_id"])
+
+
+def _quedarse_con_la_ultima(ultimas: dict[UUID, Fila], fila: Fila) -> None:
+    """Deja en ``ultimas`` la fila de mayor ``observed_at`` (y ``observation_id``) por
+    publicación."""
+    actual = ultimas.get(fila["listing_id"])
+    if actual is None or _clave_observacion(fila) > _clave_observacion(actual):
+        ultimas[fila["listing_id"]] = fila
+
+
+def _recientes(filas: Iterable[Fila]) -> list[Fila]:
+    """Capturas de la fecha más reciente a la más vieja: ``date``, ``captured_at`` y ``id``."""
+    por_id = sorted(filas, key=lambda f: f["id"])
+    return sorted(por_id, key=lambda f: (f["date"], f["captured_at"]), reverse=True)
+
+
+class _MotorArticulos:
+    """La semántica de Artículos sobre filas ya leídas a ``al`` (design.md T47); la comparten
+    la memoria y PostgreSQL, que solo cambian de dónde salen las filas.
+
+    ``ultimas`` y ``disponibilidades`` traen la última fila de cada publicación (a ``al``);
+    una publicación sin ellas no se ve y un producto sin publicaciones vistas tampoco.
+    ``evaluaciones`` son las del motor con producto (sin rechazos) y ``vigentes``, las que son
+    la vigente de su publicación; basta con que traigan la última de cada producto."""
+
+    def __init__(
+        self,
+        *,
+        al: datetime,
+        momento: Callable[[datetime, datetime], Momento],
+        productos: Mapping[UUID, Fila],
+        identificadores: Iterable[Fila],
+        publicaciones: Mapping[UUID, Fila],
+        ultimas: Mapping[UUID, Fila],
+        disponibilidades: Mapping[UUID, Fila],
+        evaluaciones: Iterable[Fila],
+        vigentes: Iterable[Fila],
+    ) -> None:
+        self._al = al
+        self._momento = momento
+        self._productos = productos
+        self._publicaciones = publicaciones
+        self._ultimas = ultimas
+        self._disponibilidades = disponibilidades
+        self._identificadores: dict[UUID, list[Fila]] = {}
+        for f in identificadores:
+            self._identificadores.setdefault(f["product_id"], []).append(f)
+        vistas: dict[UUID, list[UUID]] = {}
+        for id_publicacion in ultimas:
+            publicacion = publicaciones.get(id_publicacion)
+            if publicacion is not None and publicacion["product_id"] in productos:
+                vistas.setdefault(publicacion["product_id"], []).append(id_publicacion)
+        self._vistas = {
+            id_producto: sorted(ids, key=self._orden_publicacion)
+            for id_producto, ids in vistas.items()
+        }
+        self._evaluaciones: dict[UUID, list[Fila]] = {}
+        for f in evaluaciones:
+            self._evaluaciones.setdefault(f["product_id"], []).append(f)
+        self._vigentes: dict[UUID, list[Fila]] = {}
+        for f in vigentes:
+            self._vigentes.setdefault(f["product_id"], []).append(f)
+
+    def _orden_publicacion(self, id_publicacion: UUID) -> tuple[Any, ...]:
+        publicacion = self._publicaciones[id_publicacion]
+        tienda = publicacion["store_code"]
+        return (publicacion["retailer_code"], tienda is None, tienda or "", id_publicacion)
+
+    # --- Lo visible ---
+
+    def visible(self, id_producto: UUID) -> bool:
+        return id_producto in self._vistas
+
+    def publicaciones(self, id_producto: UUID) -> list[UUID]:
+        """Las publicaciones visibles del producto: comercio, sucursal (sin sucursal al final
+        de su comercio) e id."""
+        return self._vistas.get(id_producto, [])
+
+    def categoria(self, id_producto: UUID) -> str | None:
+        return self._productos[id_producto]["category"]
+
+    def _ultima_observacion(self, id_producto: UUID) -> Fila:
+        return max((self._ultimas[i] for i in self._vistas[id_producto]), key=_clave_observacion)
+
+    def _ultima_evaluacion(self, id_producto: UUID) -> Fila | None:
+        return max(
+            self._evaluaciones.get(id_producto, ()),
+            key=lambda e: (e["evaluated_at"], e["id"]),
+            default=None,
+        )
+
+    def ultimas_evaluaciones(self, id_producto: UUID) -> list[UUID]:
+        """Los ids de la última evaluación de cada publicación visible del producto."""
+        return [
+            e["id"]
+            for e in (self._ultima_de(i, id_producto) for i in self._vistas[id_producto])
+            if e is not None
+        ]
+
+    def _ultima_de(self, id_publicacion: UUID, id_producto: UUID) -> Fila | None:
+        return max(
+            (
+                e
+                for e in self._evaluaciones.get(id_producto, ())
+                if e["listing_id"] == id_publicacion
+            ),
+            key=lambda e: (e["evaluated_at"], e["id"]),
+            default=None,
+        )
+
+    # --- La lista ---
+
+    def ids(self, filtro: FiltroArticulos, orden: Orden) -> list[UUID]:
+        elegidos = [p for p in sorted(self._vistas) if self._cumple(p, filtro)]
+        for clave, descendente in reversed(orden.claves):
+            elegidos = _ordenar(elegidos, lambda p, c=clave: self._clave(c, p), descendente)
+        return elegidos
+
+    def _cumple(self, id_producto: UUID, f: FiltroArticulos) -> bool:
+        producto = self._productos[id_producto]
+        if f.texto is not None:
+            candidatos = [
+                producto["brand"],
+                producto["model"],
+                *(i["value"] for i in self._identificadores.get(id_producto, ())),
+            ]
+            if not any(c is not None and f.texto.lower() in c.lower() for c in candidatos):
+                return False
+        if f.categorias and producto["category"] not in f.categorias:
+            return False
+        if f.comercios and not any(
+            self._publicaciones[i]["retailer_code"] in f.comercios
+            for i in self._vistas[id_producto]
+        ):
+            return False
+        resultados = {v["result"] for v in self._vigentes.get(id_producto, ())}
+        return (
+            f.con_oportunidad is None or (_NIVEL_ASIGNADO in resultados) == f.con_oportunidad
+        ) and (f.en_revision is None or (_REVISION_MANUAL in resultados) == f.en_revision)
+
+    def _clave(self, clave: str, id_producto: UUID) -> Any:
+        match clave:
+            case "visto":
+                return self._ultima_observacion_visto(id_producto)
+            case "nombre":
+                return _nombre(self._productos[id_producto], self._ultima_observacion(id_producto))
+            case "descuento":
+                return max(
+                    (
+                        v["real_discount"]
+                        for v in self._vigentes.get(id_producto, ())
+                        if v["real_discount"] is not None
+                    ),
+                    default=None,
+                )
+        raise AssertionError("clave de orden sin validar")  # pragma: no cover
+
+    def _ultima_observacion_visto(self, id_producto: UUID) -> datetime:
+        return max(self._ultimas[i]["observed_at"] for i in self._vistas[id_producto])
+
+    def fila(self, id_producto: UUID) -> FilaArticulo:
+        producto = self._productos[id_producto]
+        ids = self._vistas[id_producto]
+        publicaciones = {i: self._publicaciones[i] for i in ids}
+        mas_bajo = min(
+            ids,
+            key=lambda i: (self._ultimas[i]["price"], publicaciones[i]["retailer_code"], i),
+        )
+        disponibles = [self._disponibilidades[i] for i in ids if i in self._disponibilidades]
+        ultima = self._ultima_evaluacion(id_producto)
+        return FilaArticulo(
+            id=id_producto,
+            nombre=_nombre(producto, self._ultima_observacion(id_producto)),
+            categoria=_codigo(producto["category"]),
+            identificadores=self._identificadores_de(id_producto),
+            comercios=len({p["retailer_code"] for p in publicaciones.values()}),
+            precio_mas_bajo=Monto.de(self._ultimas[mas_bajo]["price"]),
+            comercio_mas_bajo=Codigo.de_comercio(publicaciones[mas_bajo]["retailer_code"]),
+            disponibilidad=(
+                Codigo.de(max(disponibles, key=_clave_observacion)["state"])
+                if disponibles
+                else None
+            ),
+            ultima_evaluacion=None if ultima is None else self._evaluacion(ultima),
+            visto=self._momento(self._ultima_observacion_visto(id_producto), self._al),
+        )
+
+    def _identificadores_de(self, id_producto: UUID) -> tuple[IdentificadorLeido, ...]:
+        filas = sorted(
+            self._identificadores.get(id_producto, ()),
+            key=lambda i: (_POSICION_CLASE.get(i["kind"], len(_POSICION_CLASE)), i["value"]),
+        )
+        return tuple(
+            IdentificadorLeido(
+                Codigo(codigo=i["kind"], texto=textos.clase_de_identificador(i["kind"])),
+                i["value"],
+            )
+            for i in filas
+        )
+
+    def _evaluacion(self, e: Fila) -> EvaluacionDeArticulo:
+        return EvaluacionDeArticulo(
+            id=e["id"],
+            resultado=Codigo.de(e["result"]),
+            nivel=_codigo(e["alert_level"]),
+            canal_del_nivel=_codigo(e["alert_channel"]),
+            motivo_principal=_codigo(e["main_reason"]),
+            evaluada=self._momento(e["evaluated_at"], self._al),
+            id_publicacion=e["listing_id"],
+        )
+
+    # --- El detalle ---
+
+    def detalle(
+        self, id_producto: UUID, referencias: Mapping[UUID, ReferenciasLeidas | None]
+    ) -> DetalleArticulo:
+        """``referencias`` trae las de cada evaluación de ``ultimas_evaluaciones``."""
+        producto = self._productos[id_producto]
+        ultima = self._ultima_observacion(id_producto)
+        publicaciones = []
+        for id_publicacion in self._vistas[id_producto]:
+            publicacion = self._publicaciones[id_publicacion]
+            observacion = self._ultimas[id_publicacion]
+            evaluacion = self._ultima_de(id_publicacion, id_producto)
+            publicaciones.append(
+                PublicacionLeida(
+                    id=id_publicacion,
+                    comercio=Codigo.de_comercio(publicacion["retailer_code"]),
+                    sucursal=publicacion["store_code"],
+                    plataforma=publicacion["platform"],
+                    recoger_en=publicacion["pickup_location"],
+                    enlace=_enlace(publicacion["canonical_url"]),
+                    vista_desde=self._momento(publicacion["first_seen_at"], self._al),
+                    vendedor=_codigo(observacion["seller"]),
+                    condicion=_codigo(observacion["condition"]),
+                    precio=Monto.de(observacion["price"]),
+                    antes=_monto(observacion["was_price"]),
+                    liquidacion=observacion["is_clearance"],
+                    envio=_monto(observacion["shipping_to_me"]),
+                    disponibilidad=(
+                        self._disponibilidad(self._disponibilidades[id_publicacion])
+                        if id_publicacion in self._disponibilidades
+                        else None
+                    ),
+                    observada=self._momento(observacion["observed_at"], self._al),
+                    ultima_evaluacion=None if evaluacion is None else self._evaluacion(evaluacion),
+                    referencias=None if evaluacion is None else referencias.get(evaluacion["id"]),
+                )
+            )
+        evaluaciones = sorted(
+            self._evaluaciones.get(id_producto, ()),
+            key=lambda e: (e["evaluated_at"], e["id"]),
+            reverse=True,
+        )
+        return DetalleArticulo(
+            id=id_producto,
+            nombre=_nombre(producto, ultima),
+            categoria=_codigo(producto["category"]),
+            contenido=producto["content"],
+            identificadores=self._identificadores_de(id_producto),
+            identificacion=_codigo(ultima["identification"]),
+            visto=self._momento(self._ultima_observacion_visto(id_producto), self._al),
+            publicaciones=tuple(publicaciones),
+            evaluaciones=tuple(self._evaluacion(e) for e in evaluaciones),
+        )
+
+    def _disponibilidad(self, f: Fila) -> DisponibilidadLeida:
+        return DisponibilidadLeida(
+            estado=Codigo.de(f["state"]),
+            cantidad=f["quantity"],
+            alcance=_codigo(f["scope"]),
+            agregar_al_carrito=f["add_to_cart"],
+            sucursal=f["store_code"],
+            observada=self._momento(f["observed_at"], self._al),
+        )
+
+    # --- Las series (``filas`` ya están en el rango) ---
+
+    def _series(
+        self, id_producto: UUID, filas: Iterable[Fila], comercio: str | None
+    ) -> Iterable[tuple[UUID, Fila, list[Fila]]]:
+        por_publicacion: dict[UUID, list[Fila]] = {}
+        for f in filas:
+            por_publicacion.setdefault(f["listing_id"], []).append(f)
+        for id_publicacion in self._vistas[id_producto]:
+            publicacion = self._publicaciones[id_publicacion]
+            puntos = sorted(por_publicacion.get(id_publicacion, ()), key=_clave_observacion)
+            if puntos and (comercio is None or publicacion["retailer_code"] == comercio):
+                yield id_publicacion, publicacion, puntos
+
+    def series_precios(
+        self, id_producto: UUID, filas: Iterable[Fila], comercio: str | None
+    ) -> tuple[SeriePrecios, ...]:
+        return tuple(
+            SeriePrecios(
+                id_publicacion=id_publicacion,
+                comercio=Codigo.de_comercio(publicacion["retailer_code"]),
+                sucursal=publicacion["store_code"],
+                puntos=tuple(
+                    PuntoPrecio(
+                        id_observacion=f["observation_id"],
+                        observada=self._momento(f["observed_at"], self._al),
+                        precio=Monto.de(f["price"]),
+                        antes=_monto(f["was_price"]),
+                        liquidacion=f["is_clearance"],
+                        vendedor=_codigo(f["seller"]),
+                        condicion=_codigo(f["condition"]),
+                    )
+                    for f in puntos
+                ),
+            )
+            for id_publicacion, publicacion, puntos in self._series(id_producto, filas, comercio)
+        )
+
+    def series_disponibilidad(
+        self, id_producto: UUID, filas: Iterable[Fila], comercio: str | None
+    ) -> tuple[SerieDisponibilidad, ...]:
+        return tuple(
+            SerieDisponibilidad(
+                id_publicacion=id_publicacion,
+                comercio=Codigo.de_comercio(publicacion["retailer_code"]),
+                sucursal=publicacion["store_code"],
+                puntos=tuple(self._disponibilidad(f) for f in puntos),
+            )
+            for id_publicacion, publicacion, puntos in self._series(id_producto, filas, comercio)
+        )
+
+    def puntos_amazon(self, filas: Iterable[Fila]) -> tuple[PuntoAmazon, ...]:
+        return tuple(
+            PuntoAmazon(
+                id_observacion=f["observation_id"],
+                id_publicacion=f["listing_id"],
+                observada=self._momento(f["observed_at"], self._al),
+                precio_buy_box=_monto(f["buy_box_price"]),
+                vendedores_nuevos=f["sellers_new"],
+                ranking_principal=f["rank_main"],
+                ranking_secundario=f["rank_sub"],
+                resenas=f["reviews"],
+                comprados_ultimo_mes=f["bought_last_month"],
+            )
+            for f in sorted(filas, key=_clave_observacion)
+        )
+
+    # --- Las capturas ---
+
+    def capturas(
+        self,
+        comparables: Iterable[Fila],
+        estimados: Iterable[Fila],
+        msrp: Iterable[Fila],
+        demandas: Iterable[Fila],
+    ) -> CapturasArticulo:
+        """Las capturas del producto a ``al`` (``demandas``: las de su categoría)."""
+        al = self._al
+        demanda = max(demandas, key=lambda f: (f["date"], f["captured_at"], f["id"]), default=None)
+        return CapturasArticulo(
+            comparables=tuple(
+                ComparableLeido(
+                    id=f["id"],
+                    condicion=Codigo.de(f["condition"]),
+                    precio_pedido=Monto.de(f["asking_price"]),
+                    moneda=f["currency"],
+                    tipo_de_cambio=f["exchange_rate"],
+                    precio_usd=Monto.de(f["price_usd"]),
+                    ciudad=f["city"],
+                    fecha=f["date"],
+                    vendido=f["sold"],
+                    capturada=self._momento(f["captured_at"], al),
+                )
+                for f in _recientes(comparables)
+            ),
+            estimados=tuple(
+                EstimadoLeido(
+                    id=f["id"],
+                    condicion=_codigo(f["condition"]),
+                    precio=Monto.de(f["price"]),
+                    fecha=f["date"],
+                    capturada=self._momento(f["captured_at"], al),
+                )
+                for f in _recientes(estimados)
+            ),
+            msrp=tuple(
+                MsrpLeido(
+                    id=f["id"],
+                    valor=Monto.de(f["value"]),
+                    fuente=f["source"],
+                    fecha=f["date"],
+                    capturada=self._momento(f["captured_at"], al),
+                )
+                for f in _recientes(msrp)
+            ),
+            demanda_local=(
+                None
+                if demanda is None
+                else DemandaLeida(
+                    categoria=Codigo.de(demanda["category"]),
+                    nivel=Codigo.de(demanda["level"]),
+                    fecha=demanda["date"],
+                    capturada=self._momento(demanda["captured_at"], al),
+                )
+            ),
+        )

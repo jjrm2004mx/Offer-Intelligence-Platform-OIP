@@ -244,8 +244,8 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **Depende de:** T39, T41. **Estimación:** 7 h.
 - **DoD:** común.
 
-- [ ] 47.1 Agregar los métodos de Artículos al puerto y a los dos adaptadores y verificar la batería de contrato
-- [ ] 47.2 Agregar las rutas de Artículos a la API y verificar sus pruebas
+- [x] 47.1 Agregar los métodos de Artículos al puerto y a los dos adaptadores y verificar la batería de contrato
+- [x] 47.2 Agregar las rutas de Artículos a la API y verificar sus pruebas
 
 ## 48. T48 — Artículos: pantalla y gráfica (`tablero`; DEC-341)
 

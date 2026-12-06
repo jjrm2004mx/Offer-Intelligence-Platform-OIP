@@ -17,13 +17,33 @@ import pytest
 from sqlalchemy import event
 
 import lectura_datos as datos
+import lectura_datos_articulos as datos_articulos
 import test_t06_tester as t06
-from lectura_datos import AL, B1, B1_REEVALUADA, B2, B2_PREVIA, B5, B7, CARGA_1, CARGA_2, POSTERIOR
+from lectura_datos import (
+    AL,
+    B1,
+    B1_REEVALUADA,
+    B2,
+    B2_PREVIA,
+    B5,
+    B7,
+    CARGA_1,
+    CARGA_2,
+    FUTURO,
+    POSTERIOR,
+    REFERENCIA,
+    SIERRA,
+    SIN_CODIGO,
+    TALADRO,
+)
 from oip.catalogos import Resultado, TipoRegistro
 from oip.lectura.filtros import (
+    CLAVES_ARTICULOS,
     CLAVES_REVISION,
+    ORDEN_ARTICULOS,
     ORDEN_EVALUACIONES,
     ORDEN_REVISION,
+    FiltroArticulos,
     FiltroCargas,
     FiltroEvaluaciones,
     FiltroInvalido,
@@ -31,6 +51,7 @@ from oip.lectura.filtros import (
     Orden,
     Pagina,
 )
+from oip.lectura.formato import Momento
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
 from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria
@@ -554,6 +575,340 @@ def test_un_rechazo_de_validacion_solo_muestra_motivo_carga_y_renglon(lectura):
     assert id_rechazo not in lectura.ids(FiltroEvaluaciones(vista="historial"))
 
 
+# --- Artículos (T47) -------------------------------------------------------------------------
+
+
+def _articulos_de(param):
+    """Como ``_lectura_de``, pero con ``sembrar_articulos`` (config con las dos tiendas)."""
+    if param == "memoria":
+        sembrados = datos_articulos.sembrar_articulos()
+        yield Lectura(ConsultasLecturaMemoria(sembrados.repo, sembrados.config, ZONA), sembrados)
+        return
+    motor = crear_motor(t06._url())
+    t06._limpiar(motor)
+    try:
+        t06._alembic(motor, "upgrade", "head")
+        sembrados = datos_articulos.sembrar_articulos(RepositorioPostgres(motor))
+        consultas = ConsultasLecturaPostgres(motor, sembrados.config, ZONA)
+        yield Lectura(consultas, sembrados, motor)
+    finally:
+        t06._limpiar(motor)
+        motor.dispose()
+
+
+@pytest.fixture(params=["memoria", pytest.param("postgres", marks=pytest.mark.integracion)])
+def articulos(request):
+    yield from _articulos_de(request.param)
+
+
+MINUSCULA = datos_articulos.MINUSCULA
+P_SIERRA_TP02 = UUID(int=0x3901)
+P_FICHA = datos_articulos.P_FICHA
+P_SIERRA_TP2 = datos_articulos.P_SIERRA_2
+TODOS_A_AL = [SIERRA, TALADRO, SIN_CODIGO, REFERENCIA, MINUSCULA]
+
+
+def _articulos(art, filtro=None, orden=ORDEN_ARTICULOS, al=AL, limite=50):
+    pagina = art.consultas.articulos(
+        FiltroArticulos() if filtro is None else filtro, orden, Pagina(limite), al
+    )
+    return [f.id for f in pagina.filas]
+
+
+def _fila_articulo(art, id_, al=AL):
+    pagina = art.consultas.articulos(FiltroArticulos(), ORDEN_ARTICULOS, Pagina(50), al)
+    return next(f for f in pagina.filas if f.id == id_)
+
+
+def test_la_lista_de_articulos_a_al_y_la_fila_de_sierra(articulos):
+    assert (
+        _articulos(articulos) == TODOS_A_AL
+    )  # FUTURO no aparece: su única observación es posterior
+    f = _fila_articulo(articulos, SIERRA)
+    assert f.nombre == "MarcaT T-38A"
+    assert (f.categoria.codigo, f.categoria.texto) == ("tools", "Herramientas")
+    (identificador,) = f.identificadores
+    assert (identificador.clase.codigo, identificador.clase.texto, identificador.valor) == (
+        "brand_model",
+        "Marca y modelo",
+        "marcat|t-38a",
+    )
+    assert f.comercios == 2
+    assert (f.precio_mas_bajo.valor, f.precio_mas_bajo.texto) == (Decimal("27.00"), "$27.00")
+    assert f.comercio_mas_bajo.codigo == "tienda-prueba-2"
+    assert f.disponibilidad.codigo == "limited_stock"
+    e = f.ultima_evaluacion
+    assert (e.id, e.resultado.codigo, e.nivel.texto) == (B1, "NIVEL_ASIGNADO", "Muy recomendable")
+    assert (e.canal_del_nivel.codigo, e.canal_del_nivel.texto) == ("amazon", "Amazon")
+    assert f.visto.utc == AL - HORA
+    assert _fila_articulo(articulos, SIN_CODIGO).nombre == "Sierra circular sin código"
+    assert _fila_articulo(articulos, MINUSCULA).ultima_evaluacion is None
+
+
+def test_la_lista_a_despues_trae_a_futuro_y_la_reevaluacion_de_sierra(articulos):
+    assert _articulos(articulos, al=DESPUES) == [
+        SIERRA,
+        FUTURO,
+        TALADRO,
+        SIN_CODIGO,
+        REFERENCIA,
+        MINUSCULA,
+    ]
+    f = _fila_articulo(articulos, SIERRA, DESPUES)
+    assert (f.ultima_evaluacion.id, f.ultima_evaluacion.resultado.texto) == (
+        B1_REEVALUADA,
+        "Sin nivel",
+    )
+    assert f.precio_mas_bajo.valor == Decimal("27.00")  # la de tp-02 ahora cuesta 60.00
+
+
+@pytest.mark.parametrize(
+    ("orden", "esperado"),
+    [
+        ("nombre", [SIERRA, TALADRO, REFERENCIA, SIN_CODIGO, MINUSCULA]),
+        ("-nombre", [MINUSCULA, SIN_CODIGO, REFERENCIA, TALADRO, SIERRA]),
+        ("-descuento", [SIERRA, SIN_CODIGO, TALADRO, REFERENCIA, MINUSCULA]),
+    ],
+)
+def test_el_orden_de_articulos(articulos, orden, esperado):
+    # "lijadora sin marca" va al final por el orden de código (COLLATE "C"); SIERRA y
+    # SIN_CODIGO empatan en descuento y gana el id menor; MINUSCULA no tiene evaluación.
+    assert _articulos(articulos, orden=Orden.desde_texto(orden, CLAVES_ARTICULOS)) == esperado
+
+
+@pytest.mark.parametrize(
+    ("filtro", "esperado"),
+    [
+        (FiltroArticulos(texto="t-38a"), [SIERRA]),
+        (FiltroArticulos(texto="MARCAT"), [SIERRA, TALADRO, REFERENCIA]),
+        (FiltroArticulos(texto="marcat|t-38b"), [TALADRO]),
+        (FiltroArticulos(texto="50%"), []),
+        (FiltroArticulos(texto="_"), []),
+        (FiltroArticulos(categorias={"electronics"}), [REFERENCIA]),
+        (FiltroArticulos(comercios={"tienda-prueba-2"}), [SIERRA]),
+        (FiltroArticulos(con_oportunidad=True), [SIERRA, TALADRO]),
+        (FiltroArticulos(con_oportunidad=False), [SIN_CODIGO, REFERENCIA, MINUSCULA]),
+        (FiltroArticulos(en_revision=True), [SIN_CODIGO]),
+    ],
+)
+def test_cada_filtro_de_articulos(articulos, filtro, esperado):
+    assert _articulos(articulos, filtro) == esperado
+
+
+def test_la_oportunidad_es_la_vigente_a_al(articulos):
+    filtro = FiltroArticulos(con_oportunidad=True)
+    # La reevaluación de B1 le quitó la oportunidad a SIERRA a DESPUES.
+    assert _articulos(articulos, filtro, al=DESPUES) == [FUTURO, TALADRO]
+
+
+def test_los_filtros_invalidos_de_articulos_no_repiten_el_valor(articulos):
+    consultas = articulos.consultas
+    secreto = "valor-secreto-123"
+    casos = [
+        lambda: FiltroArticulos(texto="x" * 101),
+        lambda: FiltroArticulos(categorias={secreto}),
+        lambda: consultas.articulos(
+            FiltroArticulos(comercios={secreto}), ORDEN_ARTICULOS, Pagina(5), AL
+        ),
+        lambda: consultas.articulos(FiltroArticulos(), Orden((("nivel", False),)), Pagina(5), AL),
+        lambda: consultas.evaluaciones(
+            FiltroEvaluaciones(), Orden((("visto", False),)), Pagina(5), AL
+        ),
+    ]
+    for caso in casos:
+        with pytest.raises(FiltroInvalido) as error:
+            caso()
+        assert secreto not in str(error.value) and "xxx" not in str(error.value)
+
+
+def test_la_pagina_de_articulos_continua_sin_repetir_ni_saltar(articulos):
+    c = articulos.consultas
+    p1 = c.articulos(FiltroArticulos(), ORDEN_ARTICULOS, Pagina(2), AL)
+    p2 = c.articulos(FiltroArticulos(), ORDEN_ARTICULOS, Pagina(2, p1.siguiente), AL)
+    p3 = c.articulos(FiltroArticulos(), ORDEN_ARTICULOS, Pagina(2, p2.siguiente), AL)
+    assert [len(p.filas) for p in (p1, p2, p3)] == [2, 2, 1]
+    assert [f.id for p in (p1, p2, p3) for f in p.filas] == TODOS_A_AL
+    assert p3.siguiente is None
+    with pytest.raises(FiltroInvalido):
+        c.articulos(FiltroArticulos(), ORDEN_ARTICULOS, Pagina(2, p1.siguiente), DESPUES)
+
+
+def test_todos_los_articulos_para_el_csv_y_su_maximo(articulos):
+    c = articulos.consultas
+    todas = c.articulos_todos(FiltroArticulos(), ORDEN_ARTICULOS, AL, 5)
+    assert [f.id for f in todas] == TODOS_A_AL
+    with pytest.raises(DemasiadasFilas):
+        c.articulos_todos(FiltroArticulos(), ORDEN_ARTICULOS, AL, 4)
+
+
+def test_el_detalle_de_sierra(articulos):
+    d = articulos.consultas.articulo(SIERRA, AL)
+    assert (d.nombre, d.categoria.codigo, d.identificacion.codigo) == (
+        "MarcaT T-38A",
+        "tools",
+        "confirmed",
+    )
+    assert [p.id for p in d.publicaciones] == [P_SIERRA_TP02, P_FICHA, P_SIERRA_TP2]
+    tp02, ficha, tp2 = d.publicaciones
+    assert [(p.comercio.codigo, p.sucursal) for p in d.publicaciones] == [
+        ("tienda-prueba", "tp-02"),
+        ("tienda-prueba", None),
+        ("tienda-prueba-2", "tp2-cv"),
+    ]
+    assert (tp02.precio.valor, tp02.antes.valor) == (Decimal("29.00"), Decimal("129.00"))
+    assert tp02.enlace == "https://tienda.example.com/p/t38-3901"
+    assert tp02.ultima_evaluacion.id == B1
+    refs = tp02.referencias
+    assert (refs.precio_habitual.valor, refs.precio_mercado_hoy.valor) == (
+        Decimal(119),
+        Decimal(119),
+    )
+    assert refs.minimo_60_dias_amazon.valor == Decimal(109)
+    assert ficha.precio.valor == Decimal("105.00")
+    assert tp2.precio.valor == Decimal("27.00") and tp2.liquidacion is True
+    assert (tp2.disponibilidad.estado.codigo, tp2.disponibilidad.cantidad) == ("limited_stock", 1)
+    assert tp2.ultima_evaluacion is None and tp2.referencias is None
+    assert [e.id for e in d.evaluaciones] == [B1]
+    despues = articulos.consultas.articulo(SIERRA, DESPUES)
+    assert [e.id for e in despues.evaluaciones] == [B1_REEVALUADA, B1]
+
+
+def test_las_series_de_precios(articulos):
+    c = articulos.consultas
+    series = c.precios(SIERRA, None, None, None, AL)
+    assert [s.id_publicacion for s in series] == [P_SIERRA_TP02, P_FICHA, P_SIERRA_TP2]
+    assert [[p.precio.valor for p in s.puntos] for s in series] == [
+        [Decimal("29.00")],  # el de 60.00 es posterior a AL
+        [Decimal("105.00"), Decimal("105.00")],
+        [Decimal("35.00"), Decimal("27.00")],
+    ]
+    solo = c.precios(SIERRA, None, None, "tienda-prueba-2", AL)
+    assert [s.id_publicacion for s in solo] == [P_SIERRA_TP2]
+    solo = c.precios(SIERRA, None, None, "tienda-prueba", AL)
+    assert [s.id_publicacion for s in solo] == [P_SIERRA_TP02, P_FICHA]
+    recortada = c.precios(SIERRA, AL - 2 * HORA, None, None, AL)
+    assert [len(s.puntos) for s in recortada] == [1, 1, 1]
+    assert c.precios(SIERRA, None, DESPUES, None, AL) == series  # hasta se recorta a al
+    with pytest.raises(FiltroInvalido) as error:
+        c.precios(SIERRA, AL, AL - HORA, None, AL)
+    assert error.value.parametro == "hasta"
+    with pytest.raises(FiltroInvalido) as error:
+        c.precios(SIERRA, None, None, "comercio-desconocido", AL)
+    assert error.value.parametro == "comercio" and "desconocido" not in str(error.value)
+    assert c.precios(UUID(int=0x47FF), None, None, None, AL) is None
+    assert c.precios(FUTURO, None, None, None, AL) is None
+    assert c.precios(SIERRA, AL + 5 * HORA, None, None, AL) == ()
+
+
+def test_la_serie_de_disponibilidad(articulos):
+    series = articulos.consultas.disponibilidad(SIERRA, None, None, None, AL)
+    # Las observaciones de tp-02 y de la ficha también traen disponibilidad (in_stock).
+    assert [s.id_publicacion for s in series] == [P_SIERRA_TP02, P_FICHA, P_SIERRA_TP2]
+    assert [p.estado.codigo for p in series[2].puntos] == ["out_of_stock", "limited_stock"]
+    solo = articulos.consultas.disponibilidad(SIERRA, None, None, "tienda-prueba-2", AL)
+    assert [s.id_publicacion for s in solo] == [P_SIERRA_TP2]
+    assert articulos.consultas.disponibilidad(FUTURO, None, None, None, AL) is None
+
+
+def test_los_puntos_de_amazon(articulos):
+    c = articulos.consultas
+    puntos = c.amazon(SIERRA, None, None, AL)
+    assert [(p.precio_buy_box.valor, p.ranking_principal) for p in puntos] == [
+        (Decimal("119.00"), 12000),
+        (Decimal("115.00"), 11000),
+    ]
+    assert len(c.amazon(SIERRA, None, None, DESPUES)) == 3
+    assert c.amazon(TALADRO, None, None, AL) == ()
+    assert c.amazon(FUTURO, None, None, AL) is None
+
+
+def test_las_capturas_de_un_articulo(articulos):
+    c = articulos.consultas
+    k = c.capturas(SIERRA, AL)
+    (comparable,) = k.comparables
+    assert (comparable.condicion.codigo, comparable.moneda) == ("used", "MXN")
+    assert comparable.precio_pedido.valor == Decimal("1500.00")
+    assert comparable.tipo_de_cambio == Decimal("17.3")
+    assert comparable.precio_usd.valor == Decimal("1500.00") / Decimal("17.3")
+    assert (len(k.estimados), len(k.msrp)) == (1, 1)
+    assert k.demanda_local.nivel.codigo == "medium"
+    d = c.capturas(SIERRA, DESPUES)
+    assert [x.fecha.isoformat() for x in d.comparables] == ["2026-11-12", "2026-11-10"]
+    assert d.demanda_local.nivel.codigo == "high"
+    assert c.capturas(REFERENCIA, AL).demanda_local is None
+    vacias = c.capturas(MINUSCULA, AL)
+    assert (vacias.comparables, vacias.estimados, vacias.msrp) == ((), (), ())
+    assert vacias.demanda_local.nivel.codigo == "medium"
+    assert c.capturas(FUTURO, AL) is None
+
+
+def _momentos(valor):
+    """Cada ``Momento`` que cuelga de ``valor`` (modelos, tuplas)."""
+    if isinstance(valor, Momento):
+        yield valor
+    elif isinstance(valor, tuple):
+        for elemento in valor:
+            yield from _momentos(elemento)
+    elif dataclasses.is_dataclass(valor):
+        for campo in dataclasses.fields(valor):
+            yield from _momentos(getattr(valor, campo.name))
+
+
+def _todo_a_al(c, al):
+    pagina = c.articulos(FiltroArticulos(), ORDEN_ARTICULOS, Pagina(50), al)
+    resultados = [pagina.filas, pagina.al]
+    for id_ in (SIERRA, TALADRO, FUTURO):
+        resultados += [
+            c.articulo(id_, al),
+            c.precios(id_, None, None, None, al),
+            c.disponibilidad(id_, None, None, None, al),
+            c.amazon(id_, None, None, al),
+            c.capturas(id_, al),
+        ]
+    return resultados
+
+
+def test_ningun_metodo_de_articulos_devuelve_nada_posterior_a_al(articulos):
+    momentos = list(_momentos(tuple(r for r in _todo_a_al(articulos.consultas, AL) if r)))
+    assert momentos
+    assert all(m.utc <= AL for m in momentos)
+
+
+@pytest.mark.parametrize("malo", ["valor-malo-123", 7])
+def test_un_id_que_no_es_uuid_levanta_type_error_sin_el_valor(articulos, malo):
+    c = articulos.consultas
+    llamadas = (
+        lambda: c.articulo(malo, AL),
+        lambda: c.precios(malo, None, None, None, AL),
+        lambda: c.disponibilidad(malo, None, None, None, AL),
+        lambda: c.amazon(malo, None, None, AL),
+        lambda: c.capturas(malo, AL),
+    )
+    for llamada in llamadas:
+        with pytest.raises(TypeError) as error:
+            llamada()
+        assert str(malo) not in str(error.value)
+
+
+def test_al_sin_desfase_levanta_type_error_en_articulos(articulos):
+    c = articulos.consultas
+    sin_desfase = AL.replace(tzinfo=None)
+    for llamada in (
+        lambda: c.articulos(FiltroArticulos(), ORDEN_ARTICULOS, Pagina(5), sin_desfase),
+        lambda: c.articulo(SIERRA, sin_desfase),
+        lambda: c.capturas(SIERRA, sin_desfase),
+    ):
+        with pytest.raises(TypeError):
+            llamada()
+
+
+def test_leer_articulos_no_cambia_nada(articulos):
+    antes = _todas_las_filas(articulos)
+    _todo_a_al(articulos.consultas, AL)
+    articulos.consultas.articulos_todos(FiltroArticulos(), ORDEN_ARTICULOS, AL, 10)
+    assert antes == _todas_las_filas(articulos)
+
+
 # --- Solo PostgreSQL -------------------------------------------------------------------------
 
 
@@ -570,6 +925,13 @@ def test_cada_metodo_publico_abre_su_transaccion_con_set_transaction_read_only(l
         "cargas": lambda: c.cargas(FiltroCargas(), pagina, AL),
         "carga": lambda: c.carga(CARGA_1),
         "configuracion": lambda: c.configuracion(lectura_postgres.datos.id_config),
+        "articulos": lambda: c.articulos(FiltroArticulos(), ORDEN_ARTICULOS, pagina, AL),
+        "articulos_todos": lambda: c.articulos_todos(FiltroArticulos(), ORDEN_ARTICULOS, AL, 10),
+        "articulo": lambda: c.articulo(SIERRA, AL),
+        "precios": lambda: c.precios(SIERRA, None, None, None, AL),
+        "disponibilidad": lambda: c.disponibilidad(SIERRA, None, None, None, AL),
+        "amazon": lambda: c.amazon(SIERRA, None, None, AL),
+        "capturas": lambda: c.capturas(SIERRA, AL),
     }
     sentencias = []
 
@@ -597,6 +959,7 @@ def test_un_error_de_la_base_sale_sin_la_url_ni_el_sql(lectura_postgres):
             lambda: c.resumen(AL),
             lambda: c.evaluacion(B1),
             lambda: c.cargas(FiltroCargas(), Pagina(5), AL),
+            lambda: c.articulos(FiltroArticulos(), ORDEN_ARTICULOS, Pagina(5), AL),
         ):
             with pytest.raises(ErrorRepositorio) as error:
                 llamada()

@@ -33,6 +33,7 @@ from oip.catalogos import (
     Resultado,
 )
 from oip.lectura.columnas import (
+    COLUMNAS_ARTICULOS,
     COLUMNAS_CARGAS,
     COLUMNAS_EVALUACIONES,
     COLUMNAS_RECHAZOS,
@@ -42,10 +43,13 @@ from oip.lectura.columnas import (
 )
 from oip.lectura.csv import TIPO_CSV, a_csv
 from oip.lectura.filtros import (
+    CLAVES_ARTICULOS,
     CLAVES_EVALUACIONES,
     CLAVES_REVISION,
+    ORDEN_ARTICULOS,
     ORDEN_EVALUACIONES,
     ORDEN_REVISION,
+    FiltroArticulos,
     FiltroCargas,
     FiltroEvaluaciones,
     FiltroInvalido,
@@ -76,6 +80,7 @@ _API_DE_CAMPO = {
     "motivos": "motivo",
     "canales_por_revisar": "canal_por_revisar",
     "formatos": "formato_archivo",
+    "texto": "q",
 }
 
 _COMUNES_LISTA = {"orden", "limite", "despues_de", "al", "formato"}
@@ -101,6 +106,12 @@ _P_CARGAS = frozenset(
     {"desde", "hasta", "con_rechazos", "formato_archivo", "limite", "despues_de", "al", "formato"}
 )
 _NINGUNO: frozenset[str] = frozenset()
+_P_ARTICULOS = frozenset(
+    {"q", "categoria", "comercio", "con_oportunidad", "en_revision"} | _COMUNES_LISTA
+)
+_P_SERIE_COMERCIO = frozenset({"desde", "hasta", "comercio", "al"})
+_P_SERIE_AMAZON = frozenset({"desde", "hasta", "al"})
+_SOLO_AL = frozenset({"al"})
 
 _ENTERO_MAXIMO = 2**31 - 1  # el de un entero de PostgreSQL: más grande no puede existir
 
@@ -375,6 +386,71 @@ def cadena(solicitud: Request, id_texto: str) -> Response:
             ],
         }
     )
+
+
+@router.get("/articulos")
+def articulos(solicitud: Request) -> Response:
+    parametros = _Parametros(solicitud, _P_ARTICULOS)
+    formato = parametros.formato()
+    filtro = FiltroArticulos(
+        texto=parametros.uno("q"),
+        categorias=parametros.varios("categoria"),
+        comercios=parametros.varios("comercio"),
+        con_oportunidad=parametros.booleano("con_oportunidad"),
+        en_revision=parametros.booleano("en_revision"),
+    )
+    orden = parametros.orden(ORDEN_ARTICULOS, CLAVES_ARTICULOS)
+    pagina = parametros.pagina(solicitud)
+    al = parametros.al(solicitud)
+    consultas = _consultas(solicitud)
+    if formato == "csv":
+        maximo = solicitud.app.state.ajustes.csv_max_filas
+        filas = consultas.articulos_todos(filtro, orden, al, maximo)
+        return _csv("articulos", COLUMNAS_ARTICULOS, filas, al, maximo)
+    return _json(a_json(consultas.articulos(filtro, orden, pagina, al)))
+
+
+@router.get("/articulos/{id_texto}")
+def articulo(solicitud: Request, id_texto: str) -> Response:
+    parametros = _Parametros(solicitud, _SOLO_AL)
+    al = parametros.al(solicitud)
+    return _json(a_json(_existe(_consultas(solicitud).articulo(_uuid(id_texto), al))))
+
+
+@router.get("/articulos/{id_texto}/precios")
+def precios(solicitud: Request, id_texto: str) -> Response:
+    parametros = _Parametros(solicitud, _P_SERIE_COMERCIO)
+    desde, hasta = parametros.fecha("desde"), parametros.fecha("hasta")
+    comercio = parametros.uno("comercio")
+    al = parametros.al(solicitud)
+    series = _consultas(solicitud).precios(_uuid(id_texto), desde, hasta, comercio, al)
+    return _json({"al": a_json(al), "series": a_json(_existe(series))})
+
+
+@router.get("/articulos/{id_texto}/disponibilidad")
+def disponibilidad(solicitud: Request, id_texto: str) -> Response:
+    parametros = _Parametros(solicitud, _P_SERIE_COMERCIO)
+    desde, hasta = parametros.fecha("desde"), parametros.fecha("hasta")
+    comercio = parametros.uno("comercio")
+    al = parametros.al(solicitud)
+    series = _consultas(solicitud).disponibilidad(_uuid(id_texto), desde, hasta, comercio, al)
+    return _json({"al": a_json(al), "series": a_json(_existe(series))})
+
+
+@router.get("/articulos/{id_texto}/amazon")
+def amazon(solicitud: Request, id_texto: str) -> Response:
+    parametros = _Parametros(solicitud, _P_SERIE_AMAZON)
+    desde, hasta = parametros.fecha("desde"), parametros.fecha("hasta")
+    al = parametros.al(solicitud)
+    puntos = _consultas(solicitud).amazon(_uuid(id_texto), desde, hasta, al)
+    return _json({"al": a_json(al), "puntos": a_json(_existe(puntos))})
+
+
+@router.get("/articulos/{id_texto}/capturas")
+def capturas(solicitud: Request, id_texto: str) -> Response:
+    parametros = _Parametros(solicitud, _SOLO_AL)
+    al = parametros.al(solicitud)
+    return _json(a_json(_existe(_consultas(solicitud).capturas(_uuid(id_texto), al))))
 
 
 @router.get("/revision-manual")
