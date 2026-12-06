@@ -15,6 +15,7 @@
 <nav class="navegacion" aria-label="Principal">
 <a href="/oportunidades"{% if activa == "oportunidades" %} aria-current="page"{% endif %}>{{ titulos["oportunidades"] }}</a>
 <a href="/revision-manual"{% if activa == "revision_manual" %} aria-current="page"{% endif %}>{{ titulos["revision_manual"] }}</a>
+<a href="/cargas"{% if activa == "cargas" %} aria-current="page"{% endif %}>{{ titulos["cargas"] }}</a>
 </nav>
 <form class="salir" method="post" action="/salir"><button type="submit">Salir</button></form>
 </div>

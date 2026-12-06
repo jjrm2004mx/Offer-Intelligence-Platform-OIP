@@ -195,8 +195,8 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **Depende de:** T43. **Estimación:** 6 h.
 - **DoD:** común; capturas en el PR.
 
-- [ ] 44.1 Escribir Revisión manual con su CSV y verificar sus pruebas
-- [ ] 44.2 Escribir Cargas y el detalle de una carga y verificar sus pruebas
+- [x] 44.1 Escribir Revisión manual con su CSV y verificar sus pruebas
+- [x] 44.2 Escribir Cargas y el detalle de una carga y verificar sus pruebas
 
 ## 45. T45 — Despliegue en Rocky, rol de solo lectura y C13 (operación; revisión independiente: seguridad)
 

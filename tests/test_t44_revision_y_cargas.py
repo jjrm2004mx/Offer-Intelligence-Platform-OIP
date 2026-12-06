@@ -5,6 +5,7 @@ escrito aquí. Datos sintéticos; nada consulta comercios y ningún secreto sale
 """
 
 import csv
+import html
 import io
 import re
 from html.parser import HTMLParser
@@ -14,12 +15,24 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 
-from lectura_datos import B5
+from lectura_datos import B5, CARGA_1, CARGA_2
+from oip.lectura import textos
 from oip.lectura.columnas import COLUMNAS_REVISION, encabezados_csv
 from oip.lectura.formato import Codigo, Momento
 from oip.lectura.modelos import FilaRevision, Pagina
+from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria
 from oip.web.acceso import generar_token, linea_usuario
 from test_lectura_contrato import _lectura_de
+from test_t22_tester import (
+    CONFIG,
+    GTIN_SIERRA,
+    SIERRA,
+    T0,
+    Carga,
+    _historial_b1,
+    _obs,
+    _oferta_b1,
+)
 from test_t42_api import CLAVE
 from test_t43_vistas import HTMX, ZONA, _app, _canal, _momento
 
@@ -293,3 +306,245 @@ def test_un_enlace_que_no_es_http_no_se_pinta_en_ver_en_el_comercio(tmp_path, cr
     assert (
         'href="https://tienda.example.com/p/9" rel="noopener noreferrer" target="_blank"' in bueno
     )
+
+
+# --- 44.2 Cargas ------------------------------------------------------------------------------
+
+_CELDA = re.compile(r'data-encabezado="([^"]+)"[^>]*>(.*?)</td>', re.S)
+_ETIQUETAS = re.compile(r"<[^>]+>")
+
+
+def _filas_de_cargas(texto: str) -> dict[str, dict[str, str]]:
+    """Cada fila de la tabla de cargas por su archivo: encabezado -> texto de la celda."""
+    filas = {}
+    for fila in texto.split("<tr>")[2:]:
+        celdas = {
+            e: " ".join(html.unescape(_ETIQUETAS.sub(" ", c)).split())
+            for e, c in _CELDA.findall(fila)
+        }
+        filas[celdas["Archivo"]] = celdas
+    return filas
+
+
+def test_cargas_lista_las_dos_con_sus_conteos_y_enlaza_el_archivo(memoria):
+    r = memoria.get("/cargas", params={"al": AL_TEXTO})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    filas = _filas_de_cargas(r.text)
+    assert list(filas) == ["t38-dos.csv", "t38-uno.jsonl"]  # la más reciente primero
+    uno, dos = filas["t38-uno.jsonl"], filas["t38-dos.csv"]
+    assert (uno["Cargados"], uno["Rechazados"], uno["Duplicados"]) == ("1", "2", "0")
+    assert (dos["Cargados"], dos["Rechazados"], dos["Duplicados"]) == ("4", "0", "1")
+    assert f'href="/cargas/{CARGA_1}"' in r.text and f'href="/cargas/{CARGA_2}"' in r.text
+    assert 'aria-current="page">Cargas</a>' in r.text
+    assert "aria-sort" not in r.text
+
+
+def test_cargas_con_rechazos_formato_y_fechas_sueltas_con_la_zona(memoria):
+    def archivos(**params):
+        texto = memoria.get("/cargas", params={"al": AL_TEXTO, **params}).text
+        return list(_filas_de_cargas(texto))
+
+    assert archivos(con_rechazos="true") == ["t38-uno.jsonl"]
+    assert archivos(formato_archivo="csv") == ["t38-dos.csv"]
+    assert archivos(formato_archivo=["csv", "jsonl"]) == ["t38-dos.csv", "t38-uno.jsonl"]
+    # Las dos cargas empiezan el 18 de nov. en Tijuana (04:00 y 06:00).
+    assert len(archivos(desde="2026-11-18", hasta="2026-11-18")) == 2
+    assert archivos(desde="2026-11-19") == [] and archivos(hasta="2026-11-17") == []
+    assert archivos(desde="2026-11-18T13:00:00Z") == ["t38-dos.csv"]
+    vacio = memoria.get("/cargas", params={"al": AL_TEXTO, "desde": "2026-11-19"}).text
+    assert "Sin cargas con estos filtros" in vacio and "<table" not in vacio
+
+
+def test_cargas_exportar_csv_lleva_los_mismos_filtros_el_mismo_al_y_formato_csv(memoria):
+    texto = memoria.get(
+        "/cargas", params={"al": AL_TEXTO, "con_rechazos": "true", "formato_archivo": "jsonl"}
+    ).text
+    (href,) = re.findall(r'<a class="boton" href="([^"]+)">Exportar CSV</a>', texto)
+    destino = urlsplit(html.unescape(href))
+    consulta = parse_qs(destino.query)
+    assert destino.path == "/api/v1/cargas"
+    assert consulta == {
+        "con_rechazos": ["true"],
+        "formato_archivo": ["jsonl"],
+        "al": [AL_TEXTO],
+        "formato": ["csv"],
+    }
+    assert 'name="al" value="2026-11-18T17:00:00Z"' in texto
+    assert 'name="con_rechazos" value="true" checked' in texto
+
+
+def test_cargas_fragmento_pagina_completa_y_vary(memoria):
+    fragmento = memoria.get("/cargas", params={"al": AL_TEXTO}, headers=HTMX)
+    completa = memoria.get("/cargas", params={"al": AL_TEXTO}, headers=RESTAURAR)
+    assert "<table" in fragmento.text and "<nav" not in fragmento.text
+    assert "<nav" in completa.text and 'id="resultados"' in completa.text
+    for r in (fragmento, completa, memoria.get("/cargas")):
+        assert r.headers["vary"] == VARY
+
+
+def test_cargas_siguiente_conserva_al_y_los_filtros(memoria):
+    texto = memoria.get("/cargas", params={"al": AL_TEXTO, "limite": "1"}).text
+    (href,) = re.findall(r'<a class="boton" rel="next" href="([^"]+)"', texto)
+    consulta = parse_qs(urlsplit(html.unescape(href)).query)
+    assert consulta["al"] == [AL_TEXTO] and consulta["limite"] == ["1"] and consulta["despues_de"]
+    siguiente = memoria.get(html.unescape(href))
+    assert list(_filas_de_cargas(siguiente.text)) == ["t38-uno.jsonl"]
+
+
+def test_cargas_sin_sesion_y_parametros_malos(tmp_path, credenciales, memoria):
+    (lectura,) = list(_lectura_de("memoria"))
+    anonimo = TestClient(_app(lectura.consultas, tmp_path, credenciales), follow_redirects=False)
+    for ruta in ("/cargas", f"/cargas/{CARGA_1}", "/revision-manual"):
+        r = anonimo.get(ruta)
+        assert r.status_code == 303 and r.headers["location"] == "/entrar"
+    for ruta, params in (
+        ("/cargas", {"ajeno": "VALOR-SECRETO-1"}),
+        ("/cargas", {"formato": "csv"}),
+        ("/cargas", {"con_rechazos": "VALOR-SECRETO-2"}),
+        ("/cargas", {"formato_archivo": "VALOR-SECRETO-3"}),
+        ("/cargas", {"desde": "VALOR-SECRETO-4"}),
+        (f"/cargas/{CARGA_1}", {"ajeno": "VALOR-SECRETO-5"}),
+        (f"/cargas/{CARGA_1}", {"motivo": "VALOR-SECRETO-6"}),
+    ):
+        r = memoria.get(ruta, params=params)
+        assert r.status_code == 400 and r.headers["content-type"].startswith("text/html")
+        assert "VALOR-SECRETO" not in r.text
+
+
+def test_detalle_de_la_carga_de_la_demo_muestra_conteos_rechazos_y_evaluaciones(memoria):
+    r = memoria.get(f"/cargas/{CARGA_1}")
+    assert r.status_code == 200
+    texto = html.unescape(r.text)
+    for esperado in ("t38-uno.jsonl", "Rechazos por motivo", "Evaluaciones de esta carga"):
+        assert esperado in texto
+    assert f"/evaluaciones/{UUID(int=0x5000 + 3)}" in texto  # B1, que produjo esta carga
+    assert "exchangeRate" in texto and textos.que_significa("PRECIO INVÁLIDO") in texto
+    sin = html.unescape(memoria.get(f"/cargas/{CARGA_2}").text)
+    assert "Sin renglones rechazados" in sin and "Exportar rechazos" not in sin
+
+
+def test_id_de_carga_mal_formado_o_inexistente_da_404_html_sin_eco(memoria):
+    for malo in ("no-es-un-uuid-ZZZ", str(UUID(int=0xDEAD))):
+        r = memoria.get(f"/cargas/{malo}")
+        assert r.status_code == 404 and r.headers["content-type"].startswith("text/html")
+        assert malo not in r.text and "No encontrado" in r.text
+
+
+# Una carga con cuatro rechazos que pasa por el cargador real, como la demo del Inc. 1. Cada
+# renglón malo lleva un marcador que ninguna pantalla ni descarga debe repetir (DEC-181, DEC-250).
+MARCADORES = tuple(f"PRIVADO-T44-{n}" for n in range(1, 5))
+MOTIVOS = (
+    "PRECIO INVÁLIDO",
+    "DOMINIO NO AUTORIZADO",
+    "CAMPO OBLIGATORIO FALTANTE (exchangeRate)",
+    "TIPO DE REGISTRO DESCONOCIDO",
+)
+
+
+@pytest.fixture
+def cuatro_rechazos(tmp_path, credenciales):
+    c = Carga()
+    oferta = _oferta_b1()
+    url = oferta["productUrl"]
+    malos = [
+        _obs(
+            oferta["retailerCode"],
+            url,
+            "29.00",
+            oferta["extractedAt"],
+            {**SIERRA, "title": f"Sierra {MARCADORES[0]}"},
+            GTIN_SIERRA,
+            price={"current": "0.00", "currency": "USD"},
+        ),
+        {**oferta, "productUrl": "https://ejemplo-no-autorizado.example.net/p/1"}
+        | {"title": f"Sierra {MARCADORES[1]}"},
+        {
+            "recordType": "local_comparable",
+            "brand": f"MARCA-{MARCADORES[2]}",
+            "model": "DCF840",
+            "condition": "used",
+            "askingPrice": "2400.00",
+            "currency": "MXN",
+            "city": "san_diego",
+            "date": "2026-10-05",
+            "sold": False,
+        },
+        {"recordType": "coupon", "note": MARCADORES[3]},
+    ]
+    reporte = c.cargar("t44-demo.jsonl", *_historial_b1(), oferta, *malos, en=T0)
+    assert reporte.rechazados == 4 and set(reporte.rechazados_por_motivo) == set(MOTIVOS)
+    consultas = ConsultasLecturaMemoria(c.repo, CONFIG, ZONA)
+    app = _app(consultas, tmp_path, credenciales)
+    cliente = TestClient(
+        app, headers={"Authorization": f"Bearer {credenciales[1]}"}, follow_redirects=False
+    )
+    return cliente, reporte
+
+
+def _rechazos_en_pantalla(texto: str) -> int:
+    tabla = texto.split('id="tabla-rechazos"')[1].split("</table>")[0]
+    return tabla.count('data-encabezado="Renglón"')
+
+
+def test_carga_con_cuatro_rechazos_muestra_uno_por_motivo_el_campo_y_las_evaluaciones(
+    cuatro_rechazos,
+):
+    cliente, reporte = cuatro_rechazos
+    r = cliente.get(f"/cargas/{reporte.id_carga}")
+    assert r.status_code == 200
+    texto = html.unescape(r.text)
+    assert _rechazos_en_pantalla(texto) == 4
+    for motivo in MOTIVOS:
+        assert textos.que_significa(motivo) in texto
+        assert textos.etiqueta(motivo) in texto
+    assert "exchangeRate" in texto
+    assert reporte.evaluaciones
+    for id_ in reporte.evaluaciones:
+        assert f"/evaluaciones/{id_}" in texto
+    # El detalle enlaza cada motivo con el filtro y "Todos" lo quita.
+    assert f'href="/cargas/{reporte.id_carga}?motivo=' in texto and ">Todos</a>" in texto
+    assert f"/api/v1/cargas/{reporte.id_carga}/rechazos?formato=csv" in texto
+
+
+def test_motivo_en_el_detalle_deja_solo_ese_rechazo_y_exporta_con_el_mismo_motivo(
+    cuatro_rechazos,
+):
+    cliente, reporte = cuatro_rechazos
+    ruta = f"/cargas/{reporte.id_carga}"
+    base = cliente.get(ruta, params={"motivo": "PRECIO INVÁLIDO"}).text
+    assert _rechazos_en_pantalla(base) == 1 and 'aria-current="page">Precio inválido' in base
+    (href,) = re.findall(r'<a class="boton" href="([^"]+)">Exportar rechazos \(CSV\)</a>', base)
+    destino = urlsplit(html.unescape(href))
+    assert destino.path == f"/api/v1/cargas/{reporte.id_carga}/rechazos"
+    assert parse_qs(destino.query) == {"formato": ["csv"], "motivo": ["PRECIO INVÁLIDO"]}
+    # El código base da todos los rechazos de ese motivo; el completo, solo el de ese campo.
+    solo_campo = cliente.get(ruta, params={"motivo": MOTIVOS[2]}).text
+    assert _rechazos_en_pantalla(solo_campo) == 1
+    base_campo = cliente.get(ruta, params={"motivo": "CAMPO OBLIGATORIO FALTANTE"}).text
+    assert _rechazos_en_pantalla(base_campo) == 1
+    fuera = cliente.get(ruta, params={"motivo": "VALOR-SECRETO-7"})
+    assert fuera.status_code == 400 and "VALOR-SECRETO" not in fuera.text
+
+
+def test_ninguna_respuesta_repite_el_contenido_de_un_renglon_rechazado(cuatro_rechazos):
+    cliente, reporte = cuatro_rechazos
+    id_ = reporte.id_carga
+    respuestas = [
+        cliente.get("/cargas"),
+        cliente.get("/cargas", headers=HTMX),
+        cliente.get(f"/cargas/{id_}"),
+        cliente.get(f"/cargas/{id_}", headers=HTMX),
+        cliente.get(f"/cargas/{id_}", params={"motivo": MOTIVOS[0]}),
+        cliente.get(f"/cargas/{id_}", params={"motivo": MOTIVOS[2]}),
+        cliente.get(f"/api/v1/cargas/{id_}"),
+        cliente.get(f"/api/v1/cargas/{id_}/rechazos"),
+        cliente.get(f"/api/v1/cargas/{id_}/rechazos", params={"formato": "csv"}),
+        cliente.get("/api/v1/cargas", params={"formato": "csv"}),
+        cliente.get("/api/v1/cargas"),
+    ]
+    for r in respuestas:
+        assert r.status_code == 200
+        cuerpo = html.unescape(r.content.decode("utf-8-sig"))
+        assert not any(m in cuerpo for m in MARCADORES), r.url
+    csv_rechazos = respuestas[-3].content.decode("utf-8-sig")
+    assert len(list(csv.reader(io.StringIO(csv_rechazos)))) == 5  # encabezado y 4 rechazos

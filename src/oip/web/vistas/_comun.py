@@ -260,9 +260,9 @@ class _Tabla:
 
 
 def _titulos(
-    columnas: tuple[Columna, ...], orden: Orden, columna_de_orden: dict[str, str]
+    columnas: tuple[Columna, ...], orden: Orden | None, columna_de_orden: dict[str, str]
 ) -> tuple[_Titulo, ...]:
-    clave, descendente = orden.claves[0]
+    clave, descendente = orden.claves[0] if orden is not None else ("", False)
     ordenada = columna_de_orden.get(clave)
     sentido = "descending" if descendente else "ascending"
     return tuple(
@@ -300,7 +300,7 @@ def _celda(
 def _tabla(
     columnas: tuple[Columna, ...],
     filas: tuple[Any, ...],
-    orden: Orden,
+    orden: Orden | None,
     vacio: str,
     siguiente: str | None = None,
     *,
