@@ -68,7 +68,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **DoD:** común.
 
 - [x] 36.1 Crear `vigente.py` con `consulta_vigentes` y `vigentes_en_memoria` y verificar con pruebas unitarias en memoria cada regla de DEC-291 y el filtro de resultado
-- [ ] 36.2 Hacer que los dos repositorios usen las funciones y verificar que T27 y la comparación con TAB-12 (integración) siguen en verde
+- [x] 36.2 Hacer que los dos repositorios usen las funciones y verificar que T27 y la comparación con TAB-12 (integración) siguen en verde
 
 ## 37. T37 — Formato de montos, fechas y textos (cimientos; revisión independiente: dinero)
 
