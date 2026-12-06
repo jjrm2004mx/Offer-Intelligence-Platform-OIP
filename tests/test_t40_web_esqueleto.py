@@ -1,6 +1,6 @@
 """Pruebas de T40 de req-2026-0001-c-tablero: esqueleto del servicio web (sin escenarios).
 
-Datos sintÃ©ticos; nada consulta comercios.
+Datos sintéticos; nada consulta comercios.
 """
 
 import dataclasses
@@ -110,7 +110,7 @@ def test_la_url_de_la_base_no_sale_en_el_repr():
     assert "oip_demo" not in repr(AjustesWeb.desde_entorno(ENTORNO))
 
 
-# --- AplicaciÃ³n ------------------------------------------------------------------------
+# --- Aplicación ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("ruta", ["/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"])
