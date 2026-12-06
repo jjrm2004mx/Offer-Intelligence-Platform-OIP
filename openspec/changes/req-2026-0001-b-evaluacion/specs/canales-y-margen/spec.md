@@ -102,11 +102,11 @@ Si la venta al mes que le toca a Jesús es menor que 1, el sistema SHALL cerrar 
 El castigo por baja SHALL calcularse en Amazon y en venta local contra el mínimo de 60 días en Amazon; sin ese mínimo, MUST ser el 10% del precio de venta del canal (RN-005 v2, RN-009 v2; S-01, S-05).
 
 #### Scenario: B15 — Sin mínimo de 60 días → sin nivel
-- **GIVEN** los datos de B2, sin mínimo de 60 días en Amazon
+- **GIVEN** los datos de B2, salvo que el producto **no está en Amazon** (sin ficha: sin botón de compra, ranking, vendedores ni mínimo de 60 días en Amazon); precio habitual $149 de las observaciones de Home Depot y Walmart; mercado hoy $152 (Walmart)
 - **WHEN** se evalúa la oferta
-- **THEN** Amazon: castigo 10% × 149 = $14.90, ajustado **$7.41**
-- **AND** local: castigo 10% × 116.10 = $11.61, ajustado **$9.87 (11.6%)**
-- **AND** los dos < $10 → resultado **`SIN_NIVEL`**
+- **THEN** Amazon **cerrado**, `SIN PRECIO DE VENTA EN AMAZON` (como B28 a); no se calcula ningún margen de Amazon
+- **AND** local igual que B2 (venta **$116.10**, neto **$21.48**), pero sin mínimo de 60 días → castigo 10% × 116.10 = **$11.61** (S-05); ajustado **$9.87 (11.6%)** < $10 → sin nivel
+- **AND** resultado **`SIN_NIVEL`** (la venta local sigue disponible; REQ v2.10, DEC-334)
 
 ### Requirement: Envío y empaque según el peso
 El envío FBM y el empaque SHALL salir de la tabla por peso (hasta 6 kg). Sin peso, MUST usarse envío $14 y empaque $2 con `ESTIMADO (peso)`. Con más de 6 kg se usa la cotización capturada; sin ella, Amazon queda cerrado con `ENVÍO POR COTIZAR` (RN-001 v2, RN-005 v2, RN-006 v2, RN-018 v1; S-06).

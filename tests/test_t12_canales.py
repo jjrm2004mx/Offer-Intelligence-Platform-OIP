@@ -3,10 +3,9 @@ DEC-260), castigo sin mínimo de 60 días (RN-005 §4; S-05), envío y empaque s
 ``ESTIMADO (peso)`` (RN-006 §4.2; S-06) y ``COMISIÓN DESCONOCIDA`` (RN-006; REQ §3.2.1), con
 los escenarios B2 (base), B15, B16 y B17.
 
-B15 de punta a punta queda en ``xfail(strict=True)``: su "Dado" (botón de compra de hoy $149
-y sin mínimo de 60 días) no se puede armar con la lectura vigente de
-``referencias.minimo_60_dias_amazon``, que incluye el día evaluado (B2 b y B9 b). La decide
-Jesús en el issue #34. La regla S-05 se prueba aparte, con sus números de B15.
+B15 sigue el REQ v2.10 (DEC-334): el producto no está en Amazon (sin ficha), Amazon queda
+cerrado con ``SIN PRECIO DE VENTA EN AMAZON`` y S-05 se comprueba en la venta local. La regla
+S-05 también se prueba aparte como unidad, en los dos canales.
 
 Fixtures sintéticos: comercios ficticios con dominios de example.com y las sucursales de
 ``config_tienda_prueba`` (T24); ninguna prueba abre una URL. Instante explícito, sin reloj ni
@@ -81,16 +80,6 @@ _URL = {
     TIENDA_PRUEBA_2: "https://otra.example.com/p/12",
     "amazon": "https://amazon.example.com/dp/T12",
 }
-
-#: Comentario del issue #34 con la contradicción de B15 (pendiente de Jesús).
-_B15_PENDIENTE = (
-    "B15 pide botón de compra de hoy $149 y ningún mínimo de 60 días; con la lectura vigente "
-    "de minimo_60_dias_amazon (incluye el día evaluado, B2 b y B9 b) el mínimo existe y el "
-    "castigo da $0. Pendiente de decisión de Jesús: "
-    "https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/issues/34"
-    "#issuecomment-7177510987"
-)
-
 
 # --- Fixtures de B2 -----------------------------------------------------------------------
 
@@ -175,10 +164,10 @@ def _ficha(buy_box: str | None, momento: dt.datetime, categoria: str, **listing)
     )
 
 
-def _fichas_b2(*, categoria: str = "tools", con_minimo: bool = True):
+def _fichas_b2(*, categoria: str = "tools"):
     """Botón de compra $149 hoy (hace 2 h) y los 6 días anteriores; ranking 8,500 los 7 días
     que terminan hoy y 8,000 los 7 que terminan hace 30 días; 9 vendedores; 300 comprados;
-    mínimo de 60 días $139 (hace 20 días) si ``con_minimo``."""
+    mínimo de 60 días $139 (hace 20 días)."""
     fichas = [
         _ficha("149.00", _momento(horas_antes=2), categoria, rankMain=8500, sellersNew=9,
                boughtLastMonth=300)
@@ -189,8 +178,7 @@ def _fichas_b2(*, categoria: str = "tools", con_minimo: bool = True):
     fichas += [
         _ficha(None, _momento(-d), categoria, rankMain=8000, sellersNew=9) for d in range(30, 37)
     ]
-    if con_minimo:
-        fichas.append(_ficha("139.00", _momento(-20), categoria, sellersNew=9))
+    fichas.append(_ficha("139.00", _momento(-20), categoria, sellersNew=9))
     return fichas
 
 
@@ -225,10 +213,11 @@ def _contexto_b2(
     *,
     categoria: str = "tools",
     sin_peso: bool = False,
-    con_minimo: bool = True,
+    sin_amazon: bool = False,
     comparables=None,
     estimados=None,
 ) -> ContextoEvaluacion:
+    """Contexto de B2; ``sin_amazon`` quita todas las fichas de Amazon (B15, REQ v2.10)."""
     return ContextoEvaluacion(
         id_evaluacion=UUID(int=12),
         instante=INSTANTE,
@@ -236,7 +225,7 @@ def _contexto_b2(
         id_version_configuracion=1,
         oferta=_oferta_b2(categoria=categoria, sin_peso=sin_peso),
         historial=tuple(_historial_b2(categoria)),
-        fichas_amazon=tuple(_fichas_b2(categoria=categoria, con_minimo=con_minimo)),
+        fichas_amazon=(() if sin_amazon else tuple(_fichas_b2(categoria=categoria))),
         comparables=(
             tuple(_comparable(p) for p in _COMPARABLES_B2) if comparables is None else comparables
         ),
@@ -378,7 +367,7 @@ def test_sin_comparables_en_la_zona_marca_sin_comparables_locales():
 @pytest.mark.parametrize(
     ("venta", "castigo"),
     [
-        (D("149.00"), D("14.90")),  # B15, Amazon
+        (D("149.00"), D("14.90")),  # S-05 en Amazon (fuera de la configuración base)
         (D("116.10"), D("11.61")),  # B15, venta local
         (D("76.61"), D("7.66")),  # B33: 7.661 → 7.66
         (D("99.45"), D("9.95")),  # B18: 9.945 → 9.95 (medio centavo hacia arriba)
@@ -397,9 +386,10 @@ def test_s05_con_minimo_se_usa_la_baja_y_no_el_10_por_ciento():
     assert rentabilidad.castigo_por_baja(D("116.10"), D("139"), C.amazon.drop_penalty) == D("0")
 
 
-def test_s05_los_numeros_de_b15_en_los_dos_canales_sin_minimo():
-    """Los canales de B2 con mínimo de 60 días ``None``: Amazon castigo $14.90, ajustado $7.41;
-    local castigo $11.61, ajustado $9.87 (11.6%); los dos < mayor(10, 8.51) = $10."""
+def test_s05_los_canales_de_b2_con_minimo_none():
+    """S-05 como unidad: los canales de B2 con mínimo de 60 días ``None``. Amazon castigo
+    $14.90, ajustado $7.41 (con la configuración base no se da de punta a punta, DEC-334 c);
+    local castigo $11.61, ajustado $9.87 (11.6%), los números de B15; los dos < $10."""
     contexto = _contexto_b2()
     registro = motor.evaluar(contexto)
     costo = canales.costo_compra(contexto.oferta.observacion, C)
@@ -417,14 +407,24 @@ def test_s05_los_numeros_de_b15_en_los_dos_canales_sin_minimo():
 
 
 @pytest.mark.scenario("B15")
-@pytest.mark.xfail(strict=True, reason=_B15_PENDIENTE)
 def test_b15_sin_minimo_de_60_dias_sin_nivel():
-    """El "Dado" de B15 tal como lo escribe el REQ: los datos de B2 sin el mínimo de 60 días
-    en Amazon (se quita la ficha de $139; el botón de compra de hoy sigue en $149)."""
-    registro = motor.evaluar(_contexto_b2(con_minimo=False))
+    """REQ v2.10 B15 (DEC-334): los datos de B2 sin ninguna ficha de Amazon. Precio habitual
+    $149 de la tienda; mercado hoy $152 (la segunda cadena). Amazon cerrado con ``SIN PRECIO
+    DE VENTA EN AMAZON``, sin margen; local venta $116.10, neto $21.48, sin mínimo → castigo
+    $11.61 (S-05), ajustado $9.87 (11.6%) < $10 → ``SIN_NIVEL``."""
+    registro = motor.evaluar(_contexto_b2(sin_amazon=True))
+    assert registro.referencias.precio_habitual == D("149.00")
+    assert registro.referencias.precio_mercado_hoy == D("152.00")
+    assert registro.referencias.minimo_60_dias_amazon is None
+    assert registro.referencias.precio_venta_amazon is None
     amazon = _canal(registro, Canal.AMAZON)
+    assert amazon.estado is EstadoCanal.CERRADO
+    assert amazon.causas_cerrado == (CausaCanalCerrado.SIN_PRECIO_DE_VENTA_EN_AMAZON,)
+    assert CausaCanalCerrado.SIN_PRECIO_DE_VENTA_EN_AMAZON.value in amazon.marcas
+    assert (amazon.precio_venta, amazon.margen_neto, amazon.margen_ajustado) == (None, None, None)
     local = _canal(registro, Canal.LOCAL)
-    assert (amazon.castigo, amazon.margen_ajustado) == (D("14.90"), D("7.41"))
+    assert local.estado is EstadoCanal.DISPONIBLE
+    assert (local.precio_venta, local.margen_neto) == (D("116.10"), D("21.48"))
     assert (local.castigo, local.margen_ajustado) == (D("11.61"), D("9.87"))
     assert _pct(local.margen_ajustado_pct) == "11.6"
     assert amazon.nivel is None and local.nivel is None
