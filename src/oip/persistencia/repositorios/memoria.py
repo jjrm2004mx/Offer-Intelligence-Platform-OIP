@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Callable, Iterable, Mapping
+from types import MappingProxyType
 from typing import Any
 from uuid import UUID
 
@@ -161,6 +162,11 @@ class RepositorioMemoria:
 
     def _t(self, tabla: Table) -> _Tabla:
         return self._tablas[tabla.name]
+
+    def filas(self, tabla: Table) -> tuple[Mapping[str, Any], ...]:
+        """Las filas guardadas de ``tabla``, en orden de inserción, como vistas de solo lectura
+        (la lectura de la parte C; no forma parte del ``Protocol`` ``Repositorio``)."""
+        return tuple(MappingProxyType(f) for f in self._t(tabla).filas)
 
     def _escribir(self, filas: Iterable[tuple[Table, Fila]]) -> None:
         transaccion = _Transaccion(self)

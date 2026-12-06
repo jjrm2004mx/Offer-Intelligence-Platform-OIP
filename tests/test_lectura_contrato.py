@@ -1,0 +1,505 @@
+"""Batería de contrato del puerto de lectura (T38; CMP-28, CMP-33; design.md CTR-09 y CTR-11).
+
+La corren los adaptadores de ``ConsultasLectura`` con los mismos datos de ``lectura_datos``
+(B1, B2, B5 y B7 más lo posterior a ``AL``). Hoy solo ``memoria``; T39 agrega ``postgres``
+(``pytest.param("postgres", marks=pytest.mark.integracion)``) en el fixture ``lectura``, sin
+tocar ninguna prueba.
+
+Los datos y las URLs son sintéticos (``example.com``): ninguna prueba consulta un comercio.
+"""
+
+import dataclasses
+import datetime as dt
+from decimal import Decimal
+from uuid import UUID
+
+import pytest
+
+import lectura_datos as datos
+from lectura_datos import AL, B1, B1_REEVALUADA, B2, B2_PREVIA, B5, B7, CARGA_1, CARGA_2, POSTERIOR
+from oip.catalogos import Resultado, TipoRegistro
+from oip.lectura.filtros import (
+    CLAVES_REVISION,
+    ORDEN_EVALUACIONES,
+    ORDEN_REVISION,
+    FiltroCargas,
+    FiltroEvaluaciones,
+    FiltroInvalido,
+    FiltroRevision,
+    Orden,
+    Pagina,
+)
+from oip.lectura.puerto import DemasiadasFilas
+from oip.persistencia import tablas
+from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria
+from oip.persistencia.repositorios import RechazoCarga, RegistroRechazo
+
+ZONA = "America/Tijuana"
+HORA = dt.timedelta(hours=1)
+MIN = dt.timedelta(minutes=1)
+DESPUES = AL + 4 * HORA  # ya existen la reevaluación de B1 y la oportunidad posterior
+SECRETO = "valor-secreto-123"
+NIVEL_ASIGNADO = Resultado.NIVEL_ASIGNADO.value
+
+
+@dataclasses.dataclass
+class Lectura:
+    consultas: object
+    datos: datos.DatosLectura
+
+    def ids(self, filtro=None, orden=ORDEN_EVALUACIONES, al=AL, limite=50):
+        pagina = self.consultas.evaluaciones(
+            FiltroEvaluaciones() if filtro is None else filtro, orden, Pagina(limite), al
+        )
+        return [f.id for f in pagina.filas]
+
+    def nivel_asignado(self, al=AL, **filtros):
+        return self.ids(FiltroEvaluaciones(resultados={NIVEL_ASIGNADO}, **filtros), al=al)
+
+
+@pytest.fixture(params=["memoria"])
+def lectura(request):
+    sembrados = datos.sembrar()
+    consultas = ConsultasLecturaMemoria(sembrados.repo, sembrados.config, ZONA)
+    return Lectura(consultas, sembrados)
+
+
+def fila(lectura, id_, filtro=None, al=AL):
+    filtro = FiltroEvaluaciones(vista="historial") if filtro is None else filtro
+    pagina = lectura.consultas.evaluaciones(filtro, ORDEN_EVALUACIONES, Pagina(50), al)
+    return next(f for f in pagina.filas if f.id == id_)
+
+
+# --- Los escenarios --------------------------------------------------------------------------
+
+
+def test_el_filtro_nivel_asignado_da_b1_y_b2_en_ese_orden(lectura):
+    filtro = FiltroEvaluaciones.oportunidades()
+    assert lectura.ids(filtro) == [B1, B2]
+    # El orden no es el de los ids: B2 se guardó antes y B1 va primero por su nivel.
+    assert B2 < B1
+
+
+def test_b1_trae_los_numeros_del_req(lectura):
+    f = fila(lectura, B1)
+    assert (f.nivel.codigo, f.nivel.texto) == ("MUY_RECOMENDABLE", "Muy recomendable")
+    assert (f.canal_del_nivel.codigo, f.canal_elegido.codigo) == ("amazon", "amazon")
+    assert f.producto == "MarcaT T-38A"
+    assert (f.precio.valor, f.precio.texto) == (Decimal("29.00"), "$29.00")
+    assert f.descuento_real.texto == "75.6 %"
+    assert f.amazon.rendimiento_mensual.texto == "116.1 %"
+    assert f.amazon.ganancia_total.texto == "$134.19"
+    assert f.amazon.margen_ajustado.texto == "$44.73"
+    assert f.amazon.unidades == 3
+    assert f.amazon.elegido is True
+    assert f.local.rendimiento_mensual.texto == "160.9 %"
+    assert f.local.ganancia_total.texto == "$100.58"
+    assert f.local.nivel.codigo == "MUY_RECOMENDABLE"
+    assert f.local.elegido is False
+    assert [m.codigo for m in f.local.marcas] == ["SIN COMPARABLES LOCALES"]
+    assert f.enlace_comercio.startswith("https://") and "example.com" in f.enlace_comercio
+
+
+def test_b2_es_vigilar_en_venta_local_y_amazon_queda_sin_nivel(lectura):
+    f = fila(lectura, B2)
+    assert (f.nivel.codigo, f.canal_del_nivel.codigo) == ("VIGILAR", "local")
+    assert f.local.rendimiento_mensual.texto == "25.2 %"
+    assert f.local.ganancia_total.texto == "$42.96"
+    assert f.amazon.nivel is None
+    assert f.amazon.rendimiento_mensual.texto == "16.5 %"
+    assert f.descuento_real.texto == "47.0 %"
+
+
+def test_la_revision_manual_da_b5_con_su_nivel_calculado(lectura):
+    pagina = lectura.consultas.revision_manual(FiltroRevision(), ORDEN_REVISION, Pagina(10), AL)
+    assert [f.id for f in pagina.filas] == [B5]
+    b5 = pagina.filas[0]
+    assert b5.amazon.nivel_calculado.codigo == "MUY_RECOMENDABLE"
+    assert b5.nivel_calculado.texto == "Muy recomendable"
+    assert b5.amazon.nivel is None  # sin aviso
+    assert b5.motivo_principal.codigo == "COINCIDENCIA NO CONFIRMADA"
+    assert [m.codigo for m in b5.motivos] == ["COINCIDENCIA NO CONFIRMADA"]
+    assert b5.que_la_resolveria == "Confirmar el código de barras o el modelo y la marca"
+    assert b5.producto == "Sierra circular sin código"  # sin marca ni modelo: el título
+    assert b5.amazon.ganancia_total.texto == "$134.19"  # las métricas de B1
+    assert b5.desde == b5.evaluada
+
+
+def test_solo_referencia_da_b7_sin_nivel(lectura):
+    ids = lectura.ids(FiltroEvaluaciones(resultados={Resultado.SOLO_REFERENCIA}))
+    assert ids == [B7]
+    b7 = fila(lectura, B7)
+    assert b7.nivel is None and b7.canal_elegido is None
+    assert b7.descuento_real.texto == "20.0 %"
+    assert (b7.amazon, b7.local) == (None, None)
+    assert b7.resultado.codigo == "SOLO_REFERENCIA"
+
+
+# --- Cada filtro de CTR-09 -------------------------------------------------------------------
+
+
+def test_sin_filtros_la_vista_vigentes_trae_la_vigente_de_cada_publicacion(lectura):
+    assert set(lectura.ids()) == {B1, B2, B5, B7}
+
+
+@pytest.mark.parametrize(
+    ("filtro", "esperadas"),
+    [
+        ({"niveles": {"MUY_RECOMENDABLE"}}, {B1}),
+        ({"niveles": {"VIGILAR", "COMPRAR_YA"}}, {B2}),
+        ({"canales": {"amazon"}}, {B1}),  # el canal elegido
+        ({"canales": {"local"}}, {B2}),
+        ({"comercios": {"tienda-prueba"}}, {B1, B2, B5, B7}),
+        ({"comercios": {"particular"}}, set()),
+        ({"categorias": {"tools"}}, {B1, B2, B5}),
+        ({"categorias": {"electronics"}}, {B7}),
+        ({"calidades": {"BUENA_OFERTA"}}, {B1, B2, B5}),
+        ({"confianzas": {"BAJA"}}, set()),
+        ({"motivos": {"COINCIDENCIA NO CONFIRMADA"}}, {B5}),
+        ({"motivos": {"SOLO REFERENCIA", "COINCIDENCIA NO CONFIRMADA"}}, {B5, B7}),
+        ({"ya_no_recomendada": True}, set()),
+        ({"ya_no_recomendada": False}, {B1, B2, B5, B7}),
+        ({"resultados": {"REVISION_MANUAL", "SOLO_REFERENCIA"}}, {B5, B7}),
+        ({"niveles": {"VIGILAR"}, "categorias": {"electronics"}}, set()),
+    ],
+)
+def test_cada_filtro_de_ctr_09(lectura, filtro, esperadas):
+    assert set(lectura.ids(FiltroEvaluaciones(**filtro))) == esperadas
+
+
+def test_el_filtro_de_fechas_es_sobre_evaluated_at(lectura):
+    antes = AL - 2 * HORA  # las evaluaciones van de +15 min a +60 min
+    assert set(lectura.ids(FiltroEvaluaciones(desde=antes + 50 * MIN))) == {B5, B7}
+    assert set(lectura.ids(FiltroEvaluaciones(hasta=antes + 40 * MIN))) == {B2}
+    assert lectura.ids(FiltroEvaluaciones(desde=AL, hasta=AL)) == []
+
+
+def test_el_historial_trae_todas_las_evaluaciones_a_al_incluso_las_reevaluadas(lectura):
+    historial = FiltroEvaluaciones(vista="historial")
+    assert set(lectura.ids(historial)) == {B2_PREVIA, B2, B1, B5, B7}
+    # Con los resultados del filtro: la previa de B2 era SIN_NIVEL.
+    sin_nivel = FiltroEvaluaciones(vista="historial", resultados={"SIN_NIVEL"})
+    assert lectura.ids(sin_nivel) == [B2_PREVIA]
+    assert fila(lectura, B2_PREVIA).nivel is None
+    # La vista vigentes no la trae: B2 la reevaluó.
+    assert B2_PREVIA not in lectura.ids(FiltroEvaluaciones(resultados={"SIN_NIVEL"}))
+
+
+def test_el_resultado_filtra_despues_de_elegir_la_vigente(lectura):
+    # B2_PREVIA fue SIN_NIVEL, pero la vigente de su publicación es B2 (NIVEL_ASIGNADO).
+    assert lectura.ids(FiltroEvaluaciones(resultados={"SIN_NIVEL"})) == []
+    assert lectura.nivel_asignado() == [B1, B2]
+
+
+def test_un_codigo_fuera_de_catalogo_o_un_comercio_desconocido_levanta_sin_eco(lectura):
+    for malo in (
+        {"niveles": {SECRETO}},
+        {"resultados": {"nivel_asignado"}},
+        {"comercios": {SECRETO}},
+    ):
+        with pytest.raises(FiltroInvalido) as error:
+            lectura.ids(FiltroEvaluaciones(**malo))
+        assert SECRETO not in str(error.value)
+    with pytest.raises(FiltroInvalido):
+        lectura.consultas.revision_manual(
+            FiltroRevision(comercios={SECRETO}), ORDEN_REVISION, Pagina(5), AL
+        )
+
+
+# --- Orden -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("orden", "esperado"),
+    [
+        ("nivel,-rendimiento", [B1, B2, B5, B7]),
+        ("evaluada", [B2, B1, B5, B7]),
+        ("-evaluada,nivel", [B5, B7, B1, B2]),
+        ("-ganancia", [B1, B2, B5, B7]),  # los de B5 y B7 sin canal del nivel, al final
+        ("ganancia", [B2, B1, B5, B7]),
+        ("-descuento", [B1, B5, B2, B7]),
+        ("observada,-nivel", [B2, B1, B5, B7]),
+    ],
+)
+def test_el_orden_pedido_con_nulos_al_final(lectura, orden, esperado):
+    assert lectura.ids(FiltroEvaluaciones(), Orden.desde_texto(orden)) == esperado
+
+
+def test_el_orden_por_omision_pone_el_nivel_mas_alto_y_luego_el_mayor_rendimiento(lectura):
+    despues = lectura.ids(FiltroEvaluaciones.oportunidades(), al=DESPUES)
+    assert despues == [POSTERIOR, B2]  # Muy recomendable antes que Vigilar
+
+
+def test_la_revision_acepta_solo_sus_claves_de_orden(lectura):
+    pagina = lectura.consultas.revision_manual(
+        FiltroRevision(), Orden.desde_texto("-desde", CLAVES_REVISION), Pagina(10), AL
+    )
+    assert [f.id for f in pagina.filas] == [B5]
+    with pytest.raises(FiltroInvalido):
+        lectura.consultas.revision_manual(
+            FiltroRevision(), Orden.desde_texto("nivel"), Pagina(10), AL
+        )
+    with pytest.raises(FiltroInvalido):
+        lectura.ids(FiltroEvaluaciones(), ORDEN_REVISION)
+
+
+# --- A un instante ---------------------------------------------------------------------------
+
+
+def test_nada_posterior_a_al_aparece(lectura):
+    todo = lectura.ids(FiltroEvaluaciones(vista="historial"))
+    assert B1_REEVALUADA not in todo and POSTERIOR not in todo
+    assert lectura.nivel_asignado() == [B1, B2]
+    historial_antes = lectura.ids(FiltroEvaluaciones(vista="historial"), al=AL - 100 * MIN)
+    assert historial_antes == [B2_PREVIA]
+
+
+def test_una_reevaluacion_posterior_no_oculta_la_vigente_de_ese_instante(lectura):
+    assert B1 in lectura.nivel_asignado(al=AL)
+    despues = lectura.nivel_asignado(al=DESPUES)
+    assert B1 not in despues and B1_REEVALUADA not in despues
+    assert set(despues) == {POSTERIOR, B2}
+    reevaluada = lectura.ids(FiltroEvaluaciones(ya_no_recomendada=True), al=DESPUES)
+    assert reevaluada == [B1_REEVALUADA]
+
+
+def test_el_resumen_a_un_instante(lectura):
+    antes = lectura.consultas.resumen(AL)
+    assert (antes.cargados, antes.rechazados, antes.evaluadas, antes.abiertas) == (5, 2, 4, 2)
+    assert antes.ultimo_dato.utc == AL - 2 * HORA
+    assert antes.ultimo_dato.relativo == "hace 2 h"
+    despues = lectura.consultas.resumen(DESPUES)
+    assert (despues.evaluadas, despues.abiertas) == (5, 2)  # una reevaluación no cuenta
+    assert despues.ultimo_dato.utc == AL + HORA
+    vacio = lectura.consultas.resumen(AL - 10 * HORA)
+    assert (vacio.cargados, vacio.evaluadas, vacio.abiertas, vacio.ultimo_dato) == (0, 0, 0, None)
+
+
+# --- Paginación ------------------------------------------------------------------------------
+
+
+def test_la_pagina_2_continua_sin_repetir_ni_saltar(lectura):
+    filtro = FiltroEvaluaciones()
+    todo = lectura.ids(filtro)
+    vistos = []
+    cursor = None
+    paginas = 0
+    while True:
+        pagina = lectura.consultas.evaluaciones(filtro, ORDEN_EVALUACIONES, Pagina(3, cursor), AL)
+        vistos += [f.id for f in pagina.filas]
+        paginas += 1
+        assert pagina.al.utc == AL
+        if pagina.siguiente is None:
+            break
+        assert len(pagina.filas) == 3
+        cursor = pagina.siguiente
+    assert vistos == todo and len(set(vistos)) == len(vistos)
+    assert paginas == 2
+
+
+def test_oportunidades_en_dos_paginas_de_una_fila(lectura):
+    filtro = FiltroEvaluaciones.oportunidades()
+    uno = lectura.consultas.evaluaciones(filtro, ORDEN_EVALUACIONES, Pagina(1), AL)
+    assert [f.id for f in uno.filas] == [B1] and uno.siguiente is not None
+    dos = lectura.consultas.evaluaciones(filtro, ORDEN_EVALUACIONES, Pagina(1, uno.siguiente), AL)
+    assert [f.id for f in dos.filas] == [B2] and dos.siguiente is None
+    tres = lectura.consultas.evaluaciones(filtro, ORDEN_EVALUACIONES, Pagina(1), AL + HORA)
+    assert tres.siguiente is not None
+    # El cursor de un instante no sirve para otro.
+    with pytest.raises(FiltroInvalido) as error:
+        lectura.consultas.evaluaciones(
+            filtro, ORDEN_EVALUACIONES, Pagina(1, uno.siguiente), AL + HORA
+        )
+    assert error.value.parametro == "despues_de"
+    with pytest.raises(FiltroInvalido):
+        lectura.consultas.evaluaciones(filtro, ORDEN_EVALUACIONES, Pagina(1, "basura"), AL)
+
+
+def test_una_pagina_mas_grande_que_lo_que_queda_no_trae_siguiente(lectura):
+    filtro = FiltroEvaluaciones.oportunidades()
+    primera = lectura.consultas.evaluaciones(filtro, ORDEN_EVALUACIONES, Pagina(1), AL)
+    resto = lectura.consultas.evaluaciones(
+        filtro, ORDEN_EVALUACIONES, Pagina(5, primera.siguiente), AL
+    )
+    assert [f.id for f in resto.filas] == [B2] and resto.siguiente is None
+
+
+def test_todas_las_filas_para_el_csv_y_su_maximo(lectura):
+    filtro = FiltroEvaluaciones.oportunidades()
+    todas = lectura.consultas.evaluaciones_todas(filtro, ORDEN_EVALUACIONES, AL, 10)
+    assert [f.id for f in todas] == [B1, B2]
+    assert lectura.consultas.evaluaciones_todas(filtro, ORDEN_EVALUACIONES, AL, 2) == todas
+    with pytest.raises(DemasiadasFilas) as error:
+        lectura.consultas.evaluaciones_todas(filtro, ORDEN_EVALUACIONES, AL, 1)
+    assert "acota" in str(error.value)
+
+
+# --- Detalle y entrada -----------------------------------------------------------------------
+
+
+def test_el_detalle_de_b1(lectura):
+    d = lectura.consultas.evaluacion(B1, al=AL)
+    assert d.resultado.texto == "Oportunidad"
+    assert d.en_una_frase == (
+        "Precio habitual $119.00 y hoy $29.00: 75.6 % abajo de verdad. "
+        "En Amazon a $119.00 deja $53.90 netos por unidad"
+    )
+    assert d.referencias.precio_habitual.texto == "$119.00"
+    assert d.referencias.minimo_60_dias_amazon.texto == "$109.00"
+    assert [c.canal.codigo for c in d.canales] == ["amazon", "local"]
+    assert [c.elegido for c in d.canales] == [True, False]
+    assert d.costo_compra.texto == "$31.25"
+    assert d.descuento_anunciado.texto == "77.5 %"
+    assert d.id_anterior is None and d.id_siguiente is None
+    assert d.id_carga == CARGA_1
+    assert d.configuracion.id == lectura.datos.id_config
+    assert dict(d.versiones_rn)["RN-001"] == 2
+    assert [m.codigo for m in d.marcas] == ["DESCUENTO ANUNCIADO NO COMPROBADO"]
+    assert d.observaciones_usadas[0].fecha.utc == AL - 2 * HORA - 15 * MIN
+
+
+def test_la_cadena_llega_solo_hasta_al(lectura):
+    assert lectura.consultas.evaluacion(B1, al=AL).id_siguiente is None
+    assert lectura.consultas.evaluacion(B1, al=DESPUES).id_siguiente == B1_REEVALUADA
+    assert lectura.consultas.evaluacion(B1_REEVALUADA, al=DESPUES).id_anterior == B1
+    assert lectura.consultas.evaluacion(B1_REEVALUADA).ya_no_recomendada is True
+    assert lectura.consultas.evaluacion(B2).id_anterior == B2_PREVIA
+    # Una evaluación posterior a ``al`` no existe a ``al``.
+    assert lectura.consultas.evaluacion(B1_REEVALUADA, al=AL) is None
+
+
+def test_un_id_inexistente_da_none_y_uno_del_tipo_equivocado_levanta_sin_eco(lectura):
+    c = lectura.consultas
+    inexistente = UUID(int=0xDEAD)
+    assert c.evaluacion(inexistente) is None
+    assert c.entrada(inexistente) is None
+    assert c.carga(inexistente) is None
+    assert c.configuracion(999) is None
+    for metodo in (c.evaluacion, c.entrada, c.carga):
+        with pytest.raises(TypeError) as error:
+            metodo(SECRETO)
+        assert SECRETO not in str(error.value)
+    for malo in (SECRETO, "1", 1.0, True):
+        with pytest.raises(TypeError) as error:
+            c.configuracion(malo)
+        assert SECRETO not in str(error.value)
+    with pytest.raises(TypeError):
+        c.evaluaciones(FiltroEvaluaciones(), ORDEN_EVALUACIONES, Pagina(1), dt.datetime(2026, 1, 1))  # noqa: DTZ001
+
+
+def test_la_entrada_es_el_input_snapshot_tal_cual(lectura):
+    entrada = lectura.consultas.entrada(B1)
+    assert {"oferta", "configuracion", "historial"} <= set(entrada)
+    assert entrada["oferta"]
+
+
+# --- Cargas ----------------------------------------------------------------------------------
+
+
+def test_cargas_lo_mas_reciente_primero_y_sus_filtros(lectura):
+    c = lectura.consultas
+    todas = c.cargas(FiltroCargas(), Pagina(10), AL)
+    assert [f.id for f in todas.filas] == [CARGA_2, CARGA_1]
+    dos = todas.filas[0]
+    assert (dos.formato.codigo, dos.tipo_registro.codigo) == ("csv", "msrp")
+    assert (dos.cargados, dos.rechazados, dos.duplicados) == (4, 0, 1)
+    assert dos.duracion_segundos == 3600 and dos.version_configuracion
+    assert [f.id for f in c.cargas(FiltroCargas(con_rechazos=True), Pagina(10), AL).filas] == [
+        CARGA_1
+    ]
+    assert [f.id for f in c.cargas(FiltroCargas(con_rechazos=False), Pagina(10), AL).filas] == [
+        CARGA_2
+    ]
+    assert [f.id for f in c.cargas(FiltroCargas(formatos={"jsonl"}), Pagina(10), AL).filas] == [
+        CARGA_1
+    ]
+    desde = AL - 4 * HORA
+    assert [f.id for f in c.cargas(FiltroCargas(desde=desde), Pagina(10), AL).filas] == [CARGA_2]
+    assert [f.id for f in c.cargas(FiltroCargas(hasta=desde), Pagina(10), AL).filas] == [CARGA_1]
+    assert c.cargas(FiltroCargas(), Pagina(10), AL - 6 * HORA).filas == ()
+    uno = c.cargas(FiltroCargas(), Pagina(1), AL)
+    assert [f.id for f in uno.filas] == [CARGA_2] and uno.siguiente
+    siguiente = c.cargas(FiltroCargas(), Pagina(1, uno.siguiente), AL)
+    assert [f.id for f in siguiente.filas] == [CARGA_1] and siguiente.siguiente is None
+
+
+def test_una_carga_sin_terminar_a_al_no_tiene_fin(lectura):
+    por_id = {
+        f.id: f for f in lectura.consultas.cargas(FiltroCargas(), Pagina(10), AL - 150 * MIN).filas
+    }
+    assert por_id[CARGA_1].fin is not None
+    assert por_id[CARGA_2].fin is None and por_id[CARGA_2].duracion_segundos is None
+
+
+def test_el_detalle_de_una_carga_con_rechazos_sin_el_contenido_del_renglon(lectura):
+    d = lectura.consultas.carga(CARGA_1)
+    assert d.carga.archivo == "t38-uno.jsonl" and d.carga.rechazados == 2
+    assert [(r.renglon, r.motivo.codigo, r.campo) for r in d.rechazos] == [
+        (3, "PRECIO INVÁLIDO", "price"),
+        (5, "CAMPO OBLIGATORIO FALTANTE (exchangeRate)", None),
+    ]
+    assert d.rechazos[0].tipo.texto == "Observación de precio"
+    assert d.rechazos[0].que_significa == "El precio es cero, negativo o no es un número"
+    assert {m.codigo: n for m, n in d.rechazados_por_motivo} == {
+        "PRECIO INVÁLIDO": 1,
+        "CAMPO OBLIGATORIO FALTANTE (exchangeRate)": 1,
+    }
+    assert [(e.id, e.resultado.codigo) for e in d.evaluaciones] == [(B1, "NIVEL_ASIGNADO")]
+    assert lectura.consultas.carga(CARGA_2).rechazos == ()
+    assert lectura.consultas.carga(CARGA_1, al=AL - 6 * HORA) is None
+
+
+def test_la_version_de_la_configuracion(lectura):
+    c = lectura.consultas
+    version = c.configuracion(lectura.datos.id_config)
+    assert version.version == lectura.datos.config.version
+    assert version.huella == lectura.datos.config.sha256
+    assert c.configuracion(lectura.datos.id_config, al=AL).cargada.utc < AL
+    assert c.configuracion(lectura.datos.id_config, al=AL - 10 * dt.timedelta(days=1)) is None
+
+
+# --- Cosas del repositorio y de las reglas del puerto ----------------------------------------
+
+
+def test_las_filas_del_repositorio_son_de_solo_lectura(lectura):
+    repo = lectura.datos.repo
+    filas = repo.filas(tablas.evaluation)
+    assert len(filas) == 7
+    with pytest.raises(TypeError):
+        filas[0]["result"] = "SIN_NIVEL"
+    assert repo.leer_evaluacion(B1).resultado is Resultado.NIVEL_ASIGNADO
+
+
+def test_leer_no_cambia_nada(lectura):
+    repo = lectura.datos.repo
+    antes = {t.name: [dict(f) for f in repo.filas(t)] for t in tablas.metadata.tables.values()}
+    lectura.nivel_asignado()
+    lectura.consultas.resumen(AL)
+    lectura.consultas.evaluacion(B1)
+    lectura.consultas.carga(CARGA_1)
+    despues = {t.name: [dict(f) for f in repo.filas(t)] for t in tablas.metadata.tables.values()}
+    assert antes == despues
+
+
+def test_un_rechazo_de_validacion_solo_muestra_motivo_carga_y_renglon(lectura):
+    id_rechazo = UUID(int=0x5900)
+    rechazo = RechazoCarga(CARGA_2, 9, "PRECIO INVÁLIDO", TipoRegistro.OBSERVATION, "price")
+    lectura.datos.repo.guardar_rechazo_carga(
+        rechazo,
+        RegistroRechazo(
+            id=id_rechazo,
+            evaluado_en=AL - 30 * MIN,
+            id_version_configuracion=lectura.datos.id_config,
+            versiones_rn=dict(lectura.consultas.evaluacion(B1).versiones_rn),
+            motivo_rechazo="PRECIO INVÁLIDO",
+            id_carga=CARGA_2,
+            renglon=9,
+        ),
+    )
+    d = lectura.consultas.evaluacion(id_rechazo)
+    assert d.resultado.codigo == "RECHAZADA_VALIDACION"
+    assert (d.motivo_rechazo.codigo, d.id_carga, d.renglon) == ("PRECIO INVÁLIDO", CARGA_2, 9)
+    assert d.que_significa and d.producto is None and d.canales == () and d.precio is None
+    assert lectura.consultas.entrada(id_rechazo) is None
+    # Un rechazo no es una fila de las listas de evaluaciones.
+    assert id_rechazo not in lectura.ids(FiltroEvaluaciones(vista="historial"))
