@@ -135,7 +135,7 @@ DEC-181); **no decide** nada.
 | `GET /api/v1/articulos/{id}/capturas` | Ficha: venta local | `al` |
 | `GET /api/v1/cargas` | Cargas | `desde`, `hasta`, `con_rechazos`, `formato_archivo`, `limite`, `despues_de`, `al`, `formato` |
 | `GET /api/v1/cargas/{id}` | Detalle de carga | — |
-| `GET /api/v1/cargas/{id}/rechazos` | Detalle de carga | `motivo`, `formato` |
+| `GET /api/v1/cargas/{id}/rechazos` | Detalle de carga | `motivo` (código base, como `CAMPO OBLIGATORIO FALTANTE`, que da todos; o con su campo, `CAMPO OBLIGATORIO FALTANTE (exchangeRate)`, que da solo ese), `formato` |
 | `GET /api/v1/configuraciones/{id}` | Detalle: versión | — |
 | `GET /api/v1/catalogos` | Filtros de todas | — (códigos y etiquetas) |
 

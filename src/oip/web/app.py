@@ -2,7 +2,8 @@
 
 ``crear_app`` arma el servicio sin ``/docs``, ``/redoc`` ni ``/openapi.json``, con las cabeceras
 de seguridad en toda respuesta y los errores en ``application/problem+json`` sin eco del valor
-ni traza. Aquí no hay rutas de datos (T42, T43). El acceso (T41) se exige en todo router salvo
+ni traza. Las rutas de datos de ``/api/v1`` están en ``oip.web.api`` (T42); las pantallas llegan
+con T43. El acceso (T41) se exige en todo router salvo
 ``/entrar`` y ``/estaticos`` con una dependencia global; ``acceso`` queda en ``app.state``.
 """
 
@@ -20,8 +21,11 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as ErrorHttp
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from oip.lectura.filtros import FiltroInvalido
+from oip.lectura.puerto import DemasiadasFilas
 from oip.web.acceso import exigir_acceso, montar_rutas_de_acceso
 from oip.web.ajustes import AjustesWeb
+from oip.web.api import ErrorApi, detalle_de_filtro, router
 
 __all__ = ["crear_app"]
 
@@ -117,6 +121,21 @@ async def _validacion(solicitud: Request, error: Exception) -> Response:
     return _problema(422, "Solicitud no válida", "Un parámetro no es válido.", solicitud.url.path)
 
 
+async def _error_api(solicitud: Request, error: Exception) -> Response:
+    error = cast(ErrorApi, error)
+    titulo = _TITULOS.get(error.estado, "Error")
+    return _problema(error.estado, titulo, error.detalle, solicitud.url.path)
+
+
+async def _filtro_invalido(solicitud: Request, error: Exception) -> Response:
+    detalle = detalle_de_filtro(cast(FiltroInvalido, error))
+    return _problema(400, _TITULOS[400], detalle, solicitud.url.path)
+
+
+async def _demasiadas_filas(solicitud: Request, error: Exception) -> Response:
+    return _problema(400, _TITULOS[400], str(error), solicitud.url.path)
+
+
 async def _inesperado(solicitud: Request, error: Exception) -> Response:
     # ServerErrorMiddleware va por fuera del middleware de cabeceras: se ponen aquí.
     return _problema(500, "Error interno", "No se pudo atender la solicitud.", solicitud.url.path)
@@ -139,7 +158,14 @@ def crear_app(
     app.add_middleware(_CabecerasDeSeguridad)
     app.add_exception_handler(ErrorHttp, _http)
     app.add_exception_handler(RequestValidationError, _validacion)
+    app.add_exception_handler(ErrorApi, _error_api)
+    app.add_exception_handler(FiltroInvalido, _filtro_invalido)
+    app.add_exception_handler(DemasiadasFilas, _demasiadas_filas)
     app.add_exception_handler(Exception, _inesperado)
     montar_rutas_de_acceso(app)
+    for ruta in router.routes:
+        # Una a una (no ``include_router``): el acceso global llega a cada ruta y la lista de
+        # rutas de la app sigue siendo de ``APIRoute``.
+        app.add_api_route(ruta.path, ruta.endpoint, methods=sorted(ruta.methods))  # type: ignore[attr-defined]
     app.mount(_PREFIJO_ESTATICOS, StaticFiles(directory=DIRECTORIO_ESTATICOS), name="estaticos")
     return app

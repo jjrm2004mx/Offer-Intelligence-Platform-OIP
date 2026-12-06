@@ -21,7 +21,10 @@
 - ``oip web``: arranca el servicio web de solo lectura (CMP-41) con los ajustes de CTR-13 leídos
   del entorno; si falta o es inválida una variable, dice su nombre (sin valor) y sale con 1.
   Lee los secretos ``oip_web_usuarios`` y ``oip_api_tokens`` de ``/run/secrets``; si uno está
-  vacío, ilegible o mal formado, sale con 1 con un mensaje sin su contenido (T41).
+  vacío, ilegible o mal formado, sale con 1 con un mensaje sin su contenido (T41). Conecta las
+  consultas de lectura (T42): carga la configuración de ``OIP_CONFIG`` (inválida o ilegible: sale
+  con 1 sin su contenido) y arma el motor con ``OIP_LECTURA_DATABASE_URL`` y el secreto
+  ``oip_lector_password``; no se conecta a la base al arrancar y cierra las conexiones al salir.
 - ``oip acceso contrasena <usuario>``: pide la contraseña dos veces (``getpass``, sin eco) e
   imprime solo la línea ``usuario:scrypt$...`` del secreto de usuarios (T41).
 - ``oip acceso token <nombre>``: imprime un token nuevo una sola vez y la línea
@@ -156,6 +159,8 @@ def _web(
     errores: TextIO,
     secretos: Path,
 ) -> int:
+    from oip.persistencia.lectura.postgres import ConsultasLecturaPostgres, crear_motor_lectura
+    from oip.persistencia.repositorios import ErrorDeConexion
     from oip.web.acceso import Acceso, ErrorAcceso
     from oip.web.ajustes import AjustesWeb, ErrorAjustes
     from oip.web.app import crear_app
@@ -170,8 +175,24 @@ def _web(
     except ErrorAcceso as error:
         print(f"oip: {error}", file=errores)  # nombre del archivo, nunca su contenido
         return 1
-    # Las consultas (T38, T39) se conectan en sus tareas.
-    servir(crear_app(None, ajustes, acceso, reloj), ajustes.host, ajustes.puerto)
+    try:
+        config = cargar_configuracion(ajustes.ruta_config)
+    except ErrorConfiguracion:
+        print("oip: configuración inválida", file=errores)
+        return 1
+    except OSError:
+        print(f"oip: no se pudo leer la configuración ({ajustes.ruta_config.name})", file=errores)
+        return 1
+    try:
+        motor = crear_motor_lectura(entorno, archivo_secreto=secretos / "oip_lector_password")
+    except ErrorDeConexion as error:
+        print(f"oip: {error}", file=errores)  # sin la URL ni la contraseña
+        return 1
+    consultas = ConsultasLecturaPostgres(motor, config, config.contenido.general.timezone)
+    try:
+        servir(crear_app(consultas, ajustes, acceso, reloj), ajustes.host, ajustes.puerto)
+    finally:
+        consultas.cerrar()
     return 0
 
 

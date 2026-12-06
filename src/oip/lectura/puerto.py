@@ -16,6 +16,7 @@ from uuid import UUID
 
 from oip.lectura.filtros import FiltroCargas, FiltroEvaluaciones, FiltroRevision, Orden
 from oip.lectura.filtros import Pagina as PedidoDePagina
+from oip.lectura.formato import Codigo
 from oip.lectura.modelos import (
     DetalleCarga,
     DetalleEvaluacion,
@@ -74,3 +75,8 @@ class ConsultasLectura(Protocol):
     def configuracion(
         self, id: int, *, al: datetime | None = None
     ) -> VersionConfiguracionLeida | None: ...
+
+    def comercios(self) -> tuple[Codigo, ...]:
+        """Los comercios que acepta un filtro: los de PAR-02 de la configuración activa, en
+        orden alfabético, y ``particular`` al final (T42)."""
+        ...

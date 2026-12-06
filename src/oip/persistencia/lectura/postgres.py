@@ -48,6 +48,7 @@ from oip.lectura.filtros import (
     Orden,
     codificar_cursor,
     leer_cursor,
+    lista_de_comercios,
 )
 from oip.lectura.filtros import Pagina as PedidoDePagina
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
@@ -116,13 +117,13 @@ _AMAZON = Canal.AMAZON.value
 _LOCAL = Canal.LOCAL.value
 
 
-def crear_motor_lectura(entorno: Mapping[str, str] | None = None) -> Engine:
+def crear_motor_lectura(
+    entorno: Mapping[str, str] | None = None, *, archivo_secreto: Path = ARCHIVO_SECRETO_LECTURA
+) -> Engine:
     """El motor de la lectura: ``OIP_LECTURA_DATABASE_URL`` (sin contraseña) y la contraseña del
-    secreto ``oip_lector_password``."""
+    secreto ``oip_lector_password`` (``archivo_secreto``)."""
     return crear_motor(
-        url_de_conexion(
-            entorno, archivo_secreto=ARCHIVO_SECRETO_LECTURA, variable=VARIABLE_URL_LECTURA
-        )
+        url_de_conexion(entorno, archivo_secreto=archivo_secreto, variable=VARIABLE_URL_LECTURA)
     )
 
 
@@ -932,3 +933,6 @@ class ConsultasLecturaPostgres:
             al=self._momento(al, al),
             siguiente=codificar_cursor(al, inicio + pagina.limite) if hay_mas else None,
         )
+
+    def comercios(self) -> tuple[Codigo, ...]:
+        return tuple(Codigo.de_comercio(c) for c in lista_de_comercios(self._config))
