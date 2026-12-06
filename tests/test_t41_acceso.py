@@ -85,7 +85,7 @@ def app(tmp_path, secretos_generados, reloj):
     acceso = Acceso.desde_archivos(tmp_path, ajustes, reloj)
     app = crear_app(object(), ajustes, acceso, reloj)
     app.add_api_route("/oportunidades", lambda: {"ok": True})
-    app.add_api_route("/api/v1/resumen", lambda: {"ok": True})
+    app.add_api_route("/api/v1/prueba", lambda: {"ok": True})
     app.add_api_route("/api/v1/otra", lambda: {"ok": True}, methods=["POST"])
     return app
 
@@ -138,7 +138,7 @@ def test_html_sin_cookie_redirige_y_la_api_da_401(cliente):
     html = cliente.get("/oportunidades")
     assert html.status_code == 303
     assert html.headers["location"] == "/entrar"
-    api = cliente.get("/api/v1/resumen")
+    api = cliente.get("/api/v1/prueba")
     assert api.status_code == 401
     assert api.headers["www-authenticate"] == "Bearer"
     assert api.headers["content-type"] == "application/problem+json"
@@ -162,7 +162,7 @@ def test_contrasena_correcta_pone_la_cookie_y_abre_las_rutas(cliente, registro):
         assert atributo in cookie
     assert "secure" not in cookie
     assert cliente.get("/oportunidades").status_code == 200
-    assert cliente.get("/api/v1/resumen").status_code == 200
+    assert cliente.get("/api/v1/prueba").status_code == 200
     (linea,) = registro()
     assert linea["evento"] == "acceso_concedido"
     assert linea["usuario"] == USUARIO
@@ -307,13 +307,13 @@ def test_salir_con_origin_ajeno_da_403(cliente):
 
 
 def test_token_valido_abre_la_api_e_invalido_da_401(cliente, token, registro):
-    ok = cliente.get("/api/v1/resumen", headers={"Authorization": f"Bearer {token}"})
+    ok = cliente.get("/api/v1/prueba", headers={"Authorization": f"Bearer {token}"})
     assert ok.status_code == 200
-    minuscula = cliente.get("/api/v1/resumen", headers={"Authorization": f"bearer {token}"})
+    minuscula = cliente.get("/api/v1/prueba", headers={"Authorization": f"bearer {token}"})
     assert minuscula.status_code == 200
     mal = "token-sintetico-incorrecto"
     for valor in (f"Bearer {mal}", "Bearer", f"Basic {token}", token):
-        respuesta = cliente.get("/api/v1/resumen", headers={"Authorization": valor})
+        respuesta = cliente.get("/api/v1/prueba", headers={"Authorization": valor})
         assert respuesta.status_code == 401
         assert respuesta.headers["www-authenticate"] == "Bearer"
     assert {x["causa"] for x in registro()} == {"credencial_invalida"}
@@ -325,8 +325,8 @@ def test_token_valido_abre_la_api_e_invalido_da_401(cliente, token, registro):
 
 def test_cada_causa_se_registra_con_sus_campos_y_sin_credenciales(cliente, token, reloj, registro):
     mala = "token-sintetico-incorrecto"
-    cliente.get(f"/api/v1/resumen?{CONSULTA}")  # sin_credencial
-    cliente.get(f"/api/v1/resumen?{CONSULTA}", headers={"Authorization": f"Bearer {mala}"})
+    cliente.get(f"/api/v1/prueba?{CONSULTA}")  # sin_credencial
+    cliente.get(f"/api/v1/prueba?{CONSULTA}", headers={"Authorization": f"Bearer {mala}"})
     cliente.cookies.set("oip_sesion", "vieja")
     cliente.get(f"/oportunidades?{CONSULTA}")  # sesion_vencida
     cliente.cookies.clear()
@@ -347,7 +347,7 @@ def test_cada_causa_se_registra_con_sus_campos_y_sin_credenciales(cliente, token
         assert linea["instante"] == "2026-12-06T12:00:00+00:00"
         assert linea["origen"] == "testclient"
         assert "?" not in linea["ruta"]
-    assert negados[0]["ruta"] == "/api/v1/resumen"
+    assert negados[0]["ruta"] == "/api/v1/prueba"
     assert negados[0]["metodo"] == "GET"
     _sin_secretos(
         registro, token, mala, CLAVE_MALA, CLAVE, "intruso", "consulta-sintetica", "secreto="
@@ -493,8 +493,8 @@ def test_oip_acceso_token_muestra_el_token_una_vez_y_la_linea(tmp_path, secretos
     ajustes = _ajustes()
     acceso = Acceso.desde_archivos(tmp_path, ajustes, reloj)
     app = crear_app(None, ajustes, acceso, reloj)
-    app.add_api_route("/api/v1/resumen", lambda: {"ok": True})
-    respuesta = TestClient(app).get("/api/v1/resumen", headers={"Authorization": f"Bearer {token}"})
+    app.add_api_route("/api/v1/prueba", lambda: {"ok": True})
+    respuesta = TestClient(app).get("/api/v1/prueba", headers={"Authorization": f"Bearer {token}"})
     assert respuesta.status_code == 200
 
 
@@ -509,7 +509,6 @@ def test_oip_web_conecta_el_acceso_real(tmp_path, secretos_generados):
     ((app, host, puerto),) = llamadas
     assert (host, puerto) == ("0.0.0.0", 8000)  # noqa: S104
     assert isinstance(app.state.acceso, Acceso)
-    assert app.state.consultas is None
     assert TestClient(app, follow_redirects=False).post("/salir").status_code == 303
 
 

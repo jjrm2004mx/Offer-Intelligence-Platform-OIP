@@ -28,6 +28,7 @@ from oip.lectura.filtros import (
     Orden,
     codificar_cursor,
     leer_cursor,
+    lista_de_comercios,
 )
 from oip.lectura.filtros import Pagina as PedidoDePagina
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
@@ -731,6 +732,9 @@ class ConsultasLecturaMemoria:
         fin = inicio + pagina.limite
         siguiente = codificar_cursor(al, fin) if fin < len(filas) else None
         return Pagina(filas=tuple(filas[inicio:fin]), al=self._momento(al, al), siguiente=siguiente)
+
+    def comercios(self) -> tuple[Codigo, ...]:
+        return tuple(Codigo.de_comercio(c) for c in lista_de_comercios(self._config))
 
 
 def _nombre(producto: Fila, oferta: Fila | None) -> str:

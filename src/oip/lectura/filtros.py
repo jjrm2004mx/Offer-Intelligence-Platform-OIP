@@ -42,6 +42,7 @@ __all__ = [
     "codificar_cursor",
     "comercios_validos",
     "leer_cursor",
+    "lista_de_comercios",
 ]
 
 COMERCIO_PARTICULAR = "particular"
@@ -107,6 +108,12 @@ def _fijar(filtro: object, **valores: Any) -> None:
 def comercios_validos(configuracion: ConfiguracionVersionada) -> frozenset[str]:
     """Los comercios que acepta un filtro: los de PAR-02 de la configuración y ``particular``."""
     return frozenset(configuracion.contenido.retailers) | {COMERCIO_PARTICULAR}
+
+
+def lista_de_comercios(configuracion: ConfiguracionVersionada) -> tuple[str, ...]:
+    """Los códigos de ``comercios_validos`` en orden: los de PAR-02 alfabéticos y
+    ``particular`` al final."""
+    return (*sorted(configuracion.contenido.retailers), COMERCIO_PARTICULAR)
 
 
 def _comercios_en(

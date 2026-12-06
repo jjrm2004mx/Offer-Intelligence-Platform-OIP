@@ -1,0 +1,220 @@
+"""Columnas de las listas de la parte C (CMP-31; design.md CTR-10).
+
+Cada lista se define **una vez**: el CSV (``oip.lectura.csv``) y la plantilla de la pantalla
+(T43) usan las mismas columnas, en el mismo orden. Una columna con ``subcolumnas`` es un grupo
+(Amazon, Venta local) que el CSV aplana en una columna por subcolumna; una hoja sabe sacar su
+valor de la fila (``extraer``). Sin ``fastapi``, ``jinja2`` ni ``sqlalchemy``.
+
+Reglas de celda. CSV: ``Monto`` y ``Porcentaje`` con ``str`` del ``Decimal`` guardado, sin
+formato; ``Codigo``, su texto; ``Momento``, ISO 8601 en UTC con ``Z``; ``bool``, ``sí``/``no``;
+``None``, celda vacía. Una celda de **texto** que empieza con ``=``, ``+``, ``-``, ``@``,
+tabulador o retorno lleva un apóstrofo delante (inyección de fórmulas); una cifra no. Pantalla:
+el texto ya formateado de cada envoltorio y ``—`` si falta el dato.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC
+from typing import Any
+
+from oip.lectura import textos as _textos
+from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
+from oip.lectura.modelos import CanalLeido, FilaRevision
+
+__all__ = [
+    "COLUMNAS_CARGAS",
+    "COLUMNAS_EVALUACIONES",
+    "COLUMNAS_RECHAZOS",
+    "COLUMNAS_REVISION",
+    "Columna",
+    "celdas_csv",
+    "encabezados_csv",
+    "iso_utc",
+    "neutralizar",
+    "textos",
+]
+
+_PELIGROSOS = ("=", "+", "-", "@", "\t", "\r")
+
+
+@dataclass(frozen=True, slots=True)
+class Columna:
+    """Una columna: ``clave`` estable, ``encabezado`` en español y, si es un grupo, sus
+    ``subcolumnas``. Una hoja lleva ``extraer`` (fila → valor)."""
+
+    clave: str
+    encabezado: str
+    subcolumnas: tuple["Columna", ...] = ()
+    extraer: Callable[[Any], Any] | None = None
+
+    def hojas(self) -> tuple["Columna", ...]:
+        return self.subcolumnas if self.subcolumnas else (self,)
+
+
+def iso_utc(momento: Momento) -> str:
+    """El instante en ISO 8601 UTC con ``Z`` (``2026-11-18T17:00:00Z``)."""
+    return momento.utc.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def neutralizar(texto: str) -> str:
+    """Antepone un apóstrofo a un texto que una hoja de cálculo leería como fórmula."""
+    return "'" + texto if texto.startswith(_PELIGROSOS) else texto
+
+
+def _celda_csv(valor: Any) -> str:
+    if valor is None:
+        return ""
+    if isinstance(valor, Monto | Porcentaje):
+        return str(valor.valor)
+    if isinstance(valor, Codigo):
+        return neutralizar(valor.texto)
+    if isinstance(valor, Momento):
+        return iso_utc(valor)
+    if isinstance(valor, bool):
+        return "sí" if valor else "no"
+    if isinstance(valor, int):
+        return str(valor)
+    if isinstance(valor, tuple):
+        return neutralizar("; ".join(c.texto if isinstance(c, Codigo) else str(c) for c in valor))
+    return neutralizar(str(valor))
+
+
+def _celda_pantalla(valor: Any) -> str:
+    if valor is None:
+        return _textos.AUSENTE
+    if isinstance(valor, Monto | Porcentaje | Codigo | Momento):
+        return valor.texto
+    if isinstance(valor, bool):
+        return "sí" if valor else "no"
+    if isinstance(valor, tuple):
+        return ", ".join(c.texto if isinstance(c, Codigo) else str(c) for c in valor) or (
+            _textos.AUSENTE
+        )
+    return str(valor)
+
+
+def _hojas(columnas: tuple[Columna, ...]) -> list[Columna]:
+    return [hoja for columna in columnas for hoja in columna.hojas()]
+
+
+def _valor(hoja: Columna, fila: Any) -> Any:
+    if hoja.extraer is None:
+        raise TypeError(f"la columna {hoja.clave} no sabe sacar su valor")
+    return hoja.extraer(fila)
+
+
+def encabezados_csv(columnas: tuple[Columna, ...]) -> list[str]:
+    """Los encabezados del CSV, con las subcolumnas aplanadas."""
+    return [hoja.encabezado for hoja in _hojas(columnas)]
+
+
+def celdas_csv(columnas: tuple[Columna, ...], fila: Any) -> list[str]:
+    """Las celdas del CSV de ``fila``, una por hoja, con su valor guardado."""
+    return [_celda_csv(_valor(hoja, fila)) for hoja in _hojas(columnas)]
+
+
+def textos(columnas: tuple[Columna, ...], fila: Any) -> list[str]:
+    """Los textos de pantalla de ``fila``, una por hoja; ``—`` donde falta el dato."""
+    return [_celda_pantalla(_valor(hoja, fila)) for hoja in _hojas(columnas)]
+
+
+def _atributo(nombre: str) -> Callable[[Any], Any]:
+    return lambda fila: getattr(fila, nombre)
+
+
+def _hoja(clave: str, encabezado: str, extraer: Callable[[Any], Any] | None = None) -> Columna:
+    return Columna(clave, encabezado, extraer=extraer or _atributo(clave))
+
+
+def _de_canal(atributo: str) -> Callable[[CanalLeido | None], Any]:
+    def extraer(canal: CanalLeido | None) -> Any:
+        if canal is None:
+            return None
+        if atributo == "estado_o_nivel":
+            return canal.nivel if canal.nivel is not None else canal.estado
+        return getattr(canal, atributo)
+
+    return extraer
+
+
+def _grupo_de_canal(clave: str, encabezado: str) -> Columna:
+    def sub(atributo: str, texto: str) -> Columna:
+        extraer = _de_canal(atributo)
+        return Columna(
+            f"{clave}_{atributo}",
+            f"{encabezado} {texto}",
+            extraer=lambda fila: extraer(getattr(fila, clave)),
+        )
+
+    return Columna(
+        clave,
+        encabezado,
+        (
+            sub("estado_o_nivel", "estado o nivel"),
+            sub("margen_ajustado", "margen ajustado"),
+            sub("rendimiento_mensual", "rendimiento mensual"),
+            sub("unidades", "unidades"),
+            sub("ganancia_total", "ganancia total"),
+        ),
+    )
+
+
+def _otros_motivos(fila: FilaRevision) -> tuple[Codigo, ...]:
+    return tuple(m for m in fila.motivos if m != fila.motivo_principal)
+
+
+#: Evaluaciones: Oportunidades, Historial, Solo referencia y Ya no recomendadas.
+COLUMNAS_EVALUACIONES: tuple[Columna, ...] = (
+    _hoja("producto", "Producto"),
+    _hoja("comercio", "Comercio"),
+    _hoja("sucursal", "Sucursal"),
+    _hoja("precio", "Precio"),
+    _hoja("descuento_real", "Descuento real"),
+    _hoja("resultado", "Resultado"),
+    _hoja("nivel", "Nivel"),
+    _hoja("canal_del_nivel", "Canal del nivel"),
+    _hoja("canal_elegido", "Canal elegido"),
+    _grupo_de_canal("amazon", "Amazon"),
+    _grupo_de_canal("local", "Venta local"),
+    _hoja("calidad_precio", "Calidad del precio"),
+    _hoja("confianza", "Confianza"),
+    _hoja("motivo_principal", "Motivo principal"),
+    _hoja("observada", "Observada"),
+    _hoja("evaluada", "Evaluada"),
+    _hoja("ya_no_recomendada", "Ya no recomendada"),
+)
+
+COLUMNAS_REVISION: tuple[Columna, ...] = (
+    _hoja("producto", "Producto"),
+    _hoja("comercio", "Comercio"),
+    _hoja("sucursal", "Sucursal"),
+    _hoja("precio", "Precio"),
+    _hoja("motivo_principal", "Motivo principal"),
+    _hoja("otros_motivos", "Otros motivos", _otros_motivos),
+    _hoja("nivel_calculado", "Nivel calculado"),
+    _hoja("canales_por_revisar", "Canales por revisar"),
+    _hoja("desde", "Desde"),
+    _hoja("que_la_resolveria", "Qué la resolvería"),
+    _hoja("evaluada", "Evaluada"),
+)
+
+COLUMNAS_CARGAS: tuple[Columna, ...] = (
+    _hoja("archivo", "Archivo"),
+    _hoja("formato", "Formato"),
+    _hoja("tipo_registro", "Tipo de registro"),
+    _hoja("inicio", "Inicio"),
+    _hoja("fin", "Fin"),
+    _hoja("duracion_segundos", "Duración (s)"),
+    _hoja("cargados", "Cargados"),
+    _hoja("rechazados", "Rechazados"),
+    _hoja("duplicados", "Duplicados"),
+    _hoja("version_configuracion", "Versión de la configuración"),
+)
+
+COLUMNAS_RECHAZOS: tuple[Columna, ...] = (
+    _hoja("renglon", "Renglón"),
+    _hoja("tipo", "Tipo de registro"),
+    _hoja("motivo", "Motivo"),
+    _hoja("campo", "Campo"),
+    _hoja("que_significa", "Qué significa"),
+)

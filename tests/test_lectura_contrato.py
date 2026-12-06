@@ -606,3 +606,16 @@ def test_un_error_de_la_base_sale_sin_la_url_ni_el_sql(lectura_postgres):
             assert error.value.__cause__ is None and error.value.__context__ is None
     finally:
         motor.dispose()
+
+
+# --- Comercios del filtro (T42) --------------------------------------------------------------
+
+
+def test_los_comercios_son_los_de_la_configuracion_y_particular_al_final(lectura):
+    comercios = lectura.consultas.comercios()
+    codigos = [c.codigo for c in comercios]
+    assert codigos[-1] == "particular" and codigos[:-1] == sorted(codigos[:-1])
+    assert set(codigos[:-1]) == set(lectura.datos.config.contenido.retailers)
+    assert {c.codigo: c.texto for c in comercios}["homedepot"] == "Home Depot"
+    # Cada uno es un valor que el filtro acepta.
+    FiltroEvaluaciones(comercios=set(codigos)).validar_comercios(lectura.datos.config)
