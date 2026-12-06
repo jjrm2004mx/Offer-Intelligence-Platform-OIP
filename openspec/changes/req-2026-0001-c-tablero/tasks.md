@@ -99,8 +99,8 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **Depende de:** T36, T37. **Estimación:** 8 h.
 - **DoD:** común.
 
-- [ ] 38.1 Escribir `modelos.py`, `filtros.py` y `puerto.py` y verificar las pruebas unitarias de validación de filtros y del cursor
-- [ ] 38.2 Escribir `tests/lectura_datos.py` y `ConsultasLecturaMemoria` y verificar la batería de contrato en memoria
+- [x] 38.1 Escribir `modelos.py`, `filtros.py` y `puerto.py` y verificar las pruebas unitarias de validación de filtros y del cursor
+- [x] 38.2 Escribir `tests/lectura_datos.py` y `ConsultasLecturaMemoria` y verificar la batería de contrato en memoria
 
 ## 39. T39 — Adaptador de lectura en PostgreSQL (cimientos)
 
