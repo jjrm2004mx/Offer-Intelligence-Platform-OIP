@@ -10,3 +10,14 @@
 {%- endif -%}
 {%- if p.relativo %} <span class="data-xs relativo" title="{{ p.texto }}">{{ p.relativo }}</span>{% endif -%}
 {%- endmacro %}
+
+{% macro chips(grupo) -%}
+<fieldset>
+<legend class="eyebrow">{{ grupo.titulo }}</legend>
+<div class="chips">
+{% for o in grupo.opciones %}
+<label class="chip"><input type="checkbox" name="{{ grupo.parametro }}" value="{{ o.valor }}"{% if o.marcada %} checked{% endif %}>{{ o.texto }}</label>
+{% endfor %}
+</div>
+</fieldset>
+{%- endmacro %}

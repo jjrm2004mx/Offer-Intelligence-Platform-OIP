@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulos["cargas"] }}{% endblock %}
+{% macro fila(concepto, valor) %}
+<dt>{{ concepto }}</dt><dd>{{ valor }}</dd>
+{% endmacro %}
+{% block contenido %}
+<a class="migas" href="/cargas">Volver a {{ titulos["cargas"] }}</a>
+<section class="tarjeta">
+<h1>{{ c.archivo }}</h1>
+<dl class="datos">
+{{ fila("Archivo", c.archivo) }}
+{{ fila("Huella", c.huella) }}
+{{ fila("Formato", t(c.formato)) }}
+{{ fila("Tipo de registro", t(c.tipo_registro)) }}
+{{ fila("Inicio", t(c.inicio)) }}
+{{ fila("Fin", t(c.fin)) }}
+{{ fila("Duración (s)", t(c.duracion_segundos)) }}
+{{ fila("Cargados", c.cargados) }}
+{{ fila("Rechazados", c.rechazados) }}
+{{ fila("Duplicados", c.duplicados) }}
+{{ fila("Versión de la configuración", t(c.version_configuracion)) }}
+</dl>
+</section>
+
+<section class="bloque" aria-labelledby="rechazos-por-motivo">
+<h2 id="rechazos-por-motivo">Rechazos por motivo</h2>
+{% if motivos %}
+<div class="pestanas" role="group" aria-label="Motivo">
+<a href="{{ todos }}"{% if not hay_filtro %} aria-current="page"{% endif %}>Todos</a>
+{% for m in motivos %}
+<a href="{{ m.href }}"{% if m.activo %} aria-current="page"{% endif %}>{{ m.texto }} ({{ m.cantidad }})</a>
+{% endfor %}
+</div>
+{% else %}
+<p class="vacio">Sin renglones rechazados</p>
+{% endif %}
+</section>
+
+<section class="bloque" aria-labelledby="renglones-rechazados">
+<h2 id="renglones-rechazados">Renglones rechazados</h2>
+{% if tabla.filas or hay_filtro %}
+<div class="vistas" role="group" aria-label="Rechazos">
+<a class="boton" href="{{ exportar }}">Exportar rechazos (CSV)</a>
+</div>
+{% endif %}
+{% with id_tabla = "tabla-rechazos" %}
+{% include "_tabla.html" %}
+{% endwith %}
+</section>
+
+<section class="bloque" aria-labelledby="evaluaciones-de-la-carga">
+<h2 id="evaluaciones-de-la-carga">Evaluaciones de esta carga</h2>
+{% if evaluaciones %}
+<div class="tabla">
+<table id="tabla-evaluaciones-de-la-carga">
+<thead>
+<tr>
+<th scope="col" class="th">Renglón</th>
+<th scope="col" class="th">Resultado</th>
+<th scope="col" class="th">Evaluada</th>
+</tr>
+</thead>
+<tbody>
+{% for e in evaluaciones %}
+<tr>
+<td data-encabezado="Renglón" class="num"><a href="/evaluaciones/{{ e.id }}">{{ t(e.renglon) }}</a></td>
+<td data-encabezado="Resultado"><span class="{{ clase(e.resultado) or 'ins ins-neutra' }}">{{ e.resultado.texto }}</span></td>
+<td data-encabezado="Evaluada">{{ e.evaluada.texto }} <span class="data-xs relativo" title="{{ e.evaluada.texto }}">{{ e.evaluada.relativo }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="vacio">Sin evaluaciones de esta carga</p>
+{% endif %}
+</section>
+{% endblock %}

@@ -9,6 +9,9 @@
 {% for c in tabla.titulos %}
 <th scope="col" class="th" data-clave="{{ c.clave }}"{% if c.aria_sort %} aria-sort="{{ c.aria_sort }}"{% endif %}>{{ c.encabezado }}{% for s in c.subs %}<span class="sub">{{ s }}</span>{% endfor %}</th>
 {% endfor %}
+{% if tabla.comercio is not none %}
+<th scope="col" class="th" data-clave="enlace">Ver en el comercio</th>
+{% endif %}
 </tr>
 </thead>
 <tbody>
@@ -24,6 +27,9 @@
 {% endif %}
 </td>
 {% endfor %}
+{% if tabla.comercio is not none %}
+<td data-encabezado="Ver en el comercio">{% if tabla.comercio[loop.index0] %}<a href="{{ tabla.comercio[loop.index0] }}" rel="noopener noreferrer" target="_blank">Ver en el comercio</a>{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
+{% endif %}
 </tr>
 {% endfor %}
 </tbody>
