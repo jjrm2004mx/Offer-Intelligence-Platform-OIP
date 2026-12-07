@@ -139,7 +139,12 @@ def test_el_runbook_1_12_cubre_c13_y_el_despliegue():
     assert "PASSWORD %s" in seccion and "PASSWORD '" not in seccion
     # Los curl van solo al propio servidor, a la VPN o a la IP pública de C13; a ningún comercio.
     destinos = re.findall(r"https?://([^/:\s]+)", seccion)
-    assert destinos and set(destinos) <= {"127.0.0.1", "IP_DE_WG0", "IP_PUBLICA"}
+    assert destinos and set(destinos) <= {
+        "127.0.0.1",
+        "IP_DE_WG0",
+        "IP_PUBLICA",
+        "IP_LAN_DEL_SERVIDOR",
+    }
 
 
 def test_la_migracion_0006_nombra_la_base_con_current_database():

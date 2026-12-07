@@ -693,6 +693,19 @@ Si `ss` muestra el puerto en todas las interfaces (`*:8480`), se detiene el serv
 no arranca, `journalctl --user -u oip-web --no-pager -n 50` dice qué variable o archivo falta
 (solo nombres, nunca valores).
 
+**Mientras no hay VPN: túnel SSH (DEC-346).** Sin WireGuard, los pasos 5 y 6 se cambian por el
+túnel desde la PC de Jesús y `oip-web` se queda solo en `127.0.0.1:8480`. En la PC (PowerShell),
+con el mismo usuario y servidor con los que entra por SSH a Rocky, se deja abierta esta ventana:
+`ssh -N -L 8480:127.0.0.1:8480 USUARIO@SERVIDOR`, y el tablero se abre en
+`http://127.0.0.1:8480` del navegador de la PC. C13 con el túnel: (a) desde el teléfono con
+datos móviles y desde otro equipo de la casa, `http://IP_PUBLICA:8480/` y
+`http://IP_LAN_DEL_SERVIDOR:8480/` no responden; (b) por el túnel, sin credenciales,
+`curl.exe -si http://127.0.0.1:8480/api/v1/resumen` da `401` con `WWW-Authenticate: Bearer` y
+`curl.exe -s -o NUL -w "%{http_code} %{redirect_url}" http://127.0.0.1:8480/` da `303` hacia
+`/entrar`, y en el servidor sale `acceso_negado` en `journalctl`; (c) por el túnel, el navegador
+entra con usuario y contraseña, y la API con el token (el bloque del token de abajo, en el
+servidor, con `http://127.0.0.1:8480`) da `200`.
+
 **5. VPN (DEC-339).** WireGuard lo instala Jesús con su guía. Para este runbook tiene que
 existir: la interfaz `wg0` con **dirección fija**, el puerto UDP de WireGuard abierto en
 firewalld y la interfaz `wg0` en su zona de firewalld. Después se publica además en la IP de
