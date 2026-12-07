@@ -413,9 +413,10 @@ def _sentencias(sql: str) -> list[str]:
     return salida
 
 
-def test_0005_es_la_cabeza_y_va_despues_de_la_0004():
+def test_0005_va_despues_de_la_0004_y_la_cabeza_es_la_0006():
     guion = ScriptDirectory.from_config(Config(str(RAIZ / "alembic.ini")))
-    assert guion.get_heads() == [_0005]
+    assert guion.get_heads() == ["0006_rol_lector"]
+    assert guion.get_revision("0006_rol_lector").down_revision == _0005
     assert guion.get_revision(_0005).down_revision == _0004
     # alembic_version.version_num es varchar(32).
     assert len(_0005) <= 32
@@ -497,7 +498,7 @@ def test_0005_sube_y_baja_contra_postgres():
         revision, definicion, columnas = estado()
         assert revision == _0004 and "price_observation" not in definicion
         assert columnas == esperadas
-        alembic(command.upgrade, "head")
+        alembic(command.upgrade, _0005)
         revision, definicion, columnas = estado()
         assert revision == _0005
         assert "previous_evaluation_id" in definicion and "price_observation" in definicion
@@ -506,7 +507,7 @@ def test_0005_sube_y_baja_contra_postgres():
         revision, definicion, columnas = estado()
         assert revision == _0004 and "price_observation" not in definicion
         assert columnas == esperadas
-        alembic(command.upgrade, "head")
+        alembic(command.upgrade, _0005)
         assert estado()[0] == _0005
         # Bajar todo pasa por 0005 antes de 0002 (la vista ya no depende de TAB-05).
         alembic(command.downgrade, "base")

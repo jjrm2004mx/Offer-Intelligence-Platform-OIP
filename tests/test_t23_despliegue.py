@@ -83,6 +83,7 @@ def test_estan_los_quadlets_de_t23():
         "oip-db-datos.volume",
         "oip-db.container",
         "oip-migraciones.container",
+        "oip-web.container",
     ]
 
 
@@ -98,7 +99,9 @@ def test_ningun_puerto_sale_de_127_0_0_1(nombre):
     # DEC-178: todos los puertos en 127.0.0.1, también los que no son de la base.
     for puerto in _valores(nombre, "Container", "PublishPort"):
         assert re.fullmatch(r"127\.0\.0\.1:\d+:\d+(/tcp)?", puerto), puerto
-    assert _TODAS not in (QUADLET / nombre).read_text(encoding="utf-8")
+    # La única mención de todas las interfaces es la de dentro del contenedor (T45, CTR-13).
+    texto = (QUADLET / nombre).read_text(encoding="utf-8")
+    assert _TODAS not in texto.replace(f"OIP_WEB_HOST={_TODAS}", "")
 
 
 def test_oip_db_fija_la_imagen_por_digest_y_no_hace_pull():
@@ -285,8 +288,10 @@ def test_el_runbook_no_consulta_comercios():
         "amazon.com",
     ):
         assert dominio not in texto
-    # Ningún bloque de comandos usa un cliente HTTP (la tabla de trampas sí nombra curl).
-    bloques = re.findall(r"```bash\n(.*?)```", texto, re.DOTALL)
+    # Ningún bloque de comandos usa un cliente HTTP (la tabla de trampas sí nombra curl). La
+    # §1.12 (T45) sí: sus curl van solo al propio servidor, a la VPN o a la IP pública (C13).
+    sin_1_12 = texto.split("### 1.12 ")[0] + "## 2. " + texto.split("\n## 2. ", 1)[1]
+    bloques = re.findall(r"```bash\n(.*?)```", sin_1_12, re.DOTALL)
     assert bloques
     for bloque in bloques:
         assert not re.search(r"\b(curl|wget|http)\b", bloque), bloque
@@ -888,7 +893,7 @@ def test_la_vuelta_atras_de_la_configuracion_del_runbook_funciona_en_memoria(tmp
 
 
 def test_la_evidencia_de_secretos_cuenta_las_lineas_revisadas():
-    bloque = _bloque_con("### 1.11", "journalctl")
+    bloque = _bloque_con("### 1.11", "-u oip-db -u oip-migraciones")
     lineas = bloque.splitlines()
     assert any("podman history" in li and "| wc -l" in li and "# > 0" in li for li in lineas)
     assert any(
