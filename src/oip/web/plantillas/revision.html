@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import chips %}
+{% block titulo %}{{ titulos["revision_manual"] }}{% endblock %}
+{% block contenido %}
+<div class="cabecera-pantalla">
+<h1>{{ titulos["revision_manual"] }}</h1>
+</div>
+<form class="filtros" method="get" action="/revision-manual" hx-get="/revision-manual" hx-target="#resultados" hx-push-url="true">
+<input type="hidden" name="al" value="{{ al }}">
+{% for grupo in grupos %}
+{{ chips(grupo) }}
+{% endfor %}
+<div class="campos">
+<label class="campo">Orden
+<select name="orden">
+{% for o in ordenes %}
+<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
+{% endfor %}
+</select>
+</label>
+<button class="boton-primario" type="submit">Aplicar</button>
+</div>
+</form>
+<div id="resultados">
+{% include "_revision_resultados.html" %}
+</div>
+{% endblock %}

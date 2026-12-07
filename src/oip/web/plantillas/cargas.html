@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import chips %}
+{% block titulo %}{{ titulos["cargas"] }}{% endblock %}
+{% block contenido %}
+<div class="cabecera-pantalla">
+<h1>{{ titulos["cargas"] }}</h1>
+</div>
+<form class="filtros" method="get" action="/cargas" hx-get="/cargas" hx-target="#resultados" hx-push-url="true">
+<input type="hidden" name="al" value="{{ al }}">
+{% for grupo in grupos %}
+{{ chips(grupo) }}
+{% endfor %}
+<div class="campos">
+<label class="campo"><input type="checkbox" name="con_rechazos" value="true"{% if con_rechazos %} checked{% endif %}> Solo con rechazos</label>
+<label class="campo">Desde <input type="date" name="desde" value="{{ desde }}"></label>
+<label class="campo">Hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
+<button class="boton-primario" type="submit">Aplicar</button>
+</div>
+</form>
+<div id="resultados">
+{% include "_cargas_resultados.html" %}
+</div>
+{% endblock %}

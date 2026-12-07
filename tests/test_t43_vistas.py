@@ -518,7 +518,7 @@ def _plantillas() -> list[Path]:
 
 
 def test_ningun_color_literal_fuera_de_los_tokens():
-    fuentes = [*_plantillas(), *WEB.glob("*.py")]
+    fuentes = [*_plantillas(), *WEB.rglob("*.py")]
     assert len(fuentes) > 8
     for archivo in fuentes:
         assert not _COLOR.search(archivo.read_text("utf-8")), archivo.name

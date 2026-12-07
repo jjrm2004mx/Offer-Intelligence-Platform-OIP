@@ -1,0 +1,7 @@
+<div class="vistas" role="group" aria-label="Resultados">
+<span class="data-xs">{{ cuantas }} en esta página</span>
+<a class="boton" href="{{ exportar }}">Exportar CSV</a>
+</div>
+{% with id_tabla = "tabla-revision" %}
+{% include "_tabla.html" %}
+{% endwith %}
