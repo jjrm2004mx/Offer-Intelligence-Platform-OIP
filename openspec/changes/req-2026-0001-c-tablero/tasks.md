@@ -211,8 +211,8 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **Depende de:** T43 (y T44 para la prueba completa del tablero). **Estimación:** 7 h.
 - **DoD:** común; evidencia de C13 (a), (b) y (c) en el PR, corrida por Jesús en el servidor.
 
-- [ ] 45.1 Escribir MIG-0006 y verificar con integración los permisos del rol, la subida y la bajada
-- [ ] 45.2 Escribir el Quadlet, el Containerfile y el runbook y verificar sus pruebas estáticas
+- [x] 45.1 Escribir MIG-0006 y verificar con integración los permisos del rol, la subida y la bajada
+- [x] 45.2 Escribir el Quadlet, el Containerfile y el runbook y verificar sus pruebas estáticas
 - [ ] 45.3 Correr en el servidor la instalación y C13 (a), (b) y (c) y dejar la evidencia en el PR (Jesús)
 
 ## 46. T46 — Desglose de costos en el Detalle (`tablero`; DEC-340)

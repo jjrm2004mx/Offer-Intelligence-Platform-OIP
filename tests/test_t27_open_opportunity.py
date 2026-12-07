@@ -498,7 +498,7 @@ def test_0005_sube_y_baja_contra_postgres():
         revision, definicion, columnas = estado()
         assert revision == _0004 and "price_observation" not in definicion
         assert columnas == esperadas
-        alembic(command.upgrade, "head")
+        alembic(command.upgrade, _0005)
         revision, definicion, columnas = estado()
         assert revision == _0005
         assert "previous_evaluation_id" in definicion and "price_observation" in definicion
@@ -507,7 +507,7 @@ def test_0005_sube_y_baja_contra_postgres():
         revision, definicion, columnas = estado()
         assert revision == _0004 and "price_observation" not in definicion
         assert columnas == esperadas
-        alembic(command.upgrade, "head")
+        alembic(command.upgrade, _0005)
         assert estado()[0] == _0005
         # Bajar todo pasa por 0005 antes de 0002 (la vista ya no depende de TAB-05).
         alembic(command.downgrade, "base")

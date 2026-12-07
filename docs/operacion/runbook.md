@@ -544,22 +544,6 @@ grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' oip_
 Si el conteo de `journalctl` da 0, el journal del usuario no guarda nada (rootless sin journal
 persistente) y la evidencia de los logs queda pendiente: se anota así, no como `0`.
 
-Con `oip-web` en marcha (§1.12), lo mismo para sus tres secretos: `podman inspect` solo muestra
-sus nombres y el journal no trae contraseñas ni tokens. Cada `grep` usa como patrones las
-líneas de los secretos (sin mostrarlas) y tiene que dar `0` sobre un conteo mayor que 0:
-
-```bash
-cd ~/oip-pruebas
-podman inspect --format '{{json .Config.Env}} {{json .Mounts}}' oip-web | wc -c   # > 0
-journalctl --user -q -u oip-web --no-pager | wc -l                                # > 0
-for s in oip_lector_password oip_web_usuarios oip_api_tokens; do
-  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
-    <(podman inspect oip-web)                                           # 0 (tres veces)
-  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
-    <(journalctl --user -q -u oip-web --no-pager)                       # 0 (tres veces)
-done
-```
-
 ### 1.12 Tablero y API (parte C; T45)
 
 `oip-web` sirve el tablero y la API de solo lectura (`oip web`, CMP-34). Se conecta a la base
@@ -795,7 +779,23 @@ migraciones corre `upgrade head`, se baja con el contenedor efímero:
 (quita lo de `oip_lector` y devuelve `CONNECT, TEMPORARY` a `PUBLIC`; el rol **no** se borra).
 Después se restaura la imagen: `podman tag localhost/oip-core:rollback-<fecha>-<hora>
 localhost/oip-core:latest` (§1.10). La evidencia de que no hay secretos en `oip-web` está en
-§1.11.
+el paso 9.
+
+**9. Evidencia de que no hay secretos de `oip-web` en la imagen ni en los logs** (como §1.11, para sus tres secretos): `podman inspect` solo muestra
+sus nombres y el journal no trae contraseñas ni tokens. Cada `grep` usa como patrones las
+líneas de los secretos (sin mostrarlas) y tiene que dar `0` sobre un conteo mayor que 0:
+
+```bash
+cd ~/oip-pruebas
+podman inspect --format '{{json .Config.Env}} {{json .Mounts}}' oip-web | wc -c   # > 0
+journalctl --user -q -u oip-web --no-pager | wc -l                                # > 0
+for s in oip_lector_password oip_web_usuarios oip_api_tokens; do
+  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
+    <(podman inspect oip-web)                                           # 0 (tres veces)
+  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
+    <(journalctl --user -q -u oip-web --no-pager)                       # 0 (tres veces)
+done
+```
 
 ## 2. Trampas conocidas
 

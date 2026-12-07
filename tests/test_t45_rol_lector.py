@@ -139,8 +139,13 @@ def test_la_bajada_quita_lo_del_lector_y_devuelve_public(motor, rol_sin_permisos
                 text("SELECT has_table_privilege('oip_lector', :t, 'SELECT')"), {"t": tabla}
             ).scalar_one()
             assert not leible, tabla
+        # PUBLIC conserva USAGE en ``public`` (PostgreSQL 15+): se mira el GRANT directo.
         usa_esquema = conexion.execute(
-            text("SELECT has_schema_privilege('oip_lector', 'public', 'USAGE')")
+            text(
+                "SELECT EXISTS (SELECT 1 FROM pg_namespace n, aclexplode(n.nspacl) a"
+                " WHERE n.nspname = 'public' AND a.grantee = 'oip_lector'::regrole"
+                " AND a.privilege_type = 'USAGE')"
+            )
         ).scalar_one()
     assert not usa_esquema
     assert _privilegios_de_base(motor, "oip_lector") == (True, True)  # solo por PUBLIC
