@@ -213,7 +213,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 
 - [x] 45.1 Escribir MIG-0006 y verificar con integración los permisos del rol, la subida y la bajada
 - [x] 45.2 Escribir el Quadlet, el Containerfile y el runbook y verificar sus pruebas estáticas
-- [ ] 45.3 Correr en el servidor la instalación y C13 (a), (b) y (c) y dejar la evidencia en el PR (Jesús)
+- [x] 45.3 Correr en el servidor la instalación y C13 (a), (b) y (c) y dejar la evidencia en el PR (Jesús)
 
 ## 46. T46 — Desglose de costos en el Detalle (`tablero`; DEC-340)
 
