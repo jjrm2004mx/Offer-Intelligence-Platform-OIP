@@ -34,7 +34,7 @@ Reglas que valen para todos los comandos de este documento:
 | `oip-migraciones` | `oip-migraciones.service` (`deploy/quadlet/oip-migraciones.container`), una sola ejecución | `localhost/oip-core:latest` | ninguno | `oip-core` | ninguno | `oip-db:5432` |
 | efímero (`podman run --rm`) | ninguna: `deploy/oip-contenedor.sh` | `localhost/oip-core:latest` | ninguno | `oip-core` | `config/` del clon → `/app/config` (solo lectura); `OIP_DATOS_DIR` → `/datos` (solo lectura) | `oip-db:5432` |
 | `oip-api`, `oip-dashboard`, `oip-backup` | — | — | — | — | — | **No desplegados** (parte C: el tablero y la API son `oip-web`, §1.12) |
-| `oip-web` | `oip-web.service` (`deploy/quadlet/oip-web.container`) | `localhost/oip-core:latest` | `127.0.0.1:8000` → `8000` (con la VPN, además la IP de `wg0`, §1.12) | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura) | `oip-db:5432` como `oip_lector` (§1.12) |
+| `oip-web` | `oip-web.service` (`deploy/quadlet/oip-web.container`) | `localhost/oip-core:latest` | `127.0.0.1:8480` → `8000` (con la VPN, además la IP de `wg0`, §1.12) | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura) | `oip-db:5432` como `oip_lector` (§1.12) |
 
 | Dato | Valor |
 |---|---|
@@ -553,7 +553,7 @@ no puede escribir, crear tablas temporales ni leer `client_request`, `store_visi
 base a `PUBLIC` (cierra el pendiente de seguridad del Inc. 1). Reglas de esta sección:
 
 - **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194).
-- **Nunca en todas las interfaces del host.** El Quadlet publica en `127.0.0.1:8000`; la VPN
+- **Nunca en todas las interfaces del host.** El Quadlet publica en `127.0.0.1:8480` (puerto del host; dentro del contenedor es el 8000); la VPN
   agrega solo la IP de `wg0` con un *drop-in* (DEC-339). `OIP_WEB_HOST` vale "todas las
   interfaces" solo **dentro del contenedor** (es su propia interfaz): lo que sale al host lo
   decide `PublishPort`.
@@ -685,11 +685,11 @@ systemctl --user daemon-reload
 systemctl --user start oip-web
 systemctl --user is-active oip-web                # active
 podman healthcheck run oip-web && echo sano       # sano
-ss -ltnp | grep 8000                              # solo 127.0.0.1:8000
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/v1/resumen   # 401
+ss -ltnp | grep 8480                              # solo 127.0.0.1:8480
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8480/api/v1/resumen   # 401
 ```
 
-Si `ss` muestra el puerto en todas las interfaces (`*:8000`), se detiene el servicio y no se sigue. Si el servicio
+Si `ss` muestra el puerto en todas las interfaces (`*:8480`), se detiene el servicio y no se sigue. Si el servicio
 no arranca, `journalctl --user -u oip-web --no-pager -n 50` dice qué variable o archivo falta
 (solo nombres, nunca valores).
 
@@ -704,7 +704,7 @@ ip -4 -br addr show wg0                    # la IP fija de la VPN
 mkdir -p ~/.config/containers/systemd/oip-web.container.d
 cat > ~/.config/containers/systemd/oip-web.container.d/vpn.conf <<'EOF'
 [Container]
-PublishPort=IP_DE_WG0:8000:8000
+PublishPort=IP_DE_WG0:8480:8000
 EOF
 ```
 
@@ -714,19 +714,19 @@ EOF
 cd ~/oip-pruebas
 systemctl --user daemon-reload
 systemctl --user restart oip-web
-ss -ltnp | grep 8000        # 127.0.0.1:8000 y la IP de wg0:8000, nada más
+ss -ltnp | grep 8480        # 127.0.0.1:8480 y la IP de wg0:8480, nada más
 ```
 
-La regla de firewalld permite `8000/tcp` **solo en la zona de `wg0`**, nunca en `public`:
+La regla de firewalld permite `8480/tcp` **solo en la zona de `wg0`**, nunca en `public`:
 
 ```bash
 cd ~/oip-pruebas
 z="$(sudo firewall-cmd --get-zone-of-interface=wg0)"; echo "zona de wg0: $z"
 test -n "$z" && test "$z" != public \
   || echo "wg0 no tiene zona propia (o es public): crear una zona para la VPN antes de seguir" >&2
-sudo firewall-cmd --permanent --zone="$z" --add-port=8000/tcp
+sudo firewall-cmd --permanent --zone="$z" --add-port=8480/tcp
 sudo firewall-cmd --reload
-sudo firewall-cmd --zone=public --query-port=8000/tcp   # no
+sudo firewall-cmd --zone=public --query-port=8480/tcp   # no
 ```
 
 Si `wg0` no estaba arriba cuando arrancó `oip-web`, la publicación falla: se levanta la VPN y
@@ -737,12 +737,12 @@ contraseñas (`IP_DE_WG0` e `IP_PUBLICA` se cambian por las direcciones reales):
 
 | Escenario | Dónde | Comando | Resultado esperado |
 |---|---|---|---|
-| C13 (a) | Desde internet, fuera de la VPN (datos del teléfono, sin VPN) | `curl -m 10 http://IP_PUBLICA:8000/` | No responde: tiempo agotado o conexión rechazada |
-| C13 (b) | Desde la VPN, sin credenciales | `curl -si http://IP_DE_WG0:8000/api/v1/resumen` | `401` con `WWW-Authenticate: Bearer` |
-| C13 (b) | Desde la VPN, sin credenciales | `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://IP_DE_WG0:8000/` | `303` hacia `/entrar` |
+| C13 (a) | Desde internet, fuera de la VPN (datos del teléfono, sin VPN) | `curl -m 10 http://IP_PUBLICA:8480/` | No responde: tiempo agotado o conexión rechazada |
+| C13 (b) | Desde la VPN, sin credenciales | `curl -si http://IP_DE_WG0:8480/api/v1/resumen` | `401` con `WWW-Authenticate: Bearer` |
+| C13 (b) | Desde la VPN, sin credenciales | `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://IP_DE_WG0:8480/` | `303` hacia `/entrar` |
 | C13 (b) | En el servidor | `journalctl --user -u oip-web --since "-5 min" \| grep acceso_negado` | La línea `acceso_negado` (sin token ni contraseña) |
 | C13 (c) | Desde la VPN, con credenciales | `/api/v1/resumen` con el token (abajo) | `200` |
-| C13 (c) | Desde la VPN, con credenciales | La pantalla en el navegador: `http://IP_DE_WG0:8000/` | Entra con usuario y contraseña |
+| C13 (c) | Desde la VPN, con credenciales | La pantalla en el navegador: `http://IP_DE_WG0:8480/` | Entra con usuario y contraseña |
 
 El token se lee sin eco y viaja en un archivo de cabeceras que no pasa por la línea de
 comandos (`printf` es interno del shell):
@@ -751,7 +751,7 @@ comandos (`printf` es interno del shell):
 cd ~/oip-pruebas
 read -rsp 'Token: ' T; echo
 curl -s -o /dev/null -w '%{http_code}\n' \
-  -H @<(printf 'Authorization: Bearer %s' "$T") http://IP_DE_WG0:8000/api/v1/resumen   # 200
+  -H @<(printf 'Authorization: Bearer %s' "$T") http://IP_DE_WG0:8480/api/v1/resumen   # 200
 unset T
 ```
 
@@ -811,6 +811,7 @@ que tocan la parte B:
 | T-10 | Healthcheck con `curl` en imágenes sin él | `pg_isready` en `oip-db` |
 | T-11 | Scripts con CRLF | `.gitattributes` fuerza LF en `*.sh`, `*.container`, `*.network`, `*.volume` y `.githooks/*` (DEC-312, DEC-315), aunque el clon sea de Windows con `autocrlf` |
 | T-13 | Reiniciar en vez de migrar | Solo en `oip_poc` y `oip_test`; `oip` se migra con respaldo |
+| T-16 | Puerto del host ya ocupado por otro servicio (no de OIP) | `oip-web` publica en `8480` del host porque el `8000` lo usa otro servicio del servidor (T45); antes de cambiar un `PublishPort`, `ss -ltnp` y `podman ps --format '{{.Names}} {{.Ports}}'`; nunca se detiene ni se cambia un servicio que no es de OIP |
 
 Las demás (T-05 a T-09, T-12, T-14, T-15) no aplican a la parte B; se revisan con la parte C y
 con el VPS.

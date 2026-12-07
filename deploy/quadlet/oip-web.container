@@ -2,7 +2,8 @@
 # RNF-3, RNF-8; DEC-339).
 #
 # - Imagen del Core (localhost/oip-core:latest, Pull=never): Exec=oip web arranca Uvicorn.
-# - Publica SOLO en 127.0.0.1 (DEC-178). Para la VPN, un drop-in
+# - Publica SOLO en 127.0.0.1 (DEC-178), en el puerto 8480 del host: el 8000 del servidor lo usa
+#   otro servicio que no es de OIP. Dentro del contenedor sigue el 8000 (OIP_WEB_PUERTO). Para la VPN, un drop-in
 #   ~/.config/containers/systemd/oip-web.container.d/vpn.conf agrega PublishPort con la IP de
 #   wg0 (docs/operacion/runbook.md §1.12). Nunca en todas las interfaces ni con la plantilla de
 #   podman para la IP del host, que el podman de Rocky no reconoce.
@@ -23,7 +24,7 @@ ContainerName=oip-web
 Image=localhost/oip-core:latest
 Pull=never
 Network=oip-core.network
-PublishPort=127.0.0.1:8000:8000
+PublishPort=127.0.0.1:8480:8000
 Exec=oip web
 ReadOnly=true
 NoNewPrivileges=true

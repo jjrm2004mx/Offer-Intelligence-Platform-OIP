@@ -42,8 +42,8 @@ def _seccion_1_12() -> str:
 
 def test_publica_solo_en_127_0_0_1():
     puertos = _valores("PublishPort")
-    assert puertos == ["127.0.0.1:8000:8000"]
-    assert not any(p.startswith((_TODAS, ":", "8000")) or _TODAS in p for p in puertos)
+    assert puertos == ["127.0.0.1:8480:8000"]
+    assert not any(p.startswith((_TODAS, ":", "8480", "8000")) or _TODAS in p for p in puertos)
     assert "{{.HostIp}}" not in QUADLET.read_text(encoding="utf-8")
 
 

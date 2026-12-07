@@ -286,7 +286,7 @@ Todo este cambio es **cambio de seguridad** (primera superficie de red): lleva r
 | Tema | Regla |
 |---|---|
 | Modo local | En la PC de Jesús o en una laptop de pruebas, el tablero corre igual (`oip web` o el Quadlet sin *drop-in*) y se abre en `http://127.0.0.1:8000` desde esa misma máquina, sin VPN, con `OIP_WEB_AVISO=desarrollo` y las mismas credenciales. Desde otra máquina de la casa, por túnel SSH. El tablero solo lee la base: no consulta comercios |
-| Red | `oip-web` publica `127.0.0.1:8000` en el Quadlet del repo; la dirección de la VPN se agrega en el servidor con un *drop-in* (`oip-web.container.d/vpn.conf`), nunca `0.0.0.0`; la única puerta a la red es el puerto UDP de WireGuard (DEC-178, DEC-339). Desde internet no hay respuesta (C13 a) |
+| Red | `oip-web` publica `127.0.0.1:8480` en el Quadlet del repo (puerto del host; el 8000 del servidor lo usa otro servicio, T45; dentro del contenedor, 8000); la dirección de la VPN se agrega en el servidor con un *drop-in* (`oip-web.container.d/vpn.conf`), nunca `0.0.0.0`; la única puerta a la red es el puerto UDP de WireGuard (DEC-178, DEC-339). Desde internet no hay respuesta (C13 a) |
 | Autenticación | CTR-12; toda ruta salvo `/entrar` y `/estaticos` |
 | Base | Rol `oip_lector` (CTR-15); `REVOKE ... FROM PUBLIC` (cierra el pendiente de la nota del Inc. 1) |
 | Escritura | Solo `GET` (más `POST /entrar` y `/salir`, que no escriben en la base) y rol de solo lectura |
