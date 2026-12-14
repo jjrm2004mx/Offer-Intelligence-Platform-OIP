@@ -65,7 +65,7 @@ from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from oip.catalogos import TipoRegistro
+from oip.catalogos import Canal, TipoRegistro
 from oip.evaluacion import motor, reevaluacion
 from oip.evaluacion._canonico import a_json
 from oip.evaluacion._tipos import campos_dataclass
@@ -81,6 +81,7 @@ from oip.persistencia.repositorios import (
     VersionConfiguracion,
     comprobar_evaluacion,
 )
+from oip.registros.ventas import dias_de_venta
 
 __all__ = [
     "Diferencia",
@@ -276,6 +277,8 @@ def _contexto_de_la_oferta(
         )
         return tuple(g.captura for g in guardadas_)
 
+    vendido, dias_locales = _resultados_reales(repositorio, oferta, instante, version)
+
     return ContextoEvaluacion(
         id_evaluacion=id_evaluacion,
         instante=instante,
@@ -289,7 +292,42 @@ def _contexto_de_la_oferta(
         msrp=capturas(TipoRegistro.MSRP),
         demanda_local=capturas(TipoRegistro.LOCAL_DEMAND, del_producto=False),
         id_carga=id_carga,
+        producto_vendido=vendido,
+        dias_ventas_locales=dias_locales,
     )
+
+
+def _resultados_reales(
+    repositorio: Repositorio,
+    oferta: ObservacionRegistrada,
+    instante: dt.datetime,
+    version: VersionConfiguracion,
+) -> tuple[bool, tuple[int, ...]]:
+    """Resultados reales (``opportunity_outcome``, T52) con ``captured_at ≤ instante`` y
+    ``sold_on`` ≤ el día local del ``instante`` (zona de PAR-01): si el producto ya se vendió
+    (por cualquier canal) y los días de venta de las ventas locales de su categoría, en
+    orden. Sin resultados reales: ``(False, ())``."""
+    zona = ZoneInfo(version.configuracion.contenido.general.timezone)
+    hoy = instante.astimezone(zona).date()
+    categoria = oferta.observacion.category
+    vendido = False
+    dias: list[int] = []
+    for guardada in repositorio.capturas(TipoRegistro.ACTUAL_RESULT, instante=instante):
+        resultado = guardada.captura
+        if resultado.sold_on > hoy:
+            continue
+        evaluacion = repositorio.leer_evaluacion(resultado.evaluation_id)
+        id_vendido = getattr(evaluacion, "id_producto", None)
+        if id_vendido is None:
+            continue
+        if id_vendido == oferta.id_producto:
+            vendido = True
+        if resultado.channel is not Canal.LOCAL:
+            continue
+        producto = repositorio.leer_producto(id_vendido)
+        if producto is not None and producto.categoria is categoria:
+            dias.append(dias_de_venta(resultado))
+    return vendido, tuple(dias)
 
 
 # --- Evaluar y guardar ----------------------------------------------------------------------

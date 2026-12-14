@@ -220,6 +220,17 @@ class ContextoEvaluacion(_Dominio):
     id_evaluacion_anterior: UUID | None = None
     referencias_cambiadas: tuple[ReferenciaPrecio, ...] = ()
     id_carga: UUID | None = None
+    #: Resultados reales de Jesús (T52, RNF-4): el producto ya se vendió (el tope de primera
+    #: compra no aplica) y los días de venta de cada venta local de la categoría.
+    producto_vendido: bool = False
+    dias_ventas_locales: tuple[int, ...] = ()
+
+    #: Campos agregados por T52: un JSON sin ellos se lee con su valor por defecto y, mientras
+    #: estén vacíos, no se escriben (la entrada canónica anterior no cambia byte a byte).
+    CAMPOS_AGREGADOS: ClassVar[frozenset[str]] = frozenset(
+        {"producto_vendido", "dias_ventas_locales"}
+    )
+    CAMPOS_OMITIDOS_SI_VACIOS: ClassVar[frozenset[str]] = CAMPOS_AGREGADOS
 
     def __post_init__(self) -> None:
         _Dominio.__post_init__(self)

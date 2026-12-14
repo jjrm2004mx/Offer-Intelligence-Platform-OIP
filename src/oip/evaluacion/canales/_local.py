@@ -37,6 +37,7 @@ from oip.evaluacion.canales._base import (
     estado_del_canal,
 )
 from oip.evaluacion.contexto import ContextoEvaluacion, Referencias
+from oip.registros.ventas import dias_por_unidad_recalibrados, nivel_recalibrado
 
 # --- Venta local (RN-016, RN-017, RN-008) --------------------------------------------------
 
@@ -103,6 +104,15 @@ def precio_venta_local(
     return PrecioLocal(precio=precio, techo=techo)
 
 
+def _con_competencia(contexto: ContextoEvaluacion, nivel: DemandaLocal) -> DemandaLocal:
+    """Un nivel menos con más de ``competition_threshold`` comparables activos (RN-017 §4)."""
+    activos = sum(1 for c in _comparables(contexto) if not c.sold)
+    if activos > contexto.configuracion.contenido.local_sale.demand.competition_threshold:
+        posicion = _ORDEN_DEMANDA_LOCAL.index(nivel)
+        nivel = _ORDEN_DEMANDA_LOCAL[min(posicion + 1, len(_ORDEN_DEMANDA_LOCAL) - 1)]
+    return nivel
+
+
 def demanda_local(contexto: ContextoEvaluacion) -> DemandaLocal:
     """Demanda local de la categoría (RN-017 §4): la captura más reciente o la inicial de
     PAR-04, un nivel menos con más de ``competition_threshold`` comparables activos."""
@@ -118,11 +128,28 @@ def demanda_local(contexto: ContextoEvaluacion) -> DemandaLocal:
     nivel = (
         max(capturas)[2] if capturas else configuracion.categories[categoria].initial_local_demand
     )
-    activos = sum(1 for c in _comparables(contexto) if not c.sold)
-    if activos > configuracion.local_sale.demand.competition_threshold:
-        posicion = _ORDEN_DEMANDA_LOCAL.index(nivel)
-        nivel = _ORDEN_DEMANDA_LOCAL[min(posicion + 1, len(_ORDEN_DEMANDA_LOCAL) - 1)]
-    return nivel
+    return _con_competencia(contexto, nivel)
+
+
+def demanda_y_dias(contexto: ContextoEvaluacion) -> tuple[DemandaLocal, int | None]:
+    """Demanda local y días por unidad con los resultados reales (C10; RN-017 §4; S-26): con
+    ``min_sales`` o más ventas locales, los días son la mediana y el nivel sale de S-26; la
+    competencia baja después un nivel (los días no cambian) y con nivel bajo no hay días. Sin
+    esas ventas, igual que ``demanda_local`` y ``dias_por_unidad_local``."""
+    if not isinstance(contexto, ContextoEvaluacion):
+        raise TypeError("se esperaba un ContextoEvaluacion")
+    configuracion = contexto.configuracion.contenido
+    records = configuracion.records
+    dias = (
+        None
+        if records is None
+        else dias_por_unidad_recalibrados(contexto.dias_ventas_locales, records)
+    )
+    if records is None or dias is None:
+        demanda = demanda_local(contexto)
+        return demanda, dias_por_unidad_local(demanda, configuracion.local_sale.demand)
+    demanda = _con_competencia(contexto, nivel_recalibrado(dias, records))
+    return demanda, None if demanda is DemandaLocal.LOW else dias
 
 
 def dias_por_unidad_local(demanda: DemandaLocal, parametros: DemandaLocalConfig) -> int | None:
@@ -170,8 +197,8 @@ def evaluar_local(
     precio = precio_venta_local(
         contexto, referencias.precio_mercado_hoy, referencias.valor_referencia_usados
     )
-    demanda = demanda_local(contexto)
-    ventas = ventas_al_mes_local(demanda, parametros.demand)
+    demanda, dias_unidad = demanda_y_dias(contexto)
+    ventas = None if dias_unidad is None else _TREINTA // dias_unidad
     # S-31: un no nuevo sin valor de referencia deja la venta local por revisar.
     sin_referencia = not refs.es_nuevo(observacion) and referencias.valor_referencia_usados is None
 
@@ -203,7 +230,7 @@ def evaluar_local(
         perdida_devolucion_pct=_CIEN,
         ventas_al_mes=ventas,
         dias_tabla=None,
-        dias_por_unidad=dias_por_unidad_local(demanda, parametros.demand),
+        dias_por_unidad=dias_unidad,
         dias_pago=parametros.payment_days,
         disponibles=observacion.availability.quantity,
         limite_cliente=_limite_cliente(observacion, configuracion),

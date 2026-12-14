@@ -88,6 +88,7 @@ from oip.evaluacion.canales._compra import (
 from oip.evaluacion.canales._local import (
     costo_entrega,
     demanda_local,
+    demanda_y_dias,
     dias_por_unidad_local,
     evaluar_local,
     precio_venta_local,
@@ -109,6 +110,7 @@ __all__ = [
     "costo_recogida",
     "demanda_en_amazon",
     "demanda_local",
+    "demanda_y_dias",
     "dias_por_unidad_local",
     "envio_amazon",
     "estado_del_canal",

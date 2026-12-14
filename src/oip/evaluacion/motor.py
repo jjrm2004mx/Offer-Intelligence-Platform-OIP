@@ -327,6 +327,7 @@ def calcular_unidades_y_rendimiento(contexto: ContextoEvaluacion, avance: Avance
             insumos,
             descuento_real=avance.descuento_real,
             configuracion=contexto.configuracion.contenido,
+            producto_vendido=contexto.producto_vendido,
         )
         for canal, insumos in zip(avance.canales, avance.insumos_canales, strict=True)
     )

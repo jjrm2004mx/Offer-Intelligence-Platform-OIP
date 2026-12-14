@@ -116,9 +116,11 @@ def _codificar(valor: Any, tipo: Any, ruta: str) -> Any:
     if isinstance(tipo, type) and dataclasses.is_dataclass(tipo):
         if not isinstance(valor, tipo):
             raise TypeError(f"{ruta}: se esperaba {tipo.__name__}")
+        omitidos = getattr(tipo, "CAMPOS_OMITIDOS_SI_VACIOS", frozenset())
         return {
             nombre: _codificar(getattr(valor, nombre), anotacion, ruta_de(ruta, nombre))
             for nombre, anotacion in campos_dataclass(type(valor))
+            if not (nombre in omitidos and not getattr(valor, nombre))
         }
     if isinstance(tipo, type) and issubclass(tipo, BaseModel):
         if not isinstance(valor, tipo):
