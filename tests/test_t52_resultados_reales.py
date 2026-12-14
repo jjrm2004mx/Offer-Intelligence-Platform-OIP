@@ -15,13 +15,15 @@ import pytest
 
 import test_t11_canales as t11
 import test_t12_canales as t12
+import test_t21_ensamblador as t21
 import test_t49_configuracion_v2 as t49
-from oip.catalogos import Canal, Categoria, DemandaLocal, EstadoCanal, TipoRegistro
+from oip.catalogos import Canal, DemandaLocal, EstadoCanal, TipoRegistro
 from oip.configuracion import cargar_configuracion_texto
 from oip.entradas.capturas import leer_captura
+from oip.entradas.cargador import cargar
 from oip.evaluacion import canales, motor
 from oip.evaluacion.contexto import ContextoEvaluacion
-from oip.persistencia.ensamblador import _resultados_reales
+from oip.persistencia.ensamblador import _resultados_reales, evaluar_observacion, recalcular
 from oip.registros.ventas import (
     dias_de_venta,
     dias_por_unidad_recalibrados,
@@ -224,43 +226,37 @@ def test_c10_con_resultados_reales_la_entrada_los_guarda_y_se_recalcula_igual():
 class _Repo:
     """Repositorio mínimo: solo lo que lee ``_resultados_reales``."""
 
-    def __init__(self, resultados, evaluaciones, productos):
+    def __init__(self, resultados, evaluaciones):
         self._resultados = resultados
         self._evaluaciones = evaluaciones
-        self._productos = productos
 
     def capturas(self, tipo, *, instante, id_producto=None):
         assert tipo is TipoRegistro.ACTUAL_RESULT
-        return tuple(SimpleNamespace(captura=r) for r in self._resultados)
+        return tuple(SimpleNamespace(id=n, captura=r) for n, r in self._resultados)
 
     def leer_evaluacion(self, id_):
         return self._evaluaciones.get(id_)
 
-    def leer_producto(self, id_):
-        return self._productos.get(id_)
+
+def _registro(categoria: str = "tools"):
+    """Una evaluación con la forma real (``RegistroEvaluacion``) del producto de la oferta."""
+    return motor.evaluar(t12._contexto_b2(categoria=categoria))
 
 
-def _repo_de(resultados):
-    # Todas las ventas son de evaluaciones del producto de la oferta, categoría herramientas.
-    evaluacion = SimpleNamespace(id_producto=t12.PRODUCTO)
-    producto = SimpleNamespace(categoria=Categoria("tools"))
-    return _Repo(resultados, {UUID(int=7): evaluacion}, {t12.PRODUCTO: producto})
-
-
-def _leer(resultados, oferta=None):
-    contexto = _b2()
+def _leer(resultados, evaluaciones=None):
+    evaluaciones = {UUID(int=7): _registro()} if evaluaciones is None else evaluaciones
+    resultados = [(n, r) for n, r in enumerate(resultados, start=1)]
     return _resultados_reales(
-        _repo_de(resultados),
-        contexto.oferta if oferta is None else oferta,
+        _Repo(resultados, evaluaciones),
+        _b2().oferta,
         t12.INSTANTE,
         SimpleNamespace(configuracion=CONFIG),
     )
 
 
-@pytest.mark.scenario("C10")
-def test_c10_el_ensamblador_llena_los_dos_campos_desde_los_resultados():
-    resultados = [_resultado(d, vendido_el=f"2026-10-0{n + 1}") for n, d in enumerate(DIAS_C10)]
-    assert _leer(resultados) == (True, DIAS_C10)
+def test_el_ensamblador_llena_los_dos_campos_en_orden_de_sold_on():
+    resultados = [_resultado(d, vendido_el=f"2026-10-{10 - n:02d}") for n, d in enumerate(DIAS_C10)]
+    assert _leer(resultados) == (True, tuple(reversed(DIAS_C10)))
 
 
 def test_el_ensamblador_ignora_ventas_posteriores_al_dia_local_y_de_otros_canales():
@@ -277,17 +273,47 @@ def test_el_ensamblador_sin_resultados_deja_los_valores_por_omision():
     assert _leer([]) == (False, ())
 
 
-def test_el_ensamblador_no_cuenta_otra_categoria_ni_otro_producto():
-    repo = _repo_de([_resultado(5)])
-    repo._productos[t12.PRODUCTO] = SimpleNamespace(categoria=Categoria("toys"))
-    contexto = _b2()
-    leido = _resultados_reales(
-        repo, contexto.oferta, t12.INSTANTE, SimpleNamespace(configuracion=CONFIG)
-    )
-    assert leido == (True, ())  # el producto sí se vendió; los días son de otra categoría
+def test_el_ensamblador_no_cuenta_otra_categoria_ni_evaluaciones_ajenas():
+    de_toys = {UUID(int=7): _registro("toys")}
+    assert _leer([_resultado(5)], de_toys) == (True, ())  # se vendió; días de otra categoría
+    otro_producto = dataclasses.replace(_registro(), id_producto=UUID(int=99))
+    # Otro producto de la misma categoría: no es "producto vendido", pero sus días cuentan.
+    assert _leer([_resultado(5)], {UUID(int=7): otro_producto}) == (False, (5,))
+    assert _leer([_resultado(5)], {}) == (False, ())  # evaluación inexistente
 
-    repo._evaluaciones[UUID(int=7)] = SimpleNamespace(id_producto=UUID(int=99))
-    leido = _resultados_reales(
-        repo, contexto.oferta, t12.INSTANTE, SimpleNamespace(configuracion=CONFIG)
+
+# --- De punta a punta con el repositorio real ----------------------------------------------
+
+repo = t21.repo
+
+_CABECERA = "evaluationId,channel,units,purchasePrice,salePrice,actualCosts,purchasedOn,soldOn\n"
+
+
+def _csv_c10(eid) -> bytes:
+    filas = []
+    for dias, dia in zip(DIAS_C10, (20, 19, 18, 17, 16), strict=True):  # soldOn descendente
+        vendido = dt.date(2026, 11, dia)
+        compra = vendido - dt.timedelta(days=dias)
+        filas.append(f"{eid},local,1,80.00,116.10,9.50,{compra},{vendido}\n")
+    filas.append(f"{eid},amazon,1,80.00,149.00,36.35,2026-11-01,2026-11-19\n")
+    return (_CABECERA + "".join(filas)).encode()
+
+
+@pytest.mark.scenario("C10")
+def test_c10_con_el_repositorio_real_el_ensamblador_recalibra_y_recalcula(repo):
+    ids = t21.Ids()
+    eid = t21._cargar_b34a(repo, ids).evaluaciones[0]
+    registro = repo.leer_evaluacion(eid)
+    instante = dt.datetime(2026, 11, 21, 12, 0, tzinfo=t21.ZONA)
+    version = t21._version(repo)
+    reporte = cargar("actual_result.csv", _csv_c10(eid), repo, version, instante, nuevo_id=ids)
+    assert (reporte.cargados, reporte.rechazados) == (6, 0)
+
+    nueva = evaluar_observacion(
+        repo, registro.id_observacion_oferta, instante, version, nuevo_id=ids
     )
-    assert leido == (False, ())
+    assert nueva.entrada.producto_vendido is True
+    # Orden de sold_on (16 a 20 de noviembre): 20, 12, 10, 8, 5 días.
+    assert nueva.entrada.dias_ventas_locales == tuple(reversed(DIAS_C10))
+    assert recalcular(repo, nueva.id).coincide
+    assert recalcular(repo, eid).coincide

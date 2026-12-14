@@ -311,23 +311,22 @@ def _resultados_reales(
     hoy = instante.astimezone(zona).date()
     categoria = oferta.observacion.category
     vendido = False
-    dias: list[int] = []
+    ventas: list[tuple[dt.date, UUID, int]] = []
     for guardada in repositorio.capturas(TipoRegistro.ACTUAL_RESULT, instante=instante):
         resultado = guardada.captura
         if resultado.sold_on > hoy:
             continue
         evaluacion = repositorio.leer_evaluacion(resultado.evaluation_id)
-        id_vendido = getattr(evaluacion, "id_producto", None)
-        if id_vendido is None:
+        if not isinstance(evaluacion, RegistroEvaluacion) or evaluacion.id_producto is None:
             continue
-        if id_vendido == oferta.id_producto:
+        if evaluacion.id_producto == oferta.id_producto:
             vendido = True
         if resultado.channel is not Canal.LOCAL:
             continue
-        producto = repositorio.leer_producto(id_vendido)
-        if producto is not None and producto.categoria is categoria:
-            dias.append(dias_de_venta(resultado))
-    return vendido, tuple(dias)
+        if evaluacion.entrada.oferta.observacion.category is categoria:
+            ventas.append((resultado.sold_on, guardada.id, dias_de_venta(resultado)))
+    # Orden de sold_on y después id (design.md §11): la tupla queda en el input_snapshot.
+    return vendido, tuple(d for _, _, d in sorted(ventas, key=lambda v: (v[0], v[1])))
 
 
 # --- Evaluar y guardar ----------------------------------------------------------------------
