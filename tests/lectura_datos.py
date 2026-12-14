@@ -16,6 +16,13 @@ Qué deja ``sembrar``, a ``AL`` = 2026-11-18T17:00:00Z:
 - Después de ``AL``: ``B1_REEVALUADA`` (``SIN_NIVEL``, "ya no recomendada", reevalúa a B1) y
   ``POSTERIOR`` (otra publicación con ``NIVEL_ASIGNADO``). A ``AL`` no existen.
 - Dos cargas: ``CARGA_1`` (jsonl, con dos rechazos, produjo B1) y ``CARGA_2`` (csv, sin rechazos).
+- Registros de Jesús (T53), en ``CARGA_2``: las visitas de C9 en ``TIENDA_C9`` (``tp-cv``, en
+  PAR-03 con distancia en ``CONFIG_V2``: no encontrado, no encontrado, encontrado, encontrado y
+  una llamada) y de C14 (a) en ``TIENDA_C14`` (``tp-02``, fuera de PAR-03: encontrado, precio
+  distinto, encontrado, precio distinto); los resultados reales ``VENTA_SIERRA`` (C10: la sierra
+  de B1 vendida por venta local con canal recomendado Amazon) y ``VENTA_TALADRO`` (B2, venta
+  local como se recomendó). Después de ``AL``: un tercer encontrado en ``TIENDA_C9``, un no
+  encontrado en ``TIENDA_C14`` capturado después aunque visitado antes y ``VENTA_POSTERIOR``.
 """
 
 from __future__ import annotations
@@ -26,6 +33,8 @@ from decimal import Decimal
 from uuid import UUID
 
 import test_t06_tester as t06
+import test_t49_configuracion_v2 as t49
+from config_tienda_prueba import SUCURSAL_PRUEBA
 from oip.catalogos import (
     CalidadPrecio,
     Canal,
@@ -38,6 +47,8 @@ from oip.catalogos import (
     Resultado,
     TipoRegistro,
 )
+from oip.configuracion import cargar_configuracion_texto
+from oip.entradas.capturas import leer_captura
 from oip.evaluacion.contexto import (
     ContextoEvaluacion,
     EvaluacionCanal,
@@ -46,6 +57,7 @@ from oip.evaluacion.contexto import (
     Referencias,
 )
 from oip.persistencia.repositorios import (
+    CapturaNueva,
     Carga,
     IdentificadorProducto,
     ObservacionNueva,
@@ -72,6 +84,15 @@ B5 = UUID(int=0x5000 + 4)
 B7 = UUID(int=0x5000 + 5)
 B1_REEVALUADA = UUID(int=0x5000 + 6)
 POSTERIOR = UUID(int=0x5000 + 7)
+
+#: Registros de Jesús (T53).
+ZONA = "America/Tijuana"
+DIA = dt.timedelta(days=1)
+TIENDA_C9 = SUCURSAL_PRUEBA  # en PAR-03; con distancia (12 km de la garita) en CONFIG_V2
+TIENDA_C14 = "tp-02"  # la sucursal de las publicaciones; no está en PAR-03
+VENTA_SIERRA, VENTA_TALADRO, VENTA_POSTERIOR = (UUID(int=0x53B00 + n) for n in range(1, 4))
+#: La configuración de la lectura en esquema "2" (trips y records; ``tp-cv`` con distancia).
+CONFIG_V2 = cargar_configuracion_texto(t49._texto_v2(), origen="base.yaml v2 (T53)")
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -533,7 +554,71 @@ def sembrar(repo: Repositorio | None = None) -> DatosLectura:
             marcas=(),
         )
     )
+    _registros_de_jesus(repo)
     return DatosLectura(repo=repo, config=config, id_config=id_config, al=AL)
+
+
+def _captura(repo, tipo: TipoRegistro, id_: UUID, capturada: dt.datetime, **datos) -> None:
+    guardada = repo.guardar_captura(
+        CapturaNueva(
+            id=id_,
+            captura=leer_captura(tipo, datos, zona=ZONA),
+            huella=f"{id_.int:064x}",
+            id_carga=CARGA_2,
+            capturada_en=capturada,
+        )
+    )
+    assert guardada
+
+
+def _visita(repo, n: int, tienda: str, evaluacion: UUID, resultado: str, visitada, capturada):
+    _captura(
+        repo,
+        TipoRegistro.STORE_VISIT,
+        UUID(int=0x53A00 + n),
+        capturada,
+        storeCode=tienda,
+        evaluationId=str(evaluacion),
+        result=resultado,
+        visitedAt=visitada.isoformat(),
+    )
+
+
+def _venta(repo, id_: UUID, evaluacion: UUID, canal: str, compra, venta, capturada) -> None:
+    _captura(
+        repo,
+        TipoRegistro.ACTUAL_RESULT,
+        id_,
+        capturada,
+        evaluationId=str(evaluacion),
+        channel=canal,
+        units=1,
+        purchasePrice="31.25",
+        salePrice="116.10",
+        actualCosts="9.50",
+        purchasedOn=compra,
+        soldOn=venta,
+    )
+
+
+def _registros_de_jesus(repo) -> None:
+    """Visitas de C9 y C14 (a) y resultados reales de C10 (ver el docstring del módulo). Cada
+    visita anterior a ``AL`` se captura un minuto después de hacerse."""
+    antes = AL - HORA
+    c9 = ("not_found", "not_found", "found", "found")
+    for n, (resultado, dias) in enumerate(zip(c9, (5, 4, 3, 2), strict=True), start=1):
+        _visita(repo, n, TIENDA_C9, B2, resultado, AL - dias * DIA, AL - dias * DIA + MIN)
+    # La llamada no entra al historial (design.md §5).
+    _visita(repo, 5, TIENDA_C9, B2, "confirmed_by_call", AL - 2 * HORA, AL - 2 * HORA + MIN)
+    c14 = ("found", "different_price", "found", "different_price")
+    for n, (resultado, dias) in enumerate(zip(c14, (6, 5, 4, 3), strict=True), start=6):
+        _visita(repo, n, TIENDA_C14, B1, resultado, AL - dias * DIA, AL - dias * DIA + MIN)
+    _venta(repo, VENTA_SIERRA, B1, "local", "2026-11-10", "2026-11-15", antes)
+    _venta(repo, VENTA_TALADRO, B2, "local", "2026-11-08", "2026-11-12", antes)
+    # Después de AL.
+    _visita(repo, 10, TIENDA_C9, B2, "found", AL + HORA, AL + HORA)
+    _visita(repo, 11, TIENDA_C14, B1, "not_found", AL - HORA, AL + HORA)
+    _venta(repo, VENTA_POSTERIOR, B1, "amazon", "2026-11-10", "2026-11-18", AL + HORA)
 
 
 __all__ = [
@@ -546,7 +631,13 @@ __all__ = [
     "B7",
     "CARGA_1",
     "CARGA_2",
+    "CONFIG_V2",
     "POSTERIOR",
+    "TIENDA_C14",
+    "TIENDA_C9",
+    "VENTA_POSTERIOR",
+    "VENTA_SIERRA",
+    "VENTA_TALADRO",
     "DatosLectura",
     "ContextoEvaluacion",
     "sembrar",

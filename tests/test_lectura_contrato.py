@@ -982,3 +982,153 @@ def test_los_comercios_son_los_de_la_configuracion_y_particular_al_final(lectura
     assert {c.codigo: c.texto for c in comercios}["homedepot"] == "Home Depot"
     # Cada uno es un valor que el filtro acepta.
     FiltroEvaluaciones(comercios=set(codigos)).validar_comercios(lectura.datos.config)
+
+
+# --- Registros de Jesús: canal distinto y tiendas (T53) --------------------------------------
+
+
+@pytest.fixture(params=["memoria", pytest.param("postgres", marks=pytest.mark.integracion)])
+def registros(request):
+    """La lectura de los mismos datos con la configuración del esquema "2" (``CONFIG_V2``)."""
+    for sembrados in _lectura_de(request.param):
+        if sembrados.motor is None:
+            consultas = ConsultasLecturaMemoria(sembrados.datos.repo, datos.CONFIG_V2, ZONA)
+        else:
+            consultas = ConsultasLecturaPostgres(sembrados.motor, datos.CONFIG_V2, ZONA)
+        yield dataclasses.replace(sembrados, consultas=consultas)
+
+
+def _tiendas(registros, al=AL):
+    return {t.codigo: t for t in registros.consultas.tiendas(al)}
+
+
+@pytest.mark.scenario("C10")
+def test_c10_la_venta_local_de_la_sierra_queda_como_canal_distinto(registros):
+    resultados = registros.consultas.resultados_reales(AL)
+    assert [r.id for r in resultados] == [datos.VENTA_TALADRO, datos.VENTA_SIERRA]  # sold_on
+    taladro, sierra = resultados
+    assert sierra.evaluacion == B1
+    assert (sierra.canal.codigo, sierra.canal.texto) == ("local", "Venta local")
+    assert (sierra.canal_recomendado.codigo, sierra.canal_recomendado.texto) == (
+        "amazon",
+        "Amazon",
+    )
+    assert sierra.canal_distinto is True
+    assert sierra.unidades == 1 and sierra.vendido == dt.date(2026, 11, 15)
+    assert sierra.comprado == dt.date(2026, 11, 10)
+    assert sierra.precio_compra.valor == Decimal("31.25")
+    assert sierra.precio_venta.valor == Decimal("116.10")
+    assert sierra.costos_reales.valor == Decimal("9.50")
+    assert sierra.capturado.utc == AL - HORA
+    # B2 recomendó venta local y se vendió por venta local: no es canal distinto.
+    assert (taladro.evaluacion, taladro.canal.codigo) == (B2, "local")
+    assert taladro.canal_recomendado.codigo == "local" and taladro.canal_distinto is False
+
+
+@pytest.mark.scenario("C10")
+def test_c10_un_resultado_posterior_a_al_no_entra_y_despues_si(registros):
+    despues = registros.consultas.resultados_reales(DESPUES)
+    assert [r.id for r in despues] == [
+        datos.VENTA_TALADRO,
+        datos.VENTA_SIERRA,
+        datos.VENTA_POSTERIOR,
+    ]
+    posterior = despues[-1]
+    assert posterior.canal.codigo == "amazon" and posterior.canal_recomendado.codigo == "amazon"
+    assert posterior.canal_distinto is False
+    assert registros.consultas.resultados_reales(AL - 2 * HORA) == ()
+
+
+@pytest.mark.scenario("C9")
+def test_la_tienda_de_c9_tiene_zona_historial_y_baja_a_media(registros):
+    tienda = _tiendas(registros)[datos.TIENDA_C9]
+    assert tienda.comercio.codigo == "tienda-prueba"
+    assert (tienda.zona.codigo, tienda.zona.texto) == ("ZONA_1", "Zona 1")
+    assert tienda.sin_distancia is False
+    # 4 visitas al anaquel (la llamada no cuenta) y 2 fallas: baja de Alta a Media.
+    assert tienda.visitas == 4
+    assert (tienda.confianza_ajustada.codigo, tienda.confianza_ajustada.texto) == (
+        "MEDIA",
+        "Media",
+    )
+    assert tienda.precios_distintos is False
+    assert tienda.ultima_visita.utc == AL - 2 * HORA  # la llamada es la más reciente
+
+
+@pytest.mark.scenario("C9")
+def test_con_3_encontrado_seguidos_la_tienda_recupera_su_nivel(registros):
+    tienda = _tiendas(registros, DESPUES)[datos.TIENDA_C9]
+    assert tienda.visitas == 0
+    assert tienda.confianza_ajustada.codigo == "ALTA"
+
+
+@pytest.mark.scenario("C14 (a)")
+def test_c14a_la_segunda_visita_con_precio_distinto_marca_la_tienda(registros):
+    tienda = _tiendas(registros)[datos.TIENDA_C14]
+    assert tienda.precios_distintos is True
+    assert tienda.visitas == 4 and tienda.confianza_ajustada.codigo == "ALTA"
+    # No está en PAR-03: sin comercio y sin distancia.
+    assert tienda.comercio is None and tienda.zona is None and tienda.sin_distancia is True
+    # Antes de la segunda "precio distinto" (hace 3 días) no hay aviso.
+    antes = _tiendas(registros, AL - 3 * datos.DIA - HORA)[datos.TIENDA_C14]
+    assert antes.precios_distintos is False and antes.visitas == 3
+
+
+@pytest.mark.scenario("C14 (a)")
+def test_c14a_una_visita_capturada_despues_de_al_solo_cuenta_despues(registros):
+    assert _tiendas(registros)[datos.TIENDA_C14].visitas == 4
+    tienda = _tiendas(registros, DESPUES)[datos.TIENDA_C14]
+    # encontrado, precio distinto, encontrado, precio distinto, no encontrado.
+    assert tienda.visitas == 5 and tienda.precios_distintos is True
+    assert tienda.confianza_ajustada.codigo == "ALTA"  # 1 falla no baja
+
+
+def test_las_tiendas_son_las_de_par03_y_las_visitadas_en_orden(registros):
+    tiendas = registros.consultas.tiendas(AL)
+    codigos = [t.codigo for t in tiendas]
+    assert codigos == sorted(set(datos.CONFIG_V2.contenido.stores) | {datos.TIENDA_C14})
+    sin_visitas = [t for t in tiendas if t.codigo not in (datos.TIENDA_C9, datos.TIENDA_C14)]
+    assert sin_visitas
+    for t in sin_visitas:
+        assert t.visitas == 0 and t.ultima_visita is None and t.precios_distintos is False
+        assert t.confianza_ajustada.codigo == "ALTA"
+        # En la configuración de prueba solo tp-cv tiene distancia.
+        assert t.sin_distancia is True and t.zona is None and t.comercio is not None
+
+
+def test_tiendas_exige_la_configuracion_del_esquema_2(lectura):
+    with pytest.raises(ValueError, match="esquema 2"):
+        lectura.consultas.tiendas(AL)
+
+
+def test_al_sin_desfase_levanta_type_error_en_registros(registros):
+    sin_zona = AL.replace(tzinfo=None)
+    for llamada in (registros.consultas.resultados_reales, registros.consultas.tiendas):
+        with pytest.raises(TypeError):
+            llamada(sin_zona)
+
+
+def test_leer_registros_no_cambia_nada(registros):
+    antes = _todas_las_filas(registros)
+    registros.consultas.resultados_reales(AL)
+    registros.consultas.tiendas(AL)
+    assert antes == _todas_las_filas(registros)
+
+
+def test_resultados_reales_y_tiendas_abren_su_transaccion_de_solo_lectura(lectura_postgres):
+    motor = lectura_postgres.motor
+    c = ConsultasLecturaPostgres(motor, datos.CONFIG_V2, ZONA)
+    sentencias = []
+
+    def registrar(conexion, cursor, sentencia, parametros, contexto, varias):
+        sentencias.append(sentencia)
+
+    event.listen(motor, "before_cursor_execute", registrar)
+    try:
+        for llamada in (lambda: c.resultados_reales(AL), lambda: c.tiendas(AL)):
+            sentencias.clear()
+            llamada()
+            assert sentencias and sentencias[0] == "SET TRANSACTION READ ONLY"
+            assert sentencias.count("SET TRANSACTION READ ONLY") == 1
+    finally:
+        event.remove(motor, "before_cursor_execute", registrar)

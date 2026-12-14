@@ -71,13 +71,16 @@ from oip.lectura.modelos import (
     Pagina,
     PuntoAmazon,
     ReferenciasLeidas,
+    ResultadoRealLeido,
     Resumen,
     SerieDisponibilidad,
     SeriePrecios,
+    TiendaLeida,
     VersionConfiguracionLeida,
 )
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
+from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.lectura.memoria import (
     _codigo,
     _codigos,
@@ -129,6 +132,8 @@ _N = tablas.local_demand
 _CP = tablas.local_comparable
 _ES = tablas.local_estimate
 _MS = tablas.msrp_capture
+_RR = tablas.opportunity_outcome
+_SV = tablas.store_visit
 _RANGO_NIVEL = {nivel.value: posicion for posicion, nivel in enumerate(Nivel)}
 _RECHAZADA = Resultado.RECHAZADA_VALIDACION.value
 _AMAZON = Canal.AMAZON.value
@@ -1161,6 +1166,41 @@ class ConsultasLecturaPostgres:
             evaluaciones=[] if evaluaciones == "ninguna" else _filas(c, propias),
             vigentes=vigentes,
         )
+
+    # --- Registros de Jesús (T53) -------------------------------------------------------
+
+    def resultados_reales(self, al: datetime) -> tuple[ResultadoRealLeido, ...]:
+        al = _con_zona(al, "al")
+
+        def tx(c: Connection) -> tuple[ResultadoRealLeido, ...]:
+            filas = _filas(c, select(*_RR.c).where(_RR.c.captured_at <= al))
+            ids = {f["evaluation_id"] for f in filas}
+            elegidos = (
+                c.execute(
+                    select(_E.c.id, _E.c.chosen_channel).where(
+                        _E.c.id.in_(ids), _E.c.evaluated_at <= al
+                    )
+                ).all()
+                if ids
+                else []
+            )
+            canal_elegido = {id_: canal for id_, canal in elegidos}
+            return armar_resultados_reales(filas, canal_elegido, lambda m: self._momento(m, al))
+
+        return self._correr(tx)
+
+    def tiendas(self, al: datetime) -> tuple[TiendaLeida, ...]:
+        al = _con_zona(al, "al")
+
+        def tx(c: Connection) -> list[Fila]:
+            columnas = ("id", "store_code", "product_id", "evaluation_id", "result", "visited_at")
+            consulta = select(*(_SV.c[n] for n in columnas)).where(
+                _SV.c.captured_at <= al, _SV.c.visited_at <= al
+            )
+            return _filas(c, consulta)
+
+        filas = self._correr(tx)
+        return armar_tiendas(filas, self._config, lambda m: self._momento(m, al))
 
     # --- Comunes --------------------------------------------------------------------------
 

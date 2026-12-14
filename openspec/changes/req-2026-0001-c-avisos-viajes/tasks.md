@@ -123,7 +123,7 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T51, T52. **Estimación:** 5 h.
 - **DoD:** común.
 
-- [ ] 53.1 Agregar `resultados_reales` y `tiendas` al puerto y a los dos adaptadores y verificar la batería de contrato
+- [x] 53.1 Agregar `resultados_reales` y `tiendas` al puerto y a los dos adaptadores y verificar la batería de contrato
 
 ## 54. T54 — Decisión del aviso
 

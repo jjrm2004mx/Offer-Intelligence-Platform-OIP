@@ -38,9 +38,11 @@ __all__ = [
     "PuntoAmazon",
     "PuntoPrecio",
     "ReferenciasLeidas",
+    "ResultadoRealLeido",
     "Resumen",
     "SerieDisponibilidad",
     "SeriePrecios",
+    "TiendaLeida",
     "VersionConfiguracionLeida",
 ]
 
@@ -247,6 +249,48 @@ class Resumen:
     evaluadas: int
     abiertas: int
     ultimo_dato: Momento | None
+
+
+# --- Registros de Jesús (T53) ----------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoRealLeido:
+    """Un ``opportunity_outcome`` con el canal que recomendó su evaluación (RN-018 §8;
+    design.md §11 "Canal distinto"). ``canal_recomendado`` es el ``chosen_channel`` de la
+    evaluación (``None`` si no eligió canal); ``canal_distinto`` es verdadero solo si hay canal
+    recomendado y Jesús vendió por otro."""
+
+    id: UUID
+    evaluacion: UUID
+    canal: Codigo
+    canal_recomendado: Codigo | None
+    canal_distinto: bool
+    unidades: int
+    precio_compra: Monto
+    precio_venta: Monto
+    costos_reales: Monto
+    comprado: date
+    vendido: date
+    capturado: Momento
+
+
+@dataclass(frozen=True, slots=True)
+class TiendaLeida:
+    """Una tienda con visitas o en PAR-03 (design.md §4 y §5; C14). ``zona`` es ``None`` en una
+    tienda sin distancia (le falta un dato de distancia o no está en PAR-03); ``comercio`` es
+    ``None`` si no está en PAR-03. ``visitas`` cuenta el historial efectivo (S-15);
+    ``confianza_ajustada`` es la que el historial deja a un dato Alta (Alta, o Media si baja un
+    nivel); ``precios_distintos`` es el aviso de C14 (a) sobre el historial completo."""
+
+    codigo: str
+    comercio: Codigo | None
+    zona: Codigo | None
+    sin_distancia: bool
+    visitas: int
+    confianza_ajustada: Codigo
+    precios_distintos: bool
+    ultima_visita: Momento | None
 
 
 # --- Artículos (T47) -------------------------------------------------------------------------
