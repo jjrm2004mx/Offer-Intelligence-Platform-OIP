@@ -1,4 +1,4 @@
-# Tasks
+﻿# Tasks
 
 Tareas del segundo cambio de la parte C del REQ-2026-0001 v2.10 (`req-2026-0001-c-avisos-viajes`): viajes, llamada y re-consulta, avisos por Telegram, registros de Jesús y bot. **1 tarea = 1 PR**, de 4 a 8 h (DEC-228). Cada tarea dice qué construye de `design.md` con sus identificadores (`CMP`, `CTR`, `MIG`, `TAB`, `RNF`). La numeración sigue la del proyecto: **T49** en adelante, hitos desde **H18**. Las tareas van **en orden**, una a la vez, en el mismo clon (decisión de Jesús, 2026-12-06).
 
@@ -91,8 +91,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T50. **Estimación:** 7 h.
 - **DoD:** común.
 
-- [ ] 51.1 Escribir `historial.py` y verificar C9, S-15 y la detección de precios distintos
-- [ ] 51.2 Escribir `confianza.py` y `reconsulta.py` y verificar C1 (llamada), C2 y C8
+- [x] 51.1 Escribir `historial.py` y verificar C9, S-15 y la detección de precios distintos
+- [x] 51.2 Escribir `confianza.py` y `reconsulta.py` y verificar C1 (llamada), C2 y C8
 
 ## 52. T52 — Tope levantado y demanda recalibrada en el motor (revisión independiente: dinero)
 
