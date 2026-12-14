@@ -91,8 +91,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T50. **Estimación:** 7 h.
 - **DoD:** común.
 
-- [ ] 51.1 Escribir `historial.py` y verificar C9, S-15 y la detección de precios distintos
-- [ ] 51.2 Escribir `confianza.py` y `reconsulta.py` y verificar C1 (llamada), C2 y C8
+- [x] 51.1 Escribir `historial.py` y verificar C9, S-15 y la detección de precios distintos
+- [x] 51.2 Escribir `confianza.py` y `reconsulta.py` y verificar C1 (llamada), C2 y C8
 
 ## 52. T52 — Tope levantado y demanda recalibrada en el motor (revisión independiente: dinero)
 
