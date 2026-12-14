@@ -87,6 +87,7 @@ class Margenes:
 
 _CIEN = Decimal(100)
 _TREINTA = 30  # RN-005 §4: "÷ 30" y "× 30"
+_SIN_TOPE = 10**9  # tope de primera compra levantado: no limita las unidades (T52)
 
 
 def _exigir_canal(canal: object, insumos: object) -> None:
@@ -368,10 +369,12 @@ def calcular_unidades(
     *,
     descuento_real: Decimal | None,
     configuracion: Configuracion,
+    producto_vendido: bool = False,
 ) -> EvaluacionCanal:
     """Unidades, días, rendimiento y ganancia total de un canal disponible con descuento real
     ≥ ``reference_only_below_pct`` (RN-005; REQ §3.2.1). Sin dato de ventas al mes agrega
-    ``ESTIMADO (unidades)``.
+    ``ESTIMADO (unidades)``. Con ``producto_vendido`` el tope de primera compra no aplica
+    (RN-005 v2 §4; T52).
 
     Con 0 unidades (por ejemplo, "0 disponibles") el canal no cuenta como canal con nivel
     (DEC-285): ``nivel`` queda en ``None`` y se conserva ``nivel_calculado``, informativo, como
@@ -387,7 +390,13 @@ def calcular_unidades(
     if real < configuracion.discount_quality.reference_only_below_pct:
         return canal  # REQ §3.2: unidades, días y rendimiento con descuento real ≥ 25%
     amazon = configuracion.amazon
-    tope = tope_primera_compra(insumos.ranking, canal.nivel, amazon.first_purchase_cap)
+    if type(producto_vendido) is not bool:
+        raise TypeError("producto_vendido debe ser bool")
+    tope = (
+        _SIN_TOPE
+        if producto_vendido
+        else tope_primera_compra(insumos.ranking, canal.nivel, amazon.first_purchase_cap)
+    )
     unidades = unidades_recomendadas(
         insumos.ventas_al_mes,
         insumos.disponibles,

@@ -107,8 +107,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T49. **Estimación:** 8 h.
 - **DoD:** común; revisión independiente (dinero; toca el motor).
 
-- [ ] 52.1 Escribir `ventas.py` y verificar la mediana, el redondeo y S-26
-- [ ] 52.2 Cambiar el contexto, el motor, la entrada canónica y el ensamblador y verificar C10, la reproducibilidad y la suite de B
+- [x] 52.1 Escribir `ventas.py` y verificar la mediana, el redondeo y S-26
+- [x] 52.2 Cambiar el contexto, el motor, la entrada canónica y el ensamblador y verificar C10, la reproducibilidad y la suite de B
 
 ## 53. T53 — Canal distinto y avisos de tienda en la lectura
 
