@@ -50,25 +50,37 @@ def confianza_del_viaje(
     *,
     producto: Hashable | None = None,
     evaluacion: Hashable | None = None,
+    ultima_exitosa: ResultadoReConsulta | None = None,
 ) -> ConfianzaDelViaje:
     """Confianza del viaje a ``instante``.
 
-    1. Dato: el más nuevo entre la observación y la re-consulta exitosa.
+    1. Dato: el más nuevo entre la observación, ``ultima_exitosa`` y ``reconsulta`` (si es
+       exitosa).
     2. Base: ``confianza_disponibilidad`` con ``levels.confidence``.
     3. Historial: en tienda física, baja un nivel (``ajustar_por_historial``).
-    4. Llamada confirmada vigente: Alta.
+    4. Llamada confirmada vigente: Alta. Con ``store_code`` hace falta ``producto`` o
+       ``evaluacion`` para cruzarla; si faltan, ``ValueError``.
 
-    Una re-consulta fallida no cambia la confianza y deja ``no_se_pudo_confirmar``.
+    ``reconsulta`` es la última re-consulta, sea cual sea su resultado; ``ultima_exitosa`` es la
+    última con ``ok`` de esa publicación (``ValueError`` si llega con ``ok`` falso), para que
+    una falla posterior no borre el efecto de una exitosa anterior (RN-007 §11). Una
+    re-consulta fallida no cambia la confianza y deja ``no_se_pudo_confirmar``; la marca sale
+    solo de ``reconsulta``.
     """
     if configuracion.records is None or configuracion.trips is None:
         raise ValueError("la configuración debe ser la del esquema 2 (trips y records)")
-    visitas = tuple(visitas)
-    dato = observacion
-    fallo = reconsulta is not None and not reconsulta.ok
-    if reconsulta is not None and reconsulta.ok and reconsulta.extraida_en >= dato.extracted_at:
-        dato = _con_reconsulta(observacion, reconsulta)
-
+    if ultima_exitosa is not None and not ultima_exitosa.ok:
+        raise ValueError("ultima_exitosa debe ser una re-consulta exitosa")
     tienda = observacion.store_code
+    if tienda is not None and producto is None and evaluacion is None:
+        raise ValueError("falta producto o evaluacion para cruzar la llamada")
+    visitas = tuple(visitas)
+    fallo = reconsulta is not None and not reconsulta.ok
+    dato = observacion
+    for candidata in (ultima_exitosa, reconsulta):
+        if candidata is not None and candidata.ok and candidata.extraida_en >= dato.extracted_at:
+            dato = _con_reconsulta(observacion, candidata)
+
     if tienda is not None and confirmada_por_llamada(
         visitas, tienda, producto, instante, configuracion.trips, evaluacion
     ):

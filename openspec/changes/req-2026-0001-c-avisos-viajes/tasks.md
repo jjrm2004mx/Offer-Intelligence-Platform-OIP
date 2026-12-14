@@ -1,4 +1,4 @@
-﻿# Tasks
+# Tasks
 
 Tareas del segundo cambio de la parte C del REQ-2026-0001 v2.10 (`req-2026-0001-c-avisos-viajes`): viajes, llamada y re-consulta, avisos por Telegram, registros de Jesús y bot. **1 tarea = 1 PR**, de 4 a 8 h (DEC-228). Cada tarea dice qué construye de `design.md` con sus identificadores (`CMP`, `CTR`, `MIG`, `TAB`, `RNF`). La numeración sigue la del proyecto: **T49** en adelante, hitos desde **H18**. Las tareas van **en orden**, una a la vez, en el mismo clon (decisión de Jesús, 2026-12-06).
 

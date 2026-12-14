@@ -1,6 +1,6 @@
 """T51: confianza del viaje, llamada, historial de la tienda y re-consulta (RN-007 v2; S-15).
 
-Datos sintÃ©ticos; ninguna prueba abre la red.
+Datos sintéticos; ninguna prueba abre la red.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -215,6 +215,32 @@ def test_c8_reconsulta_fallida_conserva_la_confianza_y_marca_no_se_pudo_confirma
     assert resultado.confianza is Confianza.ALTA
     assert resultado.no_se_pudo_confirmar is True
     assert confianza().no_se_pudo_confirmar is False
+
+
+@pytest.mark.scenario("C8")
+def test_c8_falla_posterior_no_borra_la_exitosa_anterior():
+    exitosa = reconsulta(EstadoDisponibilidad.OUT_OF_STOCK, horas=1)
+    falla = ReConsultaSinParteA().consultar(TIENDA, "pub-1")
+    resultado = confianza_del_viaje(
+        oferta(), falla, (), AHORA, CONFIG, producto=PRODUCTO, ultima_exitosa=exitosa
+    )
+    assert resultado.confianza is Confianza.BAJA
+    assert resultado.no_se_pudo_confirmar is True
+
+
+@pytest.mark.scenario("C8")
+def test_ultima_exitosa_con_falla_es_un_error():
+    falla = ReConsultaSinParteA().consultar(TIENDA, "pub-1")
+    with pytest.raises(ValueError):
+        confianza_del_viaje(
+            oferta(), None, (), AHORA, CONFIG, producto=PRODUCTO, ultima_exitosa=falla
+        )
+
+
+@pytest.mark.scenario("C1")
+def test_la_llamada_sin_producto_ni_evaluacion_no_se_ignora_en_silencio():
+    with pytest.raises(ValueError, match="falta producto o evaluacion"):
+        confianza_del_viaje(oferta(), None, llamada(timedelta(hours=1)), AHORA, CONFIG)
 
 
 @pytest.mark.scenario("C8")
