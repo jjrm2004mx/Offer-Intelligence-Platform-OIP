@@ -6,7 +6,8 @@ lee; nada posterior a ``al``; un id del tipo equivocado levanta ``TypeError`` si
 ningún mensaje lleva SQL, URL, contraseñas ni valores de un registro; no decide nada.
 
 Los métodos de Artículos (``articulos``, ``articulos_todos``, ``articulo``, ``precios``,
-``disponibilidad``, ``amazon`` y ``capturas``) son de T47.
+``disponibilidad``, ``amazon`` y ``capturas``) son de T47; ``resultados_reales`` y ``tiendas``,
+de T53.
 """
 
 from collections.abc import Mapping
@@ -34,9 +35,11 @@ from oip.lectura.modelos import (
     FilaRevision,
     Pagina,
     PuntoAmazon,
+    ResultadoRealLeido,
     Resumen,
     SerieDisponibilidad,
     SeriePrecios,
+    TiendaLeida,
     VersionConfiguracionLeida,
 )
 
@@ -137,4 +140,18 @@ class ConsultasLectura(Protocol):
     def comercios(self) -> tuple[Codigo, ...]:
         """Los comercios que acepta un filtro: los de PAR-02 de la configuración activa, en
         orden alfabético, y ``particular`` al final (T42)."""
+        ...
+
+    # --- Registros de Jesús (T53) ---
+
+    def resultados_reales(self, al: datetime) -> tuple[ResultadoRealLeido, ...]:
+        """Cada ``opportunity_outcome`` con ``captured_at ≤ al``, con el ``chosen_channel`` de su
+        evaluación (si es visible a ``al``) y si Jesús vendió por otro canal (RN-018 §8), en
+        orden de ``sold_on`` y después ``id``."""
+        ...
+
+    def tiendas(self, al: datetime) -> tuple[TiendaLeida, ...]:
+        """Cada tienda con visitas a ``al`` o en PAR-03 de la configuración activa, en orden de
+        código: zona o sin distancia, historial efectivo, confianza ajustada y precios
+        distintos (design.md §4 y §5; C14). Exige el esquema "2"; si no, ``ValueError``."""
         ...

@@ -60,13 +60,16 @@ from oip.lectura.modelos import (
     PuntoAmazon,
     PuntoPrecio,
     ReferenciasLeidas,
+    ResultadoRealLeido,
     Resumen,
     SerieDisponibilidad,
     SeriePrecios,
+    TiendaLeida,
     VersionConfiguracionLeida,
 )
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
+from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.repositorios import RegistroRechazo, RepositorioMemoria
 from oip.persistencia.vigente import vigentes_en_memoria
 
@@ -889,6 +892,27 @@ class ConsultasLecturaMemoria:
             ],
             vigentes=[e for e in todas if e["id"] in ids_vigentes],
         )
+
+    # --- Registros de Jesús (T53) -------------------------------------------------------
+
+    def resultados_reales(self, al: datetime) -> tuple[ResultadoRealLeido, ...]:
+        al = _con_zona(al, "al")
+        canal_elegido = {
+            e["id"]: e["chosen_channel"]
+            for e in self._repo.filas(tablas.evaluation)
+            if e["evaluated_at"] <= al
+        }
+        filas = [f for f in self._repo.filas(tablas.opportunity_outcome) if f["captured_at"] <= al]
+        return armar_resultados_reales(filas, canal_elegido, lambda m: self._momento(m, al))
+
+    def tiendas(self, al: datetime) -> tuple[TiendaLeida, ...]:
+        al = _con_zona(al, "al")
+        filas = [
+            f
+            for f in self._repo.filas(tablas.store_visit)
+            if f["captured_at"] <= al and f["visited_at"] <= al
+        ]
+        return armar_tiendas(filas, self._config, lambda m: self._momento(m, al))
 
     # --- Comunes --------------------------------------------------------------------------
 
