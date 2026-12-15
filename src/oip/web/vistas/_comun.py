@@ -84,6 +84,16 @@ _CLASES: dict[str, str] = {
     "listed": _NEUTRA,
     Motivo.VENDEDOR_EXTERNO.value: _AVISO,
     Motivo.COINCIDENCIA_NO_CONFIRMADA.value: _AVISO,
+    # Viaje, aviso y aviso de tienda (T60; CTR-19). Siempre con texto (guía E-3).
+    "IR": _EXITO,
+    "EN_ESPERA": _AVISO,
+    "NO_IR": _NEUTRA,
+    "NO_ENTREGADO": _PELIGRO,
+    "ENTREGADO": _EXITO,
+    "PENDIENTE": _NEUTRA,
+    "ACUMULADO": _NEUTRA,
+    "PRECIOS_DISTINTOS": _AVISO,
+    "SIN_DISTANCIA": _AVISO,
 }
 
 

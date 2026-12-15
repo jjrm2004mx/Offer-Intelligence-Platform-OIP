@@ -7,7 +7,8 @@ ningún mensaje lleva SQL, URL, contraseñas ni valores de un registro; no decid
 
 Los métodos de Artículos (``articulos``, ``articulos_todos``, ``articulo``, ``precios``,
 ``disponibilidad``, ``amazon`` y ``capturas``) son de T47; ``resultados_reales`` y ``tiendas``,
-de T53.
+de T53; ``viajes``, ``avisos_no_entregados`` y ``avisos_de_tienda``, y el ``viaje`` y el
+``aviso`` de cada fila de evaluación, de T60 (CTR-19).
 """
 
 from collections.abc import Mapping
@@ -25,6 +26,8 @@ from oip.lectura.filtros import (
 from oip.lectura.filtros import Pagina as PedidoDePagina
 from oip.lectura.formato import Codigo
 from oip.lectura.modelos import (
+    AvisoDeTiendaLeido,
+    AvisoNoEntregado,
     CapturasArticulo,
     DetalleArticulo,
     DetalleCarga,
@@ -41,6 +44,7 @@ from oip.lectura.modelos import (
     SeriePrecios,
     TiendaLeida,
     VersionConfiguracionLeida,
+    Viajes,
 )
 
 __all__ = ["ConsultasLectura", "DemasiadasFilas"]
@@ -154,4 +158,20 @@ class ConsultasLectura(Protocol):
         """Cada tienda con visitas a ``al`` o en PAR-03 de la configuración activa, en orden de
         código: zona o sin distancia, historial efectivo, confianza ajustada y precios
         distintos (design.md §4 y §5; C14). Exige el esquema "2"; si no, ``ValueError``."""
+        ...
+
+    # --- Viajes y avisos (T60) ---
+
+    def viajes(self, al: datetime) -> Viajes:
+        """Los viajes ``IR`` y las oportunidades ``EN_ESPERA`` a ``al``, solo de oportunidades
+        vigentes (``NIVEL_ASIGNADO``); ver ``oip.persistencia.lectura._avisos``."""
+        ...
+
+    def avisos_no_entregados(self, al: datetime) -> tuple[AvisoNoEntregado, ...]:
+        """Los mensajes que a ``al`` agotaron sus reintentos (S-32; C11), el más reciente
+        primero, con sus oportunidades."""
+        ...
+
+    def avisos_de_tienda(self, al: datetime) -> tuple[AvisoDeTiendaLeido, ...]:
+        """Los avisos de tienda abiertos a ``al`` (precios distintos y sin distancia; C14)."""
         ...

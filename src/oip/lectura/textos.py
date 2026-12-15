@@ -33,6 +33,12 @@ __all__ = [
     "AVISO_MUESTRA",
     "EN_UNA_FRASE",
     "ESTADO_VACIO_OPORTUNIDADES",
+    "NO_SE_PUDO_CONFIRMAR",
+    "QUE_HACER_TIENDA",
+    "SIN_AVISOS_DE_TIENDA",
+    "SIN_ESPERAS",
+    "SIN_TIENDAS",
+    "SIN_VIAJES",
     "TITULOS",
     "clase_de_identificador",
     "comercio",
@@ -161,9 +167,42 @@ _ETIQUETAS: dict[type[StrEnum], dict[StrEnum, str]] = {
     },
 }
 
+#: Códigos de la parte C que viven fuera de ``oip.catalogos`` (T60): recomendación y motivo
+#: del viaje (``oip.viajes.rutas``), decisión del aviso (``oip.avisos.decision``), clase del
+#: mensaje y tipo de aviso de tienda (TAB-13 y TAB-19) y estado del aviso en el tablero. Van por
+#: texto del código para que ``oip.lectura`` no dependa de esos módulos; un mismo código lleva
+#: la misma etiqueta en todos (``EN_ESPERA``, ``NO_IR``, ``INMEDIATO``, ``RESUMEN``,
+#: ``SIN_DISTANCIA``).
+_ETIQUETAS_AVISOS_Y_VIAJES: dict[str, str] = {
+    # Recomendación del viaje y motivo de "no ir".
+    "IR": "Ir",
+    "EN_ESPERA": "En espera",
+    "NO_IR": "No ir",
+    "SIN_DISTANCIA": "Sin distancia",
+    "CONFIANZA_BAJA": "Confianza baja",
+    "ESPERA_VENCIDA": "Espera vencida",
+    # Decisión del aviso (design.md §6).
+    "YA_NO_RECOMENDADO": "Ya no recomendado",
+    "SOLO_TABLERO": "Solo en el tablero",
+    "NO_AVISA_DISPONIBILIDAD": "Sin aviso: disponibilidad sin confirmar",
+    "REPETIDO": "Repetido (no se avisa)",
+    "INMEDIATO": "Inmediato",
+    "RESUMEN": "Resumen",
+    # Clase del mensaje y aviso de tienda.
+    "AGRUPADO": "Agrupado",
+    "TIENDA": "Aviso de tienda",
+    "PRECIOS_DISTINTOS": "Precios distintos",
+    # Estado del aviso en el tablero.
+    "ENTREGADO": "Entregado",
+    "NO_ENTREGADO": "Aviso no entregado",
+    "PENDIENTE": "Por entregar",
+    "ACUMULADO": "Acumulado",
+}
+
 #: La misma tabla por texto del código, para los códigos que llegan de la base.
 _POR_CODIGO: dict[str, str] = {
-    miembro.value: texto for tabla in _ETIQUETAS.values() for miembro, texto in tabla.items()
+    **_ETIQUETAS_AVISOS_Y_VIAJES,
+    **{miembro.value: texto for tabla in _ETIQUETAS.values() for miembro, texto in tabla.items()},
 }
 
 #: Códigos base que llevan un dato entre paréntesis: ``ESTIMADO (peso)``.
@@ -228,8 +267,23 @@ TITULOS = MappingProxyType(
         "revision_manual": "Revisión manual",
         "cargas": "Cargas",
         "detalle": "Cómo se evaluó",
+        "viajes": "Viajes",
+        "tiendas": "Tiendas",
     }
 )
+
+#: Qué hacer con un aviso de tienda (TAB-19; design.md §8; C14).
+QUE_HACER_TIENDA = MappingProxyType(
+    {
+        "SIN_DISTANCIA": "Registra la distancia de {tienda}",
+        "PRECIOS_DISTINTOS": "{tienda}: visitas recientes con precio distinto al de la página",
+    }
+)
+SIN_VIAJES = "Sin viajes por hacer"
+SIN_ESPERAS = "Nada en espera"
+SIN_AVISOS_DE_TIENDA = "Sin avisos de tienda"
+SIN_TIENDAS = "Sin tiendas registradas"
+NO_SE_PUDO_CONFIRMAR = "No se pudo confirmar"
 
 ESTADO_VACIO_OPORTUNIDADES = "Sin oportunidades hoy"
 AVISO_MUESTRA = "DATOS DE MUESTRA: base oip_demo. No son ofertas reales."

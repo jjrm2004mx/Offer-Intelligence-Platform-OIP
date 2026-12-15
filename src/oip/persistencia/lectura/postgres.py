@@ -56,6 +56,8 @@ from oip.lectura.filtros import (
 from oip.lectura.filtros import Pagina as PedidoDePagina
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
 from oip.lectura.modelos import (
+    AvisoDeTiendaLeido,
+    AvisoNoEntregado,
     CanalLeido,
     CapturasArticulo,
     DetalleArticulo,
@@ -77,9 +79,12 @@ from oip.lectura.modelos import (
     SeriePrecios,
     TiendaLeida,
     VersionConfiguracionLeida,
+    Viajes,
 )
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
+from oip.persistencia.avisos import tablas as tablas_avisos
+from oip.persistencia.lectura import _avisos
 from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.lectura.memoria import (
     _codigo,
@@ -134,6 +139,11 @@ _ES = tablas.local_estimate
 _MS = tablas.msrp_capture
 _RR = tablas.opportunity_outcome
 _SV = tablas.store_visit
+_AV = tablas_avisos.alert
+_AD = tablas_avisos.alert_decision
+_TS = tablas_avisos.trip_state
+_TR = tablas_avisos.trip
+_SN = tablas_avisos.store_notice
 _RANGO_NIVEL = {nivel.value: posicion for posicion, nivel in enumerate(Nivel)}
 _RECHAZADA = Resultado.RECHAZADA_VALIDACION.value
 _AMAZON = Canal.AMAZON.value
@@ -332,10 +342,12 @@ class ConsultasLecturaPostgres:
         al = _con_zona(al, "al")
         consulta = self._consulta_evaluaciones(filtro, orden, al)
         inicio = self._inicio(pagina, al)
-        filas = self._correr(
-            lambda c: c.execute(consulta.offset(inicio).limit(pagina.limite + 1)).mappings().all()
-        )
-        return self._pagina([self._fila_evaluacion(f, al) for f in filas], pagina, al, inicio)
+
+        def tx(c: Connection) -> list[FilaEvaluacion]:
+            filas = c.execute(consulta.offset(inicio).limit(pagina.limite + 1)).mappings().all()
+            return self._con_viaje_y_aviso(c, [self._fila_evaluacion(f, al) for f in filas], al)
+
+        return self._pagina(self._correr(tx), pagina, al, inicio)
 
     def evaluaciones_todas(
         self, filtro: FiltroEvaluaciones, orden: Orden, al: datetime, maximo: int
@@ -344,10 +356,17 @@ class ConsultasLecturaPostgres:
         if not isinstance(maximo, int) or isinstance(maximo, bool) or maximo < 1:
             raise ValueError("maximo: se esperaba un entero positivo")
         consulta = self._consulta_evaluaciones(filtro, orden, al)
-        filas = self._correr(lambda c: c.execute(consulta.limit(maximo + 1)).mappings().all())
-        if len(filas) > maximo:
+
+        def tx(c: Connection) -> list[FilaEvaluacion] | None:
+            filas = c.execute(consulta.limit(maximo + 1)).mappings().all()
+            if len(filas) > maximo:
+                return None
+            return self._con_viaje_y_aviso(c, [self._fila_evaluacion(f, al) for f in filas], al)
+
+        leidas = self._correr(tx)
+        if leidas is None:
             raise DemasiadasFilas
-        return tuple(self._fila_evaluacion(f, al) for f in filas)
+        return tuple(leidas)
 
     def _consulta_evaluaciones(
         self, filtro: FiltroEvaluaciones, orden: Orden, al: datetime
@@ -1201,6 +1220,118 @@ class ConsultasLecturaPostgres:
 
         filas = self._correr(tx)
         return armar_tiendas(filas, self._config, lambda m: self._momento(m, al))
+
+    # --- Viajes y avisos (T60) ------------------------------------------------------------
+
+    @staticmethod
+    def _estados_vigentes(
+        c: Connection, al: datetime, ids: set[UUID] | None = None
+    ) -> dict[UUID, Fila]:
+        """Los estados de viaje vigentes a ``al`` (de ``ids``, si se dan)."""
+        vigentes = consulta_vigentes(al, resultados={Resultado.NIVEL_ASIGNADO})
+        condiciones = [_TS.c.evaluation_id.in_(vigentes), _TS.c.updated_at <= al]
+        if ids is not None:
+            condiciones.append(_TS.c.evaluation_id.in_(ids))
+        filas = _filas(c, select(*_TS.c).where(*condiciones))
+        return _avisos.estados_vigentes(filas, (f["evaluation_id"] for f in filas), al)
+
+    @staticmethod
+    def _avisos_por_id(c: Connection, ids: set[UUID]) -> dict[UUID, Fila]:
+        if not ids:
+            return {}
+        return {f["id"]: f for f in _filas(c, select(*_AV.c).where(_AV.c.id.in_(ids)))}
+
+    def _con_viaje_y_aviso(
+        self, c: Connection, filas: list[FilaEvaluacion], al: datetime
+    ) -> list[FilaEvaluacion]:
+        ids = {f.id for f in filas}
+        if not ids:
+            return filas
+        decisiones = {
+            f["evaluation_id"]: f
+            for f in _filas(c, select(*_AD.c).where(_AD.c.evaluation_id.in_(ids)))
+        }
+        avisos = self._avisos_por_id(
+            c, {d["alert_id"] for d in decisiones.values() if d["alert_id"] is not None}
+        )
+        return _avisos.con_viaje_y_aviso(
+            filas,
+            self._estados_vigentes(c, al, ids),
+            decisiones,
+            avisos,
+            al,
+            lambda m: self._momento(m, al),
+        )
+
+    def _filas_por_id(
+        self, c: Connection, ids: set[UUID], al: datetime
+    ) -> dict[UUID, FilaEvaluacion]:
+        if not ids:
+            return {}
+        fuentes = _Fuentes(al)
+        consulta = (
+            select(*fuentes.columnas())
+            .select_from(fuentes.union)
+            .where(_E.c.id.in_(ids), _E.c.evaluated_at <= al)
+        )
+        return {
+            f["e_id"]: self._fila_evaluacion(f, al) for f in c.execute(consulta).mappings().all()
+        }
+
+    def viajes(self, al: datetime) -> Viajes:
+        al = _con_zona(al, "al")
+
+        def tx(c: Connection) -> Viajes:
+            estados = self._estados_vigentes(c, al)
+            ids_viaje = {e["trip_id"] for e in estados.values() if e["trip_id"] is not None}
+            viajes = (
+                {
+                    f["id"]: f
+                    for f in _filas(
+                        c,
+                        select(*_TR.c).where(_TR.c.id.in_(ids_viaje), _TR.c.computed_at <= al),
+                    )
+                }
+                if ids_viaje
+                else {}
+            )
+            filas = self._filas_por_id(c, _avisos.ids_de_viajes(estados), al)
+            return _avisos.armar_viajes(estados, viajes, filas, al, lambda m: self._momento(m, al))
+
+        return self._correr(tx)
+
+    def avisos_no_entregados(self, al: datetime) -> tuple[AvisoNoEntregado, ...]:
+        al = _con_zona(al, "al")
+
+        def tx(c: Connection) -> tuple[AvisoNoEntregado, ...]:
+            avisos = _filas(c, select(*_AV.c).where(_AV.c.undelivered_at <= al))
+            ids = {a["id"] for a in avisos}
+            decisiones = _filas(c, select(*_AD.c).where(_AD.c.alert_id.in_(ids))) if ids else []
+            filas = self._filas_por_id(c, {d["evaluation_id"] for d in decisiones}, al)
+            return _avisos.armar_no_entregados(
+                avisos, decisiones, filas, lambda m: self._momento(m, al)
+            )
+
+        return self._correr(tx)
+
+    def avisos_de_tienda(self, al: datetime) -> tuple[AvisoDeTiendaLeido, ...]:
+        al = _con_zona(al, "al")
+
+        def tx(c: Connection) -> tuple[list[Fila], dict[UUID, Fila]]:
+            abiertos = _filas(
+                c,
+                select(*_SN.c).where(
+                    _SN.c.raised_at <= al,
+                    (_SN.c.cleared_at.is_(None)) | (_SN.c.cleared_at > al),
+                ),
+            )
+            ids = {n["alert_id"] for n in abiertos if n["alert_id"] is not None}
+            return abiertos, self._avisos_por_id(c, ids)
+
+        abiertos, avisos = self._correr(tx)
+        return _avisos.armar_avisos_de_tienda(
+            abiertos, avisos, self._config, al, lambda m: self._momento(m, al)
+        )
 
     # --- Comunes --------------------------------------------------------------------------
 

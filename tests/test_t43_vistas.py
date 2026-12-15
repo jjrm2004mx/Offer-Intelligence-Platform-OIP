@@ -26,6 +26,7 @@ from oip.lectura.modelos import (
     FilaEvaluacion,
     Pagina,
     Resumen,
+    Viajes,
 )
 from oip.web.acceso import Acceso, generar_token, linea_usuario
 from oip.web.ajustes import AjustesWeb
@@ -169,6 +170,13 @@ class Doble:
     def entrada(self, id_):
         # T46: sin input_snapshot no hay desglose (DEC-340).
         return None
+
+    def viajes(self, al):
+        # T60: sin viajes ni esperas.
+        return Viajes(viajes=(), en_espera=())
+
+    def avisos_no_entregados(self, al):
+        return ()
 
 
 @pytest.fixture(scope="module")

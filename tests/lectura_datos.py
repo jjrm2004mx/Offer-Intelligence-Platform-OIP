@@ -23,6 +23,22 @@ Qué deja ``sembrar``, a ``AL`` = 2026-11-18T17:00:00Z:
   de B1 vendida por venta local con canal recomendado Amazon) y ``VENTA_TALADRO`` (B2, venta
   local como se recomendó). Después de ``AL``: un tercer encontrado en ``TIENDA_C9``, un no
   encontrado en ``TIENDA_C14`` capturado después aunque visitado antes y ``VENTA_POSTERIOR``.
+
+``sembrar_avisos`` (T60) agrega, en un ``RepositorioAvisos``, lo que el servicio de avisos
+habría guardado (TAB-13 a TAB-16 y TAB-19), a ``AL``:
+
+- ``VIAJE_1`` (``IR``, Zona 1, $55.00 de costo y $79.19 de ganancia, como C1) con B1, Media y
+  "no se pudo confirmar"; B2 ``EN_ESPERA`` hasta ``AL + 2 días − 2 h``; un estado viejo de
+  ``B2_PREVIA`` (ya no vigente: no debe salir) y, después de ``AL``, ``VIAJE_2`` con
+  ``POSTERIOR`` (llamar).
+- ``AVISO_C11``: el inmediato de B1 no entregado tras sus reintentos (C11); ``AVISO_C15D``: un
+  agrupado no entregado con dos oportunidades acumuladas que hacen de R11 y R12 de C15 (d) (B5 y
+  B7 prestadas: la lectura no revisa el motivo de una decisión); ``AVISO_TIENDA`` entregado (de
+  precios distintos de ``TIENDA_C14``) y ``AVISO_TARDE``, que a ``AL`` sigue por entregar y
+  queda no entregado después. B2 lleva la decisión ``EN_ESPERA`` sin mensaje.
+- Avisos de tienda: precios distintos de ``TIENDA_C14`` (abierto), sin distancia de
+  ``TIENDA_SIN_DISTANCIA`` (abierto, C14 b), uno de ``TIENDA_C9`` ya limpiado y otro que se
+  levanta después de ``AL``.
 """
 
 from __future__ import annotations
@@ -84,6 +100,12 @@ B5 = UUID(int=0x5000 + 4)
 B7 = UUID(int=0x5000 + 5)
 B1_REEVALUADA = UUID(int=0x5000 + 6)
 POSTERIOR = UUID(int=0x5000 + 7)
+
+#: Viajes y avisos (T60).
+VIAJE_1, VIAJE_2 = UUID(int=0x6001), UUID(int=0x6002)
+AVISO_C11, AVISO_C15D, AVISO_TIENDA, AVISO_TARDE = (UUID(int=0x60A0 + n) for n in range(1, 5))
+TIENDA_SIN_DISTANCIA = "tp-nueva"
+TIENDA_TARDE = "tp-03"
 
 #: Registros de Jesús (T53).
 ZONA = "America/Tijuana"
@@ -621,6 +643,169 @@ def _registros_de_jesus(repo) -> None:
     _venta(repo, VENTA_POSTERIOR, B1, "amazon", "2026-11-10", "2026-11-18", AL + HORA)
 
 
+def sembrar_avisos(avisos, sembrados: DatosLectura) -> None:
+    """Guarda en ``avisos`` (un ``RepositorioAvisos``) los viajes y avisos de T60 (ver el
+    docstring del módulo)."""
+    from oip.avisos.decision import TipoDecision
+    from oip.catalogos import Zona
+    from oip.persistencia.avisos import (
+        Aviso,
+        AvisoDeTienda,
+        ClaseAviso,
+        DecisionGuardada,
+        EstadoDeViajeGuardado,
+        TipoAvisoDeTienda,
+        ViajeGuardado,
+    )
+    from oip.viajes.rutas import Recomendacion
+
+    tienda = TIENDA_C9
+    avisos.guardar_viaje(
+        ViajeGuardado(
+            VIAJE_1,
+            AL - 30 * MIN,
+            (tienda,),
+            Zona.ZONA_1,
+            D("50"),
+            D("3.0"),
+            D("55.00"),
+            D("134.19"),
+            D("79.19"),
+            False,
+            sembrados.id_config,
+        )
+    )
+    avisos.guardar_viaje(
+        ViajeGuardado(
+            VIAJE_2,
+            AL + HORA,
+            (tienda,),
+            Zona.ZONA_1,
+            D("50"),
+            D("3.0"),
+            D("55.00"),
+            D("300.00"),
+            D("245.00"),
+            True,
+            sembrados.id_config,
+        )
+    )
+    estados = (
+        EstadoDeViajeGuardado(
+            B1,
+            tienda,
+            Recomendacion.IR,
+            AL - 30 * MIN,
+            viaje=VIAJE_1,
+            confianza=Confianza.MEDIA,
+            sin_confirmar=True,
+        ),
+        EstadoDeViajeGuardado(
+            B2,
+            tienda,
+            Recomendacion.EN_ESPERA,
+            AL - 2 * HORA,
+            primera_espera_en=AL - 2 * HORA,
+            espera_hasta=AL + 2 * DIA - 2 * HORA,
+            confianza=Confianza.ALTA,
+        ),
+        EstadoDeViajeGuardado(
+            B2_PREVIA,
+            tienda,
+            Recomendacion.EN_ESPERA,
+            AL - DIA,
+            primera_espera_en=AL - DIA,
+            espera_hasta=AL + DIA,
+            confianza=Confianza.ALTA,
+        ),
+        EstadoDeViajeGuardado(
+            POSTERIOR,
+            tienda,
+            Recomendacion.IR,
+            AL + HORA,
+            viaje=VIAJE_2,
+            confianza=Confianza.ALTA,
+        ),
+    )
+    for estado in estados:
+        avisos.guardar_estado_de_viaje(estado)
+
+    def decision(evaluacion, producto, decidida, tipo, aviso=None, acumulada=False):
+        return DecisionGuardada(
+            evaluacion=evaluacion,
+            producto=producto,
+            cadena="tienda-prueba",
+            decidida_en=decidida,
+            decision=tipo,
+            nivel=Nivel.MUY_RECOMENDABLE,
+            precio=D("22.00"),
+            aviso=aviso,
+            acumulada=acumulada,
+        )
+
+    inmediato = TipoDecision.INMEDIATO
+    avisos.guardar_aviso(
+        Aviso(
+            AVISO_C11,
+            ClaseAviso.INMEDIATO,
+            AL - 30 * MIN,
+            intentos=4,
+            primer_intento=AL - 30 * MIN,
+            no_entregado_en=AL - 15 * MIN,
+            cuerpo="<b>B1</b>",
+        ),
+        [decision(B1, SIERRA, AL - 30 * MIN, inmediato, AVISO_C11)],
+    )
+    avisos.guardar_aviso(
+        Aviso(
+            AVISO_C15D,
+            ClaseAviso.AGRUPADO,
+            AL - 20 * MIN,
+            intentos=4,
+            primer_intento=AL - 20 * MIN,
+            no_entregado_en=AL - 5 * MIN,
+            cuerpo="<b>2</b>",
+        ),
+        [
+            decision(B7, REFERENCIA, AL - 40 * MIN, inmediato, AVISO_C15D, acumulada=True),
+            decision(B5, SIN_CODIGO, AL - 41 * MIN, inmediato, AVISO_C15D, acumulada=True),
+        ],
+    )
+    avisos.guardar_aviso(
+        Aviso(
+            AVISO_TIENDA,
+            ClaseAviso.TIENDA,
+            AL - 3 * DIA,
+            intentos=1,
+            primer_intento=AL - 3 * DIA,
+            entregado_en=AL - 3 * DIA + MIN,
+            cuerpo="tienda",
+        ),
+        aviso_de_tienda=AvisoDeTienda(
+            TIENDA_C14, TipoAvisoDeTienda.PRECIOS_DISTINTOS, AL - 3 * DIA, aviso=AVISO_TIENDA
+        ),
+    )
+    avisos.guardar_aviso(
+        Aviso(
+            AVISO_TARDE,
+            ClaseAviso.INMEDIATO,
+            AL - 5 * MIN,
+            intentos=4,
+            primer_intento=AL - 5 * MIN,
+            no_entregado_en=AL + HORA,
+            cuerpo="tarde",
+        )
+    )
+    avisos.guardar_decision(decision(B2, TALADRO, AL - 2 * HORA, TipoDecision.EN_ESPERA))
+    sin_distancia = TipoAvisoDeTienda.SIN_DISTANCIA
+    for aviso in (
+        AvisoDeTienda(TIENDA_SIN_DISTANCIA, sin_distancia, AL - HORA),
+        AvisoDeTienda(TIENDA_C9, sin_distancia, AL - 5 * DIA, limpiado_en=AL - 4 * DIA),
+        AvisoDeTienda(TIENDA_TARDE, sin_distancia, AL + HORA),
+    ):
+        avisos.guardar_aviso_de_tienda(aviso)
+
+
 __all__ = [
     "AL",
     "B1",
@@ -638,7 +823,16 @@ __all__ = [
     "VENTA_POSTERIOR",
     "VENTA_SIERRA",
     "VENTA_TALADRO",
+    "VIAJE_1",
+    "VIAJE_2",
+    "AVISO_C11",
+    "AVISO_C15D",
+    "AVISO_TIENDA",
+    "AVISO_TARDE",
+    "TIENDA_SIN_DISTANCIA",
+    "TIENDA_TARDE",
     "DatosLectura",
+    "sembrar_avisos",
     "ContextoEvaluacion",
     "sembrar",
 ]

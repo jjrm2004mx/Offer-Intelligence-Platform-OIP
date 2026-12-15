@@ -58,6 +58,12 @@ ENCABEZADOS_EVALUACIONES = [
     "Observada",
     "Evaluada",
     "Ya no recomendada",
+    # T60 (CTR-19): estado de viaje y de aviso.
+    "Viaje recomendación",
+    "Viaje motivo",
+    "Viaje espera hasta",
+    "Aviso decisión",
+    "Aviso estado",
 ]
 
 

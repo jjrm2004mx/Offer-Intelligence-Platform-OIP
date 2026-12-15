@@ -14,6 +14,9 @@ from uuid import UUID
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
 
 __all__ = [
+    "AvisoDeFila",
+    "AvisoDeTiendaLeido",
+    "AvisoNoEntregado",
     "CanalLeido",
     "CapturasArticulo",
     "ComparableLeido",
@@ -22,6 +25,7 @@ __all__ = [
     "DetalleCarga",
     "DetalleEvaluacion",
     "DisponibilidadLeida",
+    "EsperaLeida",
     "EstimadoLeido",
     "EvaluacionDeArticulo",
     "EvaluacionDeCarga",
@@ -33,6 +37,7 @@ __all__ = [
     "IdentificadorLeido",
     "MsrpLeido",
     "ObservacionUsadaLeida",
+    "OportunidadLeida",
     "Pagina",
     "PublicacionLeida",
     "PuntoAmazon",
@@ -44,6 +49,9 @@ __all__ = [
     "SeriePrecios",
     "TiendaLeida",
     "VersionConfiguracionLeida",
+    "ViajeDeFila",
+    "ViajeLeido",
+    "Viajes",
 ]
 
 
@@ -73,6 +81,27 @@ class CanalLeido:
 
 
 @dataclass(frozen=True, slots=True)
+class ViajeDeFila:
+    """La recomendación de viaje vigente de una oportunidad de tienda (TAB-15; CTR-19):
+    ``IR``, ``EN_ESPERA`` o ``NO_IR``. ``motivo`` solo con ``NO_IR`` y ``espera_hasta`` solo con
+    ``EN_ESPERA``."""
+
+    recomendacion: Codigo
+    motivo: Codigo | None
+    espera_hasta: Momento | None
+
+
+@dataclass(frozen=True, slots=True)
+class AvisoDeFila:
+    """La decisión del aviso de una evaluación (TAB-14; design.md §6) y, si va en un mensaje o
+    quedó acumulada, el estado de ese mensaje a ``al`` (``ENTREGADO``, ``NO_ENTREGADO``,
+    ``PENDIENTE`` o ``ACUMULADO``; CTR-19)."""
+
+    decision: Codigo
+    estado: Codigo | None
+
+
+@dataclass(frozen=True, slots=True)
 class FilaEvaluacion:
     """Una fila de la lista de evaluaciones (Oportunidades, Historial, Solo referencia)."""
 
@@ -96,6 +125,10 @@ class FilaEvaluacion:
     observada: Momento | None
     evaluada: Momento
     enlace_comercio: str | None
+    # T60 (CTR-19): solo en una oportunidad vigente con estado de viaje y en una evaluación con
+    # decisión de aviso; si no, ``None``.
+    viaje: ViajeDeFila | None = None
+    aviso: AvisoDeFila | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,6 +324,94 @@ class TiendaLeida:
     confianza_ajustada: Codigo
     precios_distintos: bool
     ultima_visita: Momento | None
+
+
+# --- Viajes y avisos (T60) ------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class OportunidadLeida:
+    """Una oportunidad dentro de un viaje, una espera o un aviso: lo justo para reconocerla y
+    abrir su detalle. ``ganancia`` es la ganancia total del canal elegido."""
+
+    id: UUID
+    producto: str
+    comercio: Codigo
+    sucursal: str | None
+    nivel: Codigo | None
+    canal_elegido: Codigo | None
+    ganancia: Monto | None
+
+
+@dataclass(frozen=True, slots=True)
+class ViajeLeido:
+    """Un viaje ``IR`` (TAB-16) con sus oportunidades vigentes (design.md §4). Los montos ya
+    vienen redondeados por ``oip.viajes``; km y horas, sin redondear. ``sin_confirmar`` es la
+    marca "no se pudo confirmar" (RN-007 §11) de alguna de sus oportunidades; ``confianza``, la
+    más baja de ellas (la que decide la llamada)."""
+
+    id: UUID
+    calculado: Momento
+    tiendas: tuple[str, ...]
+    zona: Codigo
+    km: Decimal
+    horas: Decimal
+    costo: Monto
+    ganancia_oportunidades: Monto
+    ganancia: Monto
+    llamar: bool
+    confianza: Codigo | None
+    sin_confirmar: bool
+    oportunidades: tuple[OportunidadLeida, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class EsperaLeida:
+    """Una oportunidad ``EN_ESPERA`` (RN-008 §11): espera hasta ``espera_hasta`` a que se junte
+    lo suficiente para un viaje que pague."""
+
+    oportunidad: OportunidadLeida
+    tienda: str
+    desde: Momento | None
+    espera_hasta: Momento
+    confianza: Codigo | None
+    sin_confirmar: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Viajes:
+    """Lo de la pantalla Viajes a ``al``: los viajes ``IR`` y las oportunidades en espera."""
+
+    viajes: tuple[ViajeLeido, ...]
+    en_espera: tuple[EsperaLeida, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AvisoNoEntregado:
+    """Un mensaje que agotó sus reintentos (S-32; C11): sus oportunidades quedan en el tablero
+    como "aviso no entregado"."""
+
+    id: UUID
+    clase: Codigo
+    decidido: Momento
+    primer_intento: Momento | None
+    no_entregado: Momento
+    intentos: int
+    oportunidades: tuple[OportunidadLeida, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AvisoDeTiendaLeido:
+    """Un aviso de tienda abierto a ``al`` (TAB-19; DEC-345 10): precios distintos (C14 a) o sin
+    distancia (C14 b, "registra la distancia"). ``enviado`` dice si su mensaje ya se entregó
+    (solo precios distintos se envía)."""
+
+    tienda: str
+    comercio: Codigo | None
+    tipo: Codigo
+    levantado: Momento
+    enviado: bool
+    que_hacer: str
 
 
 # --- Artículos (T47) -------------------------------------------------------------------------

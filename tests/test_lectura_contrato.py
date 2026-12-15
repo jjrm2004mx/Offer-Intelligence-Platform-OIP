@@ -54,6 +54,7 @@ from oip.lectura.filtros import (
 from oip.lectura.formato import Momento
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
+from oip.persistencia.avisos import RepositorioAvisosMemoria, RepositorioAvisosPostgres
 from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria
 from oip.persistencia.lectura.postgres import ConsultasLecturaPostgres
 from oip.persistencia.repositorios import (
@@ -77,6 +78,7 @@ class Lectura:
     consultas: object
     datos: datos.DatosLectura
     motor: object = None  # solo en postgres
+    avisos: object = None  # el RepositorioAvisos con los viajes y avisos de T60
 
     def ids(self, filtro=None, orden=ORDEN_EVALUACIONES, al=AL, limite=50):
         pagina = self.consultas.evaluaciones(
@@ -92,15 +94,20 @@ def _lectura_de(param):
     """Base propia por suite en postgres (limpia y migrada a head, como ``test_t06_tester``)."""
     if param == "memoria":
         sembrados = datos.sembrar()
-        yield Lectura(ConsultasLecturaMemoria(sembrados.repo, sembrados.config, ZONA), sembrados)
+        avisos = RepositorioAvisosMemoria(sembrados.repo)
+        datos.sembrar_avisos(avisos, sembrados)
+        consultas = ConsultasLecturaMemoria(sembrados.repo, sembrados.config, ZONA, avisos=avisos)
+        yield Lectura(consultas, sembrados, avisos=avisos)
         return
     motor = crear_motor(t06._url())
     t06._limpiar(motor)
     try:
         t06._alembic(motor, "upgrade", "head")
         sembrados = datos.sembrar(RepositorioPostgres(motor))
+        avisos = RepositorioAvisosPostgres(motor)
+        datos.sembrar_avisos(avisos, sembrados)
         consultas = ConsultasLecturaPostgres(motor, sembrados.config, ZONA)
-        yield Lectura(consultas, sembrados, motor)
+        yield Lectura(consultas, sembrados, motor, avisos)
     finally:
         t06._limpiar(motor)
         motor.dispose()
@@ -992,7 +999,9 @@ def registros(request):
     """La lectura de los mismos datos con la configuración del esquema "2" (``CONFIG_V2``)."""
     for sembrados in _lectura_de(request.param):
         if sembrados.motor is None:
-            consultas = ConsultasLecturaMemoria(sembrados.datos.repo, datos.CONFIG_V2, ZONA)
+            consultas = ConsultasLecturaMemoria(
+                sembrados.datos.repo, datos.CONFIG_V2, ZONA, avisos=sembrados.avisos
+            )
         else:
             consultas = ConsultasLecturaPostgres(sembrados.motor, datos.CONFIG_V2, ZONA)
         yield dataclasses.replace(sembrados, consultas=consultas)
@@ -1126,6 +1135,214 @@ def test_resultados_reales_y_tiendas_abren_su_transaccion_de_solo_lectura(lectur
     event.listen(motor, "before_cursor_execute", registrar)
     try:
         for llamada in (lambda: c.resultados_reales(AL), lambda: c.tiendas(AL)):
+            sentencias.clear()
+            llamada()
+            assert sentencias and sentencias[0] == "SET TRANSACTION READ ONLY"
+            assert sentencias.count("SET TRANSACTION READ ONLY") == 1
+    finally:
+        event.remove(motor, "before_cursor_execute", registrar)
+
+
+# --- Viajes y avisos (T60; CTR-19) ------------------------------------------------------------
+
+
+def test_viajes_a_al_da_el_viaje_ir_de_b1_y_la_espera_de_b2(lectura):
+    dato = lectura.consultas.viajes(AL)
+    assert [v.id for v in dato.viajes] == [datos.VIAJE_1]
+    viaje = dato.viajes[0]
+    assert viaje.tiendas == (datos.TIENDA_C9,)
+    assert (viaje.zona.codigo, viaje.zona.texto) == ("ZONA_1", "Zona 1")
+    assert viaje.km == Decimal("50") and viaje.horas == Decimal("3.0")
+    assert (viaje.costo.valor, viaje.costo.texto) == (Decimal("55.00"), "$55.00")
+    assert viaje.ganancia_oportunidades.valor == Decimal("134.19")
+    assert (viaje.ganancia.valor, viaje.ganancia.texto) == (Decimal("79.19"), "$79.19")
+    assert viaje.llamar is False
+    assert viaje.sin_confirmar is True and viaje.confianza.codigo == "MEDIA"
+    assert viaje.calculado.utc == AL - 30 * MIN
+    assert [o.id for o in viaje.oportunidades] == [B1]
+    b1 = viaje.oportunidades[0]
+    assert b1.producto == fila(lectura, B1).producto
+    assert b1.nivel.codigo == "MUY_RECOMENDABLE" and b1.canal_elegido.codigo == "amazon"
+    assert b1.ganancia.valor == fila(lectura, B1).amazon.ganancia_total.valor
+    # B2 en espera; el estado viejo de B2_PREVIA (ya no vigente) no sale.
+    assert [e.oportunidad.id for e in dato.en_espera] == [B2]
+    espera = dato.en_espera[0]
+    assert espera.tienda == datos.TIENDA_C9
+    assert espera.espera_hasta.utc == AL + 2 * datos.DIA - 2 * HORA
+    assert espera.desde.utc == AL - 2 * HORA
+    assert espera.confianza.codigo == "ALTA" and espera.sin_confirmar is False
+
+
+def test_viajes_solo_lee_oportunidades_vigentes_y_nada_posterior_a_al(lectura):
+    despues = lectura.consultas.viajes(DESPUES)
+    # B1 ya no es vigente (se reevaluó): su viaje no sale; sale el de POSTERIOR.
+    assert [v.id for v in despues.viajes] == [datos.VIAJE_2]
+    assert [o.id for o in despues.viajes[0].oportunidades] == [POSTERIOR]
+    assert despues.viajes[0].llamar is True
+    assert [e.oportunidad.id for e in despues.en_espera] == [B2]
+    # Antes de que se calculara el viaje: solo la espera de B2.
+    antes = lectura.consultas.viajes(AL - HORA)
+    assert antes.viajes == () and [e.oportunidad.id for e in antes.en_espera] == [B2]
+    assert lectura.consultas.viajes(AL - 3 * HORA).en_espera == ()
+
+
+@pytest.mark.scenario("C11")
+@pytest.mark.scenario("C15 (d)")
+def test_los_avisos_no_entregados_traen_sus_oportunidades(lectura):
+    avisos = lectura.consultas.avisos_no_entregados(AL)
+    # El más reciente primero; AVISO_TARDE sigue por entregar a AL; el de tienda se entregó.
+    assert [a.id for a in avisos] == [datos.AVISO_C15D, datos.AVISO_C11]
+    agrupado, inmediato = avisos
+    assert (agrupado.clase.codigo, agrupado.clase.texto) == ("AGRUPADO", "Agrupado")
+    assert [o.id for o in agrupado.oportunidades] == [B5, B7]  # orden de decisión
+    assert agrupado.no_entregado.utc == AL - 5 * MIN and agrupado.intentos == 4
+    assert (inmediato.clase.codigo, inmediato.clase.texto) == ("INMEDIATO", "Inmediato")
+    assert [o.id for o in inmediato.oportunidades] == [B1]
+    assert inmediato.decidido.utc == AL - 30 * MIN
+    assert inmediato.primer_intento.utc == AL - 30 * MIN
+    assert inmediato.no_entregado.utc == AL - 15 * MIN
+    despues = lectura.consultas.avisos_no_entregados(DESPUES)
+    assert [a.id for a in despues] == [datos.AVISO_TARDE, datos.AVISO_C15D, datos.AVISO_C11]
+    assert despues[0].oportunidades == ()
+    assert lectura.consultas.avisos_no_entregados(AL - 20 * MIN) == ()
+
+
+@pytest.mark.scenario("C14 (b)")
+def test_los_avisos_de_tienda_abiertos_piden_registrar_la_distancia(lectura):
+    avisos = lectura.consultas.avisos_de_tienda(AL)
+    assert [(a.tienda, a.tipo.codigo) for a in avisos] == [
+        (datos.TIENDA_C14, "PRECIOS_DISTINTOS"),
+        (datos.TIENDA_SIN_DISTANCIA, "SIN_DISTANCIA"),
+    ]
+    precios, distancia = avisos
+    assert precios.enviado is True and precios.tipo.texto == "Precios distintos"
+    assert precios.levantado.utc == AL - 3 * datos.DIA
+    assert distancia.enviado is False and distancia.tipo.texto == "Sin distancia"
+    assert distancia.que_hacer == f"Registra la distancia de {datos.TIENDA_SIN_DISTANCIA}"
+    assert distancia.comercio is None  # no está en PAR-03
+    despues = [a.tienda for a in lectura.consultas.avisos_de_tienda(DESPUES)]
+    assert despues == [datos.TIENDA_C14, datos.TIENDA_TARDE, datos.TIENDA_SIN_DISTANCIA]
+    # El de TIENDA_C9 estuvo abierto entre AL − 5 días y AL − 4 días.
+    entonces = lectura.consultas.avisos_de_tienda(AL - 4 * datos.DIA - HORA)
+    assert [(a.tienda, a.tipo.codigo) for a in entonces] == [(datos.TIENDA_C9, "SIN_DISTANCIA")]
+
+
+def test_el_comercio_de_un_aviso_de_tienda_sale_de_par03(registros):
+    entonces = registros.consultas.avisos_de_tienda(AL - 4 * datos.DIA - HORA)
+    assert entonces[0].tienda == datos.TIENDA_C9  # en PAR-03 de CONFIG_V2
+    assert (entonces[0].comercio.codigo, entonces[0].comercio.texto) == (
+        "tienda-prueba",
+        "tienda-prueba",
+    )
+
+
+def test_las_filas_de_evaluacion_traen_su_viaje_y_su_aviso(lectura):
+    b1 = fila(lectura, B1, FiltroEvaluaciones.oportunidades())
+    assert (b1.viaje.recomendacion.codigo, b1.viaje.recomendacion.texto) == ("IR", "Ir")
+    assert b1.viaje.motivo is None and b1.viaje.espera_hasta is None
+    assert (b1.aviso.decision.codigo, b1.aviso.decision.texto) == ("INMEDIATO", "Inmediato")
+    assert (b1.aviso.estado.codigo, b1.aviso.estado.texto) == (
+        "NO_ENTREGADO",
+        "Aviso no entregado",
+    )
+    b2 = fila(lectura, B2, FiltroEvaluaciones.oportunidades())
+    assert b2.viaje.recomendacion.texto == "En espera"
+    assert b2.viaje.espera_hasta.utc == AL + 2 * datos.DIA - 2 * HORA
+    assert b2.aviso.decision.texto == "En espera" and b2.aviso.estado is None
+    # B5 no es una oportunidad vigente: sin viaje, pero su decisión sí se lee.
+    b5 = fila(lectura, B5)
+    assert b5.viaje is None and b5.aviso.estado.codigo == "NO_ENTREGADO"
+    assert fila(lectura, B7).viaje is None
+    # Sin decisión ni estado: nada.
+    assert fila(lectura, B2_PREVIA).viaje is None and fila(lectura, B2_PREVIA).aviso is None
+
+
+def test_el_viaje_y_el_aviso_de_una_fila_son_a_al(lectura):
+    # Antes de la decisión de B1 no hay aviso; entre la decisión y la no entrega, por entregar.
+    assert fila(lectura, B1, al=AL - HORA).aviso is None
+    assert fila(lectura, B1, al=AL - HORA).viaje is None
+    assert fila(lectura, B1, al=AL - 20 * MIN).aviso.estado.codigo == "PENDIENTE"
+    # B7 quedó acumulada a las AL − 40 min; su agrupado existe desde AL − 20 min.
+    assert fila(lectura, B7, al=AL - 30 * MIN).aviso.estado.codigo == "ACUMULADO"
+    assert fila(lectura, B7, al=AL - 10 * MIN).aviso.estado.codigo == "PENDIENTE"
+    # Después de AL, B1 ya no es vigente: su estado de viaje ya no cuenta.
+    b1 = fila(lectura, B1, al=DESPUES)
+    assert b1.viaje is None and b1.aviso.estado.codigo == "NO_ENTREGADO"
+
+
+def test_el_csv_de_evaluaciones_trae_el_viaje_y_el_aviso(lectura):
+    filas = lectura.consultas.evaluaciones_todas(
+        FiltroEvaluaciones.oportunidades(), ORDEN_EVALUACIONES, AL, 10
+    )
+    assert [(f.id, f.viaje.recomendacion.codigo) for f in filas] == [(B1, "IR"), (B2, "EN_ESPERA")]
+    assert [f.aviso.decision.codigo for f in filas] == ["INMEDIATO", "EN_ESPERA"]
+
+
+def test_sin_repositorio_de_avisos_la_memoria_no_tiene_viajes_ni_avisos(lectura_memoria):
+    sembrados = lectura_memoria.datos
+    c = ConsultasLecturaMemoria(sembrados.repo, sembrados.config, ZONA)
+    assert c.viajes(AL).viajes == () and c.viajes(AL).en_espera == ()
+    assert c.avisos_no_entregados(AL) == () and c.avisos_de_tienda(AL) == ()
+    assert fila(lectura_memoria, B1).aviso is not None  # el de la batería sí los trae
+    pagina = c.evaluaciones(FiltroEvaluaciones(), ORDEN_EVALUACIONES, Pagina(50), AL)
+    assert all(f.viaje is None and f.aviso is None for f in pagina.filas)
+    with pytest.raises(TypeError, match="avisos"):
+        ConsultasLecturaMemoria(sembrados.repo, sembrados.config, ZONA, avisos=object())
+
+
+def test_al_sin_desfase_levanta_type_error_en_viajes_y_avisos(lectura):
+    sin_zona = AL.replace(tzinfo=None)
+    for llamada in (
+        lectura.consultas.viajes,
+        lectura.consultas.avisos_no_entregados,
+        lectura.consultas.avisos_de_tienda,
+    ):
+        with pytest.raises(TypeError):
+            llamada(sin_zona)
+
+
+def test_leer_viajes_y_avisos_no_cambia_nada(lectura):
+    antes = _todas_las_filas(lectura), _filas_de_avisos(lectura)
+    lectura.consultas.viajes(AL)
+    lectura.consultas.avisos_no_entregados(AL)
+    lectura.consultas.avisos_de_tienda(AL)
+    lectura.ids(FiltroEvaluaciones())
+    assert antes == (_todas_las_filas(lectura), _filas_de_avisos(lectura))
+
+
+def _filas_de_avisos(lectura):
+    from oip.persistencia.avisos import tablas as tablas_avisos
+
+    if lectura.motor is None:
+        return {
+            t.name: [dict(f) for f in lectura.avisos.filas(t)]
+            for t in tablas_avisos.metadata.tables.values()
+        }
+    resultado = {}
+    with lectura.motor.connect() as conexion:
+        for t in tablas_avisos.metadata.tables.values():
+            consulta = t.select().order_by(*t.primary_key.columns)
+            resultado[t.name] = [dict(r._mapping) for r in conexion.execute(consulta)]
+    return resultado
+
+
+def test_viajes_y_avisos_abren_una_transaccion_de_solo_lectura(lectura_postgres):
+    motor = lectura_postgres.motor
+    c = lectura_postgres.consultas
+    sentencias = []
+
+    def registrar(conexion, cursor, sentencia, parametros, contexto, varias):
+        sentencias.append(sentencia)
+
+    event.listen(motor, "before_cursor_execute", registrar)
+    try:
+        for llamada in (
+            lambda: c.viajes(AL),
+            lambda: c.avisos_no_entregados(AL),
+            lambda: c.avisos_de_tienda(AL),
+            lambda: c.evaluaciones(FiltroEvaluaciones(), ORDEN_EVALUACIONES, Pagina(5), AL),
+            lambda: c.evaluaciones_todas(FiltroEvaluaciones(), ORDEN_EVALUACIONES, AL, 50),
+        ):
             sentencias.clear()
             llamada()
             assert sentencias and sentencias[0] == "SET TRANSACTION READ ONLY"

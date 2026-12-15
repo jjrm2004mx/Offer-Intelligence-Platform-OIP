@@ -20,3 +20,45 @@
 {% endwith %}
 </section>
 {% endif %}
+{% from "_macros.html" import insignia, oportunidad %}
+{% if en_espera %}
+<section class="bloque" aria-labelledby="en-espera" data-bloque="en-espera">
+<h2 id="en-espera">En espera</h2>
+<div class="tabla">
+<table id="tabla-en-espera">
+<thead><tr><th scope="col" class="th">Oportunidad</th><th scope="col" class="th">Tienda</th><th scope="col" class="th">Confianza</th><th scope="col" class="th">Espera hasta</th></tr></thead>
+<tbody>
+{% for e in en_espera %}
+<tr>
+<td data-encabezado="Oportunidad">{{ oportunidad(e.oportunidad) }}</td>
+<td data-encabezado="Tienda">{{ e.tienda }}</td>
+<td data-encabezado="Confianza">{{ insignia(e.confianza) }}{% if e.sin_confirmar %} <span class="ins ins-aviso">{{ no_se_pudo_confirmar }}</span>{% endif %}</td>
+<td data-encabezado="Espera hasta">{{ e.espera_hasta.texto }} <span class="data-xs relativo" title="{{ e.espera_hasta.texto }}">{{ e.espera_hasta.relativo }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<p class="data-xs"><a href="/viajes">Ver {{ titulos["viajes"] }}</a></p>
+</section>
+{% endif %}
+{% if no_entregados %}
+<section class="bloque" aria-labelledby="aviso-no-entregado" data-bloque="aviso-no-entregado">
+<h2 id="aviso-no-entregado">Aviso no entregado</h2>
+<div class="tabla">
+<table id="tabla-aviso-no-entregado">
+<thead><tr><th scope="col" class="th">Aviso</th><th scope="col" class="th">Oportunidades</th><th scope="col" class="th">Intentos</th><th scope="col" class="th">No entregado</th></tr></thead>
+<tbody>
+{% for a in no_entregados %}
+<tr>
+<td data-encabezado="Aviso">{{ insignia(a.clase) }} <span class="ins ins-peligro">Aviso no entregado</span></td>
+<td data-encabezado="Oportunidades">{% for o in a.oportunidades %}<div>{{ oportunidad(o) }}</div>{% else %}<span class="ausente">{{ ausente }}</span>{% endfor %}</td>
+<td data-encabezado="Intentos" class="num">{{ a.intentos }}</td>
+<td data-encabezado="No entregado">{{ a.no_entregado.texto }} <span class="data-xs relativo" title="{{ a.no_entregado.texto }}">{{ a.no_entregado.relativo }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% endif %}

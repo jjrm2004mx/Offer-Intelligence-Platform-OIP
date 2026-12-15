@@ -138,6 +138,9 @@ DEC-181); **no decide** nada.
 | `GET /api/v1/cargas/{id}/rechazos` | Detalle de carga | `motivo` (código base, como `CAMPO OBLIGATORIO FALTANTE`, que da todos; o con su campo, `CAMPO OBLIGATORIO FALTANTE (exchangeRate)`, que da solo ese), `formato` |
 | `GET /api/v1/configuraciones/{id}` | Detalle: versión | — |
 | `GET /api/v1/catalogos` | Filtros de todas | — (códigos y etiquetas) |
+| `GET /api/v1/viajes` | Viajes; Oportunidades: "En espera" (T60) | `al` |
+| `GET /api/v1/avisos` | Oportunidades: "Aviso no entregado" (T60) | `estado` (hoy solo `no_entregado`, obligatorio), `al` |
+| `GET /api/v1/tiendas/avisos` | Tiendas: precios distintos y "registra la distancia" (T60) | `al` |
 
 No hay endpoints sin credenciales: la salud del contenedor se revisa con un comando dentro de él
 (`podman healthcheck`), no con una ruta abierta, para que C13 (b) se cumpla sin excepciones.
