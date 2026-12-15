@@ -422,9 +422,8 @@ def test_no_paga_el_viaje_queda_en_espera_sin_aviso_y_se_vuelve_a_decidir(par):
     servicio.tick(T + 2 * dt.timedelta(days=1))
     assert avisos.estados_de_viaje()[0].recomendacion is Recomendacion.NO_IR
     assert avisos.decision(taladro).decision is TipoDecision.NO_IR
-    # Nada se avisó; solo el resumen de las 8:00 de ese día (vacío).
-    ((html, _),) = emisor.enviados
-    assert html.splitlines()[0] == "👍 <b>Resumen 08:00</b> · 0 recomendables"
+    # Nada se avisó, y el resumen de las 8:00 de ese día no sale: estaría vacío.
+    assert emisor.enviados == []
 
 
 # --- C11 y reinicio ----------------------------------------------------------------------
@@ -964,3 +963,32 @@ def test_c8_una_reconsulta_exitosa_saca_de_baja_y_el_viaje_que_pasa_a_ir_se_avis
     assert avisos.decision(b1).decision is TipoDecision.INMEDIATO
     ((html, _),) = emisor.enviados
     assert "tp-cv (Zona 1) · Confianza Alta · hace 1 min" in html
+
+
+def test_un_resumen_vacio_no_sale_y_lo_decidido_despues_va_en_el_siguiente(par):
+    d, avisos = par
+    dieciocho = T.replace(hour=18)
+    reloj = Reloj(dieciocho)
+    emisor = EmisorFalso([True], reloj=reloj)
+    servicio = _servicio(d, avisos, emisor, desde=T)
+    servicio.tick(dieciocho)
+    assert emisor.enviados == [] and not avisos.resumen_enviado(dieciocho)
+    # B4 decidida a las 18:10: no despierta al resumen de las 18:00, va en el de las 8:00.
+    b4 = d.evaluar(
+        dieciocho + 10 * MIN,
+        nivel=Nivel.RECOMENDABLE,
+        purchaseMode="envio",
+        storeCode=None,
+        availability={"state": "in_stock_confirmed", "scope": "online"},
+        extraida=dieciocho,
+    )
+    reloj.ahora = dieciocho + 10 * MIN
+    servicio.tick(reloj.ahora)
+    assert avisos.decision(b4).decision is TipoDecision.RESUMEN
+    assert emisor.enviados == []
+    ocho = dieciocho + 14 * HORA
+    reloj.ahora = ocho
+    servicio.tick(ocho)
+    ((html, _),) = emisor.enviados
+    assert html.splitlines()[0] == "👍 <b>Resumen 08:00</b> · 1 recomendable"
+    assert avisos.leer_aviso(avisos.decision(b4).aviso).ranura_resumen == ocho.astimezone(dt.UTC)

@@ -13,7 +13,7 @@ propia función:
 4. **Acumulados**: si hay lugar, **un** agrupado con todas las acumuladas, enviado en el mismo
    tick.
 5. **Resumen**: el de la última hora de ``alerts.digest_times`` (zona PAR-01) que ya pasó, una
-   sola vez por ranura.
+   sola vez por ranura, con lo decidido hasta esa hora; si no lleva nada, no se manda.
 6. **Tiendas**: levanta, envía o limpia los avisos de precios distintos y levanta o limpia los
    de "sin distancia" (TAB-19; DEC-345 10).
 
@@ -802,6 +802,7 @@ class Servicio:
                 decision is None
                 or decision.aviso is not None
                 or decision.decision not in _AL_RESUMEN
+                or decision.decidida_en > ranura  # va en el siguiente resumen
             ):
                 continue
             observacion = r.entrada.oferta.observacion
@@ -839,10 +840,12 @@ class Servicio:
                 {
                     n.tienda
                     for n in self._avisos.avisos_de_tienda(abiertos=True)
-                    if n.tipo is TipoAvisoDeTienda.SIN_DISTANCIA
+                    if n.tipo is TipoAvisoDeTienda.SIN_DISTANCIA and n.levantado_en <= ranura
                 }
             )
         )
+        if not (recomendables or ya_no or sin_distancia):
+            return  # un resumen vacío no se manda (decisión de Jesús en G4, 2026-12-15)
         modelo = Resumen(
             hora=ranura.astimezone(self._zona).time().replace(tzinfo=None),
             recomendables=tuple(recomendables),
