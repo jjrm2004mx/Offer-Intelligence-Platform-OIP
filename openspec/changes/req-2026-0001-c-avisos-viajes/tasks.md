@@ -216,8 +216,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T52, T53, T54, T55, T56, T57, T58. **Estimación:** 8 h.
 - **DoD:** común.
 
-- [ ] 59.1 Escribir `servicio.py` y verificar C1, C11 y el reinicio
-- [ ] 59.2 Agregar el resumen, los avisos de tienda y la CLI y verificar C7 (B4), C14 (a) y los errores de arranque
+- [x] 59.1 Escribir `servicio.py` y verificar C1, C11 y el reinicio
+- [x] 59.2 Agregar el resumen, los avisos de tienda y la CLI y verificar C7 (B4), C14 (a) y los errores de arranque
 
 ## 60. T60 — Viajes y avisos en el tablero
 

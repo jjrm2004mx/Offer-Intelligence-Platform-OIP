@@ -40,6 +40,7 @@ from oip.persistencia.avisos.protocolo import (
 from oip.persistencia.repositorios import ErrorRepositorio, RepositorioPostgres
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
 from oip.persistencia.repositorios.conexion import traducir_error
+from oip.persistencia.vigente import consulta_vigentes
 from oip.registros.historial import Visita
 
 __all__ = ["RepositorioAvisosPostgres"]
@@ -87,6 +88,11 @@ class RepositorioAvisosPostgres:
     def __repr__(self) -> str:
         return "RepositorioAvisosPostgres()"  # sin la URL (RNF-8)
 
+    @property
+    def base(self) -> RepositorioPostgres:
+        """El repositorio de la parte B sobre el mismo motor (lo usa el servicio, T59)."""
+        return self._base
+
     def cerrar(self) -> None:
         """Cierra las conexiones del motor."""
         self._motor.dispose()
@@ -104,6 +110,18 @@ class RepositorioAvisosPostgres:
 
     def vigentes_para_avisos(self, ahora: dt.datetime) -> tuple[RegistroEvaluacion, ...]:
         return self._base.oportunidades_abiertas(instante=instante_utc(ahora, "ahora"))
+
+    def vigentes_ya_no_recomendadas(self, ahora: dt.datetime) -> tuple[RegistroEvaluacion, ...]:
+        vigentes = consulta_vigentes(instante_utc(ahora, "ahora")).subquery()
+        e = tablas_b.evaluation
+        consulta = (
+            select(e.c.id)
+            .join(vigentes, vigentes.c.id == e.c.id)
+            .where(e.c.no_longer_recommended.is_(True))
+            .order_by(e.c.listing_id)
+        )
+        ids = self._correr(lambda c: list(c.execute(consulta).scalars()))
+        return tuple(self._base.leer_evaluacion(i) for i in ids)  # type: ignore[misc]
 
     def visitas(self, tienda: str, *, instante: dt.datetime) -> tuple[Visita, ...]:
         exigir_tipo(tienda, str, "tienda")
@@ -233,6 +251,21 @@ class RepositorioAvisosPostgres:
 
         avisos, decisiones, intentos = self._correr(tx)
         return _filas.armar_ventana(limite, configuracion, avisos, decisiones, intentos)
+
+    def avisos_pendientes(
+        self, *, instante: dt.datetime, clases: Iterable[ClaseAviso] | None = None
+    ) -> tuple[Aviso, ...]:
+        limite = instante_utc(instante)
+        codigos = _filas.codigos_de_clase(clases)
+        condiciones = [
+            _A.c.decided_at <= limite,
+            _A.c.delivered_at.is_(None),
+            _A.c.undelivered_at.is_(None),
+        ]
+        if codigos is not None:
+            condiciones.append(_A.c.kind.in_(sorted(codigos)))
+        filas = self._correr(lambda c: _leer(c, _A, *condiciones, orden=(_A.c.decided_at, _A.c.id)))
+        return tuple(_filas.aviso_de_fila(f) for f in filas)
 
     def resumen_enviado(self, ranura: dt.datetime) -> bool:
         ranura = instante_utc(ranura, "ranura")

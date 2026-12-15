@@ -613,3 +613,39 @@ def test_las_visitas_de_una_tienda_a_un_instante(repo_con_b):
 def test_la_memoria_solo_acepta_un_repositorio_de_memoria_como_base():
     with pytest.raises(TypeError):
         RepositorioAvisosMemoria(base=object())
+
+
+def test_las_vigentes_ya_no_recomendadas_son_las_reevaluaciones_vigentes(repo_con_b):
+    """T59: la fila 1 de design.md §6 necesita las reevaluaciones "ya no recomendada" aunque
+    no tengan nivel (no salen en ``vigentes_para_avisos``)."""
+    assert repo_con_b.vigentes_ya_no_recomendadas(datos.AL) == ()
+    despues = repo_con_b.vigentes_ya_no_recomendadas(datos.AL + dt.timedelta(hours=3))
+    assert [r.id for r in despues] == [datos.B1_REEVALUADA]
+    assert despues[0].ya_no_recomendado and despues[0].id_evaluacion_anterior == datos.B1
+    with pytest.raises(TypeError):
+        repo_con_b.vigentes_ya_no_recomendadas(datos.AL.replace(tzinfo=None))
+
+
+def test_los_avisos_pendientes_a_un_instante_y_por_clase(repo):
+    """T59: el servicio reintenta con ellos el resumen y los avisos de tienda."""
+    inmediato = _aviso(1)
+    tienda = _aviso(2, clase=ClaseAviso.TIENDA, decidido_en=T0 + MIN)
+    resumen = _aviso(3, clase=ClaseAviso.RESUMEN, decidido_en=T0 + MIN, ranura_resumen=T0)
+    entregado = _aviso(4, clase=ClaseAviso.TIENDA, primer_intento=T0, entregado_en=T0)
+    no_entregado = _aviso(5, primer_intento=T0, no_entregado_en=T0 + MIN)
+    futuro = _aviso(6, clase=ClaseAviso.TIENDA, decidido_en=T0 + 9 * MIN)
+    for a in (futuro, no_entregado, entregado, resumen, tienda, inmediato):
+        repo.guardar_aviso(a)
+    al = T0 + 5 * MIN
+    assert repo.avisos_pendientes(instante=al) == (inmediato, tienda, resumen)
+    fuera = (ClaseAviso.RESUMEN, ClaseAviso.TIENDA)
+    assert repo.avisos_pendientes(instante=al, clases=fuera) == (tienda, resumen)
+    assert repo.avisos_pendientes(instante=T0 + 9 * MIN, clases=[ClaseAviso.TIENDA]) == (
+        tienda,
+        futuro,
+    )
+    assert repo.avisos_pendientes(instante=al, clases=()) == ()
+    with pytest.raises(TypeError):
+        repo.avisos_pendientes(instante=al, clases="TIENDA")
+    with pytest.raises(TypeError):
+        repo.avisos_pendientes(instante=al.replace(tzinfo=None))

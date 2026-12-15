@@ -29,6 +29,21 @@
   imprime solo la línea ``usuario:scrypt$...`` del secreto de usuarios (T41).
 - ``oip acceso token <nombre>``: imprime un token nuevo una sola vez y la línea
   ``nombre:sha256$...`` del secreto de tokens (T41).
+- ``oip avisos correr``: el servicio ``oip-avisos`` (CMP-54; CTR-20, CTR-22): una vuelta
+  (``tick``) cada ``OIP_AVISOS_PAUSA_S`` segundos (30). Lee ``OIP_CONFIG`` (esquema "2" y
+  ``alerts.telegram.chat_id`` distinto de 0; si no, sale con 2 y un mensaje claro),
+  ``OIP_AVISOS_URL_TABLERO``, ``OIP_AVISOS_MODO`` (``real`` o ``desarrollo``) y
+  ``OIP_AVISOS_DESDE`` (ISO con desfase; las evaluaciones anteriores no se avisan); conecta con
+  ``OIP_DATABASE_URL`` (rol ``oip_avisos``) y el secreto ``oip_avisos_password``, y envía con el
+  token del secreto ``oip_telegram_token``. Una variable inválida sale con 2; un secreto o la
+  base que no se pueden usar, con 1 (sin su contenido).
+- ``oip avisos tick [--ahora ISO]``: una sola vuelta a ese instante (runbook); imprime lo que
+  hizo en JSON.
+- ``oip avisos prueba``: manda un mensaje de prueba con el prefijo 🧪 (no usa la base); sale con
+  0 si se entregó y con 1 y el código corto si no.
+- ``oip viaje reconsultar --tienda <código>``: re-consulta las publicaciones vigentes de esa
+  tienda con viaje "ir" (C8; sin parte A, siempre falla) y guarda el resultado (TAB-18); el
+  siguiente ``tick`` lo toma.
 
 Sin lógica propia: arma las dependencias y llama a la configuración (CMP-04), al cargador
 (CMP-08) y al repositorio (CMP-20). Es el **borde** que lee el reloj: sin ``--instante``, el
@@ -53,21 +68,31 @@ import getpass
 import json
 import os
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, TextIO
 from uuid import UUID
 
-from oip.configuracion import ErrorConfiguracion, cargar_configuracion
+from oip.configuracion import Configuracion, ErrorConfiguracion, cargar_configuracion
 from oip.entradas.cargador import ErrorDeArchivo, cargar_archivo, dia_de_carga
 from oip.persistencia.ensamblador import ErrorEnsamblador, recalcular
 from oip.persistencia.repositorios import ErrorRepositorio, Repositorio
 from oip.persistencia.repositorios.conexion import fijar_log_de_psycopg
 
+if TYPE_CHECKING:
+    from oip.avisos.telegram import Emisor
+    from oip.persistencia.avisos import RepositorioAvisos
+
 __all__ = ["main"]
 
 Reloj = Callable[[], dt.datetime]
 FabricaRepositorio = Callable[[], Repositorio]
+FabricaAvisos = Callable[[Mapping[str, str], Path], "RepositorioAvisos"]
+FabricaEmisor = Callable[[Configuracion, Path], "Emisor"]
+
+_PAUSA_S = 30.0
+_MODOS = ("real", "desarrollo")
 
 
 def _reloj_utc() -> dt.datetime:
@@ -93,6 +118,35 @@ def _instante(texto: str) -> dt.datetime:
     except OverflowError:
         raise argparse.ArgumentTypeError("--instante: fuera del rango de fechas en UTC") from None
     return valor
+
+
+def _repositorio_avisos_postgres(entorno: Mapping[str, str], secretos: Path) -> RepositorioAvisos:
+    """``RepositorioAvisosPostgres`` como ``oip_avisos``: ``OIP_DATABASE_URL`` sin contraseña y el
+    secreto ``oip_avisos_password`` (CTR-20)."""
+    from oip.persistencia.avisos import RepositorioAvisosPostgres
+    from oip.persistencia.repositorios import crear_motor, url_de_conexion
+
+    url = url_de_conexion(entorno, secretos / "oip_avisos_password")
+    return RepositorioAvisosPostgres(crear_motor(url))
+
+
+def _emisor_telegram(configuracion: Configuracion, secretos: Path) -> Emisor:
+    """``EmisorTelegram`` con el token del secreto ``oip_telegram_token`` y el ``chat_id`` de
+    ``alerts.telegram`` (DEC-211)."""
+    from oip.avisos.telegram import EmisorTelegram, leer_token
+
+    alertas = configuracion.alerts
+    if alertas is None:  # pragma: no cover - lo exige exigir_configuracion_de_avisos
+        raise ValueError("la configuración no trae alerts")
+    token = leer_token(secretos / "oip_telegram_token")
+    return EmisorTelegram(token, alertas.telegram.chat_id)
+
+
+class _SinEmisor:
+    """``oip viaje reconsultar`` no envía mensajes."""
+
+    def enviar(self, html: str, botones: object = None) -> object:  # pragma: no cover
+        raise RuntimeError("oip viaje reconsultar no envía mensajes")
 
 
 def _id_evaluacion(texto: str) -> UUID:
@@ -135,6 +189,20 @@ def _analizador() -> argparse.ArgumentParser:
         "token", help="token nuevo para la API y la línea de su hash (CTR-12)"
     )
     acceso_token.add_argument("nombre")
+
+    avisos = comandos.add_parser("avisos", help="servicio de avisos por Telegram (CMP-54)")
+    acciones_avisos = avisos.add_subparsers(dest="accion", required=True)
+    acciones_avisos.add_parser("correr", help="correr el servicio (una vuelta cada pausa)")
+    tick = acciones_avisos.add_parser("tick", help="una sola vuelta del servicio (runbook)")
+    tick.add_argument("--ahora", type=_instante, default=None)
+    acciones_avisos.add_parser("prueba", help="mandar un mensaje de prueba con 🧪")
+
+    viaje = comandos.add_parser("viaje", help="viajes a tienda (RN-008)")
+    acciones_viaje = viaje.add_subparsers(dest="accion", required=True)
+    reconsultar = acciones_viaje.add_parser(
+        "reconsultar", help="re-consultar la disponibilidad antes de salir (C8)"
+    )
+    reconsultar.add_argument("--tienda", required=True)
     return analizador
 
 
@@ -225,6 +293,152 @@ def _acceso(
     return 0
 
 
+class _ErrorDeArranque(Exception):
+    """Un problema al arrancar los comandos de avisos, con su código de salida."""
+
+    def __init__(self, mensaje: str, codigo: int) -> None:
+        super().__init__(mensaje)
+        self.codigo = codigo
+
+
+def _configuracion_de_avisos(entorno: Mapping[str, str]) -> Configuracion:
+    from oip.avisos.servicio import ErrorArranque, exigir_configuracion_de_avisos
+
+    ruta = (entorno.get("OIP_CONFIG") or "").strip()
+    if not ruta:
+        raise _ErrorDeArranque("falta la variable de entorno OIP_CONFIG", 2)
+    try:
+        contenido = cargar_configuracion(Path(ruta)).contenido
+    except ErrorConfiguracion:
+        raise _ErrorDeArranque("configuración inválida", 1) from None
+    except OSError:
+        raise _ErrorDeArranque(f"no se pudo leer la configuración ({Path(ruta).name})", 1) from None
+    try:
+        exigir_configuracion_de_avisos(contenido)
+    except ErrorArranque as error:
+        raise _ErrorDeArranque(str(error), 2) from None
+    return contenido
+
+
+def _ajustes_de_avisos(entorno: Mapping[str, str], con_tablero: bool) -> dict[str, object]:
+    """``OIP_AVISOS_*`` de CTR-20. Un valor inválido sale con 2; el mensaje dice la variable,
+    nunca su valor."""
+    from urllib.parse import urlsplit
+
+    url = (entorno.get("OIP_AVISOS_URL_TABLERO") or "").strip()
+    if con_tablero:
+        partes = urlsplit(url)
+        if not url:
+            raise _ErrorDeArranque("falta la variable de entorno OIP_AVISOS_URL_TABLERO", 2)
+        if partes.scheme not in ("http", "https") or not partes.netloc:
+            raise _ErrorDeArranque("OIP_AVISOS_URL_TABLERO: se esperaba una URL http o https", 2)
+    modo = (entorno.get("OIP_AVISOS_MODO") or "real").strip()
+    if modo not in _MODOS:
+        raise _ErrorDeArranque("OIP_AVISOS_MODO: se esperaba real o desarrollo", 2)
+    texto_pausa = (entorno.get("OIP_AVISOS_PAUSA_S") or "").strip()
+    pausa = _PAUSA_S
+    if texto_pausa:
+        try:
+            pausa = float(texto_pausa)
+        except ValueError:
+            pausa = -1.0
+        if not 0 < pausa <= 3600:
+            raise _ErrorDeArranque("OIP_AVISOS_PAUSA_S: se esperaban segundos entre 0 y 3600", 2)
+    texto_desde = (entorno.get("OIP_AVISOS_DESDE") or "").strip()
+    desde = None
+    if texto_desde:
+        try:
+            desde = _instante(texto_desde)
+        except argparse.ArgumentTypeError:
+            raise _ErrorDeArranque(
+                "OIP_AVISOS_DESDE: se esperaba una fecha y hora ISO 8601 con desfase", 2
+            ) from None
+    return {"url": url, "desarrollo": modo == "desarrollo", "pausa": pausa, "desde": desde}
+
+
+def _avisos(
+    argumentos: argparse.Namespace,
+    entorno: Mapping[str, str],
+    reloj: Reloj,
+    salida: TextIO,
+    errores: TextIO,
+    secretos: Path,
+    fabrica_avisos: FabricaAvisos,
+    fabrica_emisor: FabricaEmisor,
+    dormir: Callable[[float], None],
+    vueltas: int | None,
+) -> int:
+    """``oip avisos correr|tick|prueba`` y ``oip viaje reconsultar`` (CTR-22)."""
+    from oip.avisos.servicio import Servicio, mensaje_de_prueba
+    from oip.avisos.telegram import ErrorTelegram
+    from oip.persistencia.repositorios import ErrorDeConexion
+    from oip.viajes.reconsulta import ReConsultaSinParteA
+
+    envia = argumentos.comando == "avisos"
+    try:
+        configuracion = _configuracion_de_avisos(entorno)
+        if argumentos.comando == "avisos" and argumentos.accion == "prueba":
+            emisor = fabrica_emisor(configuracion, secretos)
+            envio = emisor.enviar(mensaje_de_prueba())
+            codigo = None if envio.entregado else str(envio.codigo_error)
+            print(json.dumps({"delivered": envio.entregado, "errorCode": codigo}), file=salida)
+            return 0 if envio.entregado else 1
+        ajustes = _ajustes_de_avisos(entorno, con_tablero=envia)
+        emisor = fabrica_emisor(configuracion, secretos) if envia else _SinEmisor()
+        repo = fabrica_avisos(entorno, secretos)
+    except _ErrorDeArranque as error:
+        print(f"oip: {error}", file=errores)
+        return error.codigo
+    except (ErrorTelegram, ErrorDeConexion) as error:
+        print(f"oip: {error}", file=errores)  # sin el token, la URL ni la contraseña
+        return 1
+    servicio = Servicio(
+        repo.base,  # type: ignore[attr-defined]
+        repo,
+        configuracion,
+        emisor,  # type: ignore[arg-type]
+        ReConsultaSinParteA(),
+        configuracion.general.timezone,
+        url_tablero=str(ajustes["url"]),
+        desarrollo=bool(ajustes["desarrollo"]),
+        desde=ajustes["desde"],  # type: ignore[arg-type]
+    )
+    try:
+        if argumentos.comando == "viaje":
+            guardadas = servicio.reconsultar(argumentos.tienda, reloj())
+            filas = [
+                {"listingId": str(g.publicacion), "ok": g.ok, "errorCode": g.codigo_error}
+                for g in guardadas
+            ]
+            print(json.dumps({"store": argumentos.tienda, "checks": filas}), file=salida)
+            return 0
+        if argumentos.accion == "tick":
+            ahora = argumentos.ahora if argumentos.ahora is not None else reloj()
+            resultado = servicio.tick(ahora)
+            print(
+                json.dumps(
+                    {
+                        "at": ahora.astimezone(dt.UTC).isoformat(),
+                        "decisions": resultado.decisiones,
+                        "attempts": resultado.envios,
+                        "delivered": resultado.entregados,
+                        "trips": resultado.viajes,
+                    }
+                ),
+                file=salida,
+            )
+            return 0
+        servicio.correr(reloj, float(ajustes["pausa"]), dormir=dormir, vueltas=vueltas)  # type: ignore[arg-type]
+        return 0
+    except ErrorRepositorio as error:
+        print(f"oip: {error}", file=errores)
+        return 1
+    finally:
+        cerrar = getattr(repo, "cerrar", None)
+        if callable(cerrar):
+            cerrar()
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -236,6 +450,10 @@ def main(
     servir: Callable[[object, str, int], None] = _servir_con_uvicorn,
     secretos: Path = Path("/run/secrets"),
     leer_contrasena: Callable[[str], str] = getpass.getpass,
+    repositorio_avisos: FabricaAvisos = _repositorio_avisos_postgres,
+    emisor: FabricaEmisor = _emisor_telegram,
+    dormir: Callable[[float], None] = time.sleep,
+    vueltas: int | None = None,
 ) -> int:
     """Corre un comando de ``oip``. ``repositorio`` y ``reloj`` se pueden cambiar (pruebas)."""
     fijar_log_de_psycopg()
@@ -249,6 +467,19 @@ def main(
         return _web(os.environ if entorno is None else entorno, reloj, servir, errores, secretos)
     if argumentos.comando == "acceso":
         return _acceso(argumentos, salida, errores, leer_contrasena)
+    if argumentos.comando in ("avisos", "viaje"):
+        return _avisos(
+            argumentos,
+            os.environ if entorno is None else entorno,
+            reloj,
+            salida,
+            errores,
+            secretos,
+            repositorio_avisos,
+            emisor,
+            dormir,
+            vueltas,
+        )
     try:
         if argumentos.comando == "evaluacion":
             return _recalcular(argumentos.id, repositorio(), salida)
