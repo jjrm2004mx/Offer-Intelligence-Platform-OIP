@@ -5,18 +5,20 @@ id: RN-010
 titulo: Consulta responsable a los comercios
 grupo: común
 estado: EN_REVISION
-version: 2
-fecha: 2026-11-16
+version: 3
+fecha: 2026-12-15
 responsable: Jesús
 revisor_negocio: Experto en negocios internacionales
 depende_de: []
 origen: Sesión 1 con el experto (2026-11-09) — DEC-115, DEC-116, DEC-121
 ```
 
+> **Qué cambió en la v3 (2026-12-15):** **fase 1 desde la casa** (DEC-348): mientras no haya VPS, las consultas salen del programa de consulta (Worker) en la computadora de Jesús, con la conexión de la casa; la versión final (fase 2) sale del VPS. Para proteger la conexión de la casa, en la fase 1 la **primera** pausa por bloqueo ya espera la autorización de Jesús, hay un **tope diario** de consultas por comercio y un **horario** (DEC-349). Ni Claude ni el servidor de OIP consultan comercios en ninguna fase. Cambio decidido por Jesús fuera del cambio en bloque de DEC-209 porque solo toca §1, §4.3, §4.5, §11 y §13. La v2 queda en el historial: [RN-010 v2](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/ef22939/docs/negocio/reglas/RN-010-consulta-responsable.md).
+>
 > **Qué cambió en la v2 (2026-11-16):** todos los valores son **iniciales y configurables**; **robots.txt se respeta por defecto**; los **términos de uso** se revisan comercio por comercio; la pausa por bloqueo exige **al menos 10 consultas** en la hora y es **escalonada** (24 h, 48 h, luego espera autorización de Jesús); el **cliente pasa primero**; antes de salir a una tienda **siempre** se re-consulta; Keepa queda diferido (DEC-124). Propuestas de Claude aceptadas por Jesús como valores iniciales configurables, [sesión 2](/sesiones/sesion-2-respuestas.md), bloque 10. La v1 queda en el historial: [RN-010 v1](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/1c1d4e04d5e5e2401dbb565782bf11061d8813f7/docs/negocio/reglas/RN-010-consulta-responsable.md).
 
 ## 1. ¿Qué queremos lograr?
-Que OIP consulte los comercios **sin generar tráfico excesivo, sin ocultarse y sin evadir restricciones**, y que nunca use la conexión de la casa de Jesús para consultar Home Depot, Walmart o Target. Automatizar búsquedas no significa infringir reglas.
+Que OIP consulte los comercios **sin generar tráfico excesivo, sin ocultarse y sin evadir restricciones**, y que la conexión de la casa de Jesús solo se use en la fase 1, con controles extra, y nunca en la versión final (VPS). Automatizar búsquedas no significa infringir reglas.
 
 ## 2. ¿Qué incluye y qué no?
 **Incluye:**
@@ -60,6 +62,7 @@ OIP se comporta como un visitante tranquilo: hace pocas consultas, con pausas en
   - 1.ª pausa: **24 horas**; se reanuda sola.
   - Si vuelve a bloquear en los **7 días** siguientes: 2.ª pausa de **48 horas**; se reanuda sola.
   - A la 3.ª: el comercio queda **pausado hasta que Jesús lo autorice**.
+  - **Fase 1 (desde la casa):** la **1.ª** pausa ya queda hasta que Jesús lo autorice. Además, cada comercio tiene un **tope diario** de consultas (300, configurable) y solo se consulta dentro del **horario** configurado.
 
 **4.3.1 Prioridad**
 - Si un cliente pide un artículo (RN-011) mientras OIP revisa ofertas en ese mismo comercio, **el cliente pasa primero**, respetando los mismos límites por comercio.
@@ -72,9 +75,11 @@ OIP se comporta como un visitante tranquilo: hace pocas consultas, con pausas en
 - **Términos de uso:** se revisan **comercio por comercio** antes de activarlo, y la decisión queda registrada. Siempre se prefiere la vía oficial (API o programa de afiliados, DEC-133) cuando exista. Lo que se acepte queda como riesgo R-09 de la arquitectura.
 
 **4.5 Desde dónde salen las consultas**
-- **Operación y prueba de concepto:** toda consulta a un comercio sale desde el **servidor en la nube (VPS)**. Los comercios ven la dirección del servidor, no la de la casa.
-- **Modo desarrollo** (opcional, para probar en casa): desde la casa **solo** se consultan datos guardados, simulaciones o servicios que permiten la automatización (APIs). **Todos los comercios** que sigue OIP (DEC-132) **quedan bloqueados desde la casa** y ninguna opción los desbloquea.
-- El servidor en la nube **verifica su dirección antes de cada trabajo**. Si no es la autorizada, no consulta nada.
+- **Fase 1 (mientras no hay VPS, DEC-348):** las consultas salen del **programa de consulta (Worker) en la computadora autorizada de Jesús**, con la conexión de la casa. Los comercios ven la dirección de la casa. Se aplican los controles extra de §4.3.
+- **Fase 2 (versión final):** toda consulta a un comercio sale desde el **servidor en la nube (VPS)**. Los comercios ven la dirección del servidor, no la de la casa.
+- **En las dos fases:** solo el programa de consulta consulta comercios. El servidor de OIP en la casa (Rocky) y Claude **nunca** consultan comercios.
+- Antes de cada trabajo, el programa de consulta **verifica que corre donde debe** (fase 1: la computadora autorizada; fase 2: la dirección autorizada del VPS). Si no, no consulta nada y avisa.
+- **Modo desarrollo** (opcional): se prueba con datos guardados o simulaciones.
 
 ## 5. ¿Cómo sabremos que funciona? — Ejemplos con números
 
@@ -129,7 +134,7 @@ OIP se comporta como un visitante tranquilo: hace pocas consultas, con pausas en
 ## 11. ¿Qué pasa si…?
 | Situación | Qué hace OIP |
 |---|---|
-| El servidor en la nube no está disponible | No consulta comercios; avisa. **Nunca** consulta desde la casa como respaldo |
+| El programa de consulta no está disponible (en la computadora de Jesús en la fase 1, o en el VPS en la fase 2) | No consulta comercios; avisa. El servidor de OIP **nunca** consulta como respaldo |
 | La verificación de dirección falla | No consulta; avisa |
 | Un comercio está en pausa y llega una búsqueda por artículo | Ese comercio se marca "no consultado (en pausa)" en el resultado; se consultan los demás |
 | Se necesita un dato urgente con el caché vigente | Se usa el caché, salvo en la búsqueda por artículo, que exige datos de 1 hora o menos |
@@ -150,6 +155,8 @@ OIP se comporta como un visitante tranquilo: hace pocas consultas, con pausas en
 | 2026-11-16 | Términos de uso revisados comercio por comercio; se prefiere la vía oficial | Jesús (propuesta de Claude) |
 | 2026-11-16 | Pausa con al menos 10 consultas y más de 20% bloqueadas; escalonada 24 h, 48 h, autorización | Jesús (propuesta de Claude) |
 | 2026-11-16 | El cliente pasa primero; antes de salir a tienda siempre se re-consulta | Jesús (propuesta de Claude) |
+| 2026-12-15 | Fase 1 desde la computadora de Jesús con la conexión de la casa; versión final desde el VPS (DEC-348) | Jesús |
+| 2026-12-15 | En la fase 1: 1.ª pausa hasta autorizar, tope diario y horario (DEC-349) | Jesús (propuesta de Claude) |
 
 ## 14. Revisión de consistencia
 - Última revisión: 2026-11-16 (v2) — APROBADO CON OBSERVACIONES
