@@ -37,7 +37,9 @@ def _valores(clave: str) -> list[str]:
 def _seccion_1_12() -> str:
     texto = RUNBOOK.read_text(encoding="utf-8")
     inicio = texto.index("### 1.12 Tablero y API (parte C; T45)")
-    return texto[inicio : texto.index("\n## 2. ", inicio)]
+    # Hasta la sección siguiente: §1.13 (avisos, T61) o, si no estuviera, las trampas.
+    fin = min(texto.index(m, inicio) for m in ("\n### 1.13 ", "\n## 2. ") if m in texto[inicio:])
+    return texto[inicio:fin]
 
 
 def test_publica_solo_en_127_0_0_1():

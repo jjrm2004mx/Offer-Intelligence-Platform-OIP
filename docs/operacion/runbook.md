@@ -4,14 +4,16 @@ Runbook de DEC-183 (arquitectura §9.2): tabla maestra de los hosts, secretos, v
 nunca se borran, despliegue, migraciones y trampas conocidas. Hoy cubre **solo el servidor de
 Jesús (Rocky Linux 10.2 + Podman rootless) con la parte B** del REQ-2026-0001 (T23 y T29 de
 `req-2026-0001-b-evaluacion`). El VPS (`oip-worker`) tiene su propio runbook en su repo; el
-servicio HTTP de la parte C (`oip-web`) se despliega en §1.12; Metabase y Telegram llegan después.
+servicio HTTP de la parte C (`oip-web`) se despliega en §1.12 y el servicio de avisos por Telegram
+(`oip-avisos`) en §1.13.
 
 Reglas que valen para todos los comandos de este documento:
 
 - **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194). Los archivos de carga son
   sintéticos (`tests/fixtures/`).
 - **Todos los puertos en `127.0.0.1`** (DEC-178). Única excepción: `oip-web` también en la IP de
-  la VPN, con su *drop-in* (§1.12, DEC-339); nunca en todas las interfaces.
+  la VPN, con su *drop-in* (§1.12, DEC-339); nunca en todas las interfaces. `oip-avisos` no
+  publica ninguno (§1.13).
 - **La contraseña de la base nunca se escribe** en un comando, un archivo del repo, un log ni el
   historial del shell: vive solo en el `podman secret` `oip_db_password` (RNF-8).
 - Los comandos se corren como el usuario de Jesús (rootless), **desde la raíz del clon** del
@@ -35,6 +37,7 @@ Reglas que valen para todos los comandos de este documento:
 | efímero (`podman run --rm`) | ninguna: `deploy/oip-contenedor.sh` | `localhost/oip-core:latest` | ninguno | `oip-core` | `config/` del clon → `/app/config` (solo lectura); `OIP_DATOS_DIR` → `/datos` (solo lectura) | `oip-db:5432` |
 | `oip-api`, `oip-dashboard`, `oip-backup` | — | — | — | — | — | **No desplegados** (parte C: el tablero y la API son `oip-web`, §1.12) |
 | `oip-web` | `oip-web.service` (`deploy/quadlet/oip-web.container`) | `localhost/oip-core:latest` | `127.0.0.1:8480` → `8000` (con la VPN, además la IP de `wg0`, §1.12) | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura) | `oip-db:5432` como `oip_lector` (§1.12) |
+| `oip-avisos` | `oip-avisos.service` (`deploy/quadlet/oip-avisos.container`) | `localhost/oip-core:latest` | ninguno | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura) | `oip-db:5432` como `oip_avisos`; sale solo a Telegram por TCP 443 (`deploy/oip-salida.sh`, §1.13) |
 
 | Dato | Valor |
 |---|---|
@@ -44,6 +47,7 @@ Reglas que valen para todos los comandos de este documento:
 | Bases desechables | `oip_poc_migraciones` (PoC de las migraciones, §1.6), `oip_poc` (cargas sintéticas, §1.7), `oip_test` (pruebas de integración, §1.8), `oip_restaurada`, `oip_respaldo` y `oip_config_poc` (pruebas de §1.10) |
 | Secreto | `oip_db_password`, montado en `/run/secrets/oip_db_password` en `oip-db`, `oip-migraciones` y los contenedores efímeros |
 | Secretos de la parte C (§1.12) | `oip_lector_password`, `oip_web_usuarios` y `oip_api_tokens`, montados en `/run/secrets/` en `oip-web` (el primero también en el contenedor efímero que pone la contraseña de `oip_lector`) |
+| Secretos de los avisos (§1.13) | `oip_avisos_password` y `oip_telegram_token`, montados en `/run/secrets/` en `oip-avisos` y en los contenedores efímeros de §1.13 |
 | URL dentro de la red | `postgresql://oip@oip-db:5432/<base>` (sin contraseña: `OIP_DATABASE_URL`) |
 | URL desde el host | `postgresql+psycopg://oip@127.0.0.1:5432/<base>` (sin contraseña) |
 | Usuario de la imagen del Core | `oip` (uid 10001), sin privilegios |
@@ -344,7 +348,8 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
   (`pg_restore: N`, DEC-301); `timescaledb_post_restore()` se llama aunque `pg_restore` dé un
   código distinto de 0, para no dejar la base en modo de restauración, y `restaurar` devuelve
   ese código. `V` es la comparación de las pruebas de abajo: la revisión, las hypertables con
-  sus chunks y **un conteo por cada tabla** de `oip.persistencia.tablas.metadata` (DEC-301),
+  sus chunks y **un conteo por cada tabla** de `oip.persistencia.tablas.metadata` (DEC-301) y de
+  `oip.persistencia.avisos.tablas.metadata` (TAB-13 a TAB-19, MIG-0007; T61),
   un renglón `nombre|valor` por dato. Se definen una vez por sesión:
 
   ```bash
@@ -385,7 +390,14 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
             (SELECT count(*) FROM price_observation) AS price_observation,
             (SELECT count(*) FROM product) AS product,
             (SELECT count(*) FROM product_identifier) AS product_identifier,
-            (SELECT count(*) FROM store_visit) AS store_visit"
+            (SELECT count(*) FROM store_visit) AS store_visit,
+            (SELECT count(*) FROM alert) AS alert,
+            (SELECT count(*) FROM alert_attempt) AS alert_attempt,
+            (SELECT count(*) FROM alert_decision) AS alert_decision,
+            (SELECT count(*) FROM availability_check) AS availability_check,
+            (SELECT count(*) FROM store_notice) AS store_notice,
+            (SELECT count(*) FROM trip) AS trip,
+            (SELECT count(*) FROM trip_state) AS trip_state"
   ```
 
   Vuelta atrás real, solo si se decidió volver atrás. Antes de borrar `oip` se comprueba que el
@@ -433,7 +445,7 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
     for b in oip_poc oip_restaurada; do
       podman exec oip-db psql -U oip -d "$b" -v ON_ERROR_STOP=1 -Atx -c "$V" > "$c/$b.txt"
     done
-    wc -l "$c/oip_poc.txt" "$c/oip_restaurada.txt"   # 21 renglones cada uno (no 0)
+    wc -l "$c/oip_poc.txt" "$c/oip_restaurada.txt"   # 28 renglones cada uno (no 0)
     cat "$c/oip_poc.txt"
     diff "$c/oip_poc.txt" "$c/oip_restaurada.txt"     # sin salida: idénticas
     rm -r "$c"
@@ -444,7 +456,7 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
   ```
 
   Las dos salidas deben ser idénticas: misma revisión, las tres hypertables con los mismos
-  chunks y los mismos conteos en las 19 tablas.
+  chunks y los mismos conteos en las 26 tablas (19 de la parte B y 7 de los avisos).
 
 - **Prueba del respaldo de §1.5 (DEC-301).** El respaldo real de `oip` también se restaura en
   una base desechable (`oip_respaldo`). Hecho justo después del paso 3 de §1.5 y **antes de
@@ -460,7 +472,7 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
     for b in oip oip_respaldo; do
       podman exec oip-db psql -U oip -d "$b" -v ON_ERROR_STOP=1 -Atx -c "$V" > "$c/$b.txt"
     done
-    wc -l "$c/oip.txt" "$c/oip_respaldo.txt"   # 21 renglones cada uno (no 0)
+    wc -l "$c/oip.txt" "$c/oip_respaldo.txt"   # 28 renglones cada uno (no 0)
     cat "$c/oip_respaldo.txt"                  # alembic_version|<la revisión del nombre del archivo>
     diff "$c/oip.txt" "$c/oip_respaldo.txt"    # sin salida: idénticas
     rm -r "$c"
@@ -810,6 +822,307 @@ for s in oip_lector_password oip_web_usuarios oip_api_tokens; do
 done
 ```
 
+### 1.13 Avisos por Telegram (parte C; T61)
+
+`oip-avisos` corre `oip avisos correr` (CMP-54): una vuelta cada 30 s que decide, manda y
+reintenta los avisos (CTR-20). Se conecta a la base como `oip_avisos` (MIG-0007,
+`0007_avisos_y_viajes`), que lee lo que lee el tablero más `store_visit` y
+`opportunity_outcome` y solo escribe en TAB-13 a TAB-19, con `CONNECTION LIMIT 3`. Reglas de
+esta sección:
+
+- **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194). Los únicos destinos de
+  fuera son `api.telegram.org` y, para probar que la regla de salida rechaza, `1.1.1.1` (un
+  resolvedor de DNS público, no un comercio).
+- **Sin puertos publicados.** `oip-avisos` solo sale, y solo a Telegram por TCP 443.
+- **Los secretos nunca pasan por la línea de comandos, el historial ni un archivo del repo**
+  (RNF-8): la contraseña de `oip_avisos` es aleatoria y va por tubería; el token se lee sin eco.
+- **Una sola vuelta a la vez.** El servicio toma un candado de la base (`pg_try_advisory_lock`)
+  antes de su primera vuelta. Con el servicio activo, `oip avisos tick` a mano sale con 1 sin
+  tocar nada; para correrlo, primero `systemctl --user stop oip-avisos`. `oip viaje
+  reconsultar` no lo toma (solo agrega una re-consulta que la siguiente vuelta lee).
+- **Regla de salida (ADR-024).** Con Podman rootless, lo que sale de un contenedor pasa por el
+  espacio de red rootless del usuario y llega al host como conexiones del propio usuario:
+  firewalld no distingue `oip-avisos` de otro contenedor ni de las demás aplicaciones del
+  servidor. Por eso la regla va **dentro** de ese espacio de red, en la cadena `forward`, y
+  solo para lo que entra por el puente de `oip-core`: respuestas, tráfico entre contenedores de
+  `oip-core` y TCP 443 hacia los rangos que publica Telegram; todo lo demás se rechaza y se
+  cuenta. La pone `deploy/oip-salida.sh` (copiado a `~/oip/bin/`), que `oip-avisos` corre en
+  cada arranque (`ExecStartPre`): si no la puede poner, el servicio no arranca. Vale también
+  para `oip-db` y `oip-web`, que no necesitan salir. Las redes de las otras aplicaciones no se
+  tocan.
+
+**1. Imagen y esquema.** La imagen tiene que traer T61 (el candado) y la base `oip` estar en
+`0007_avisos_y_viajes`. Se sigue §1.5 tal cual (etiqueta de vuelta atrás, construir, respaldo y
+su prueba, migración si hace falta) y se copia `config/` como en §1.12, paso 1:
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0007_avisos_y_viajes (head)
+cp config/*.yaml ~/oip/config/
+```
+
+**2. `LOGIN` y contraseña de `oip_avisos`**, como `oip_lector` en §1.12, paso 2. El secreto,
+aleatorio y por una tubería:
+
+```bash
+cd ~/oip-pruebas
+openssl rand -base64 32 | tr -d '\n' | podman secret create oip_avisos_password -
+podman secret ls --filter name=oip_avisos_password   # solo nombre y fechas
+```
+
+Un contenedor de una sola ejecución pone la contraseña con `ALTER ROLE` y la contraseña como
+**parámetro** (nunca interpolada a mano); no imprime nada salvo `listo` o el tipo de error:
+
+```bash
+cd ~/oip-pruebas
+podman run --rm --network oip-core \
+  --secret oip_db_password,type=mount,target=/run/secrets/oip_db_password \
+  --secret oip_avisos_password,type=mount,target=/run/secrets/oip_avisos_password \
+  localhost/oip-core:latest python -c '
+import psycopg
+def leer(n):
+    with open("/run/secrets/" + n) as f:
+        return f.read().strip()
+try:
+    with psycopg.connect(host="oip-db", dbname="oip", user="oip", connect_timeout=10,
+                         password=leer("oip_db_password")) as c:
+        psycopg.ClientCursor(c).execute(
+            "ALTER ROLE oip_avisos LOGIN PASSWORD %s", (leer("oip_avisos_password"),))
+    print("listo")
+except Exception as e:
+    print(type(e).__name__)
+'
+```
+
+Verificación: conectarse como `oip_avisos`, ver su límite de conexiones, contar `alert` e
+intentar escribir en `evaluation`, que tiene que fallar:
+
+```bash
+cd ~/oip-pruebas
+podman run --rm --network oip-core \
+  --secret oip_avisos_password,type=mount,target=/run/secrets/oip_avisos_password \
+  localhost/oip-core:latest python -c '
+import psycopg
+with open("/run/secrets/oip_avisos_password") as f:
+    p = f.read().strip()
+try:
+    with psycopg.connect(host="oip-db", dbname="oip", user="oip_avisos", password=p,
+                         connect_timeout=10) as c:
+        print("limite:", c.execute("SELECT rolconnlimit FROM pg_roles"
+                                   " WHERE rolname = current_user").fetchone()[0])
+        print("alert:", c.execute("SELECT count(*) FROM alert").fetchone()[0])
+        try:
+            c.execute("INSERT INTO evaluation DEFAULT VALUES")
+            print("ERROR: pudo escribir")
+        except psycopg.Error as e:
+            print("INSERT negado:", type(e).__name__)
+except Exception as e:
+    print(type(e).__name__)
+'
+```
+
+Se espera `limite: 3`, `alert: <número>` e `INSERT negado: ...`. Cualquier otra salida detiene
+la instalación.
+
+**3. Token del bot.** El bot lo crea Jesús con BotFather (fuera de este runbook). El token se
+pega sin eco y va al secreto por una tubería (`printf` es interno del shell: no aparece en la
+lista de procesos ni en el historial):
+
+```bash
+cd ~/oip-pruebas
+read -rsp 'Token de Telegram: ' T; echo
+printf '%s' "$T" | podman secret create oip_telegram_token -
+unset T
+podman secret ls --filter name=oip_telegram_token   # solo nombre y fechas
+```
+
+**4. Regla de salida.** Con `oip-db` corriendo (así existe el espacio de red rootless), se
+copia el script y se pone la regla una vez a mano para verla:
+
+```bash
+cd ~/oip-pruebas
+file deploy/oip-salida.sh deploy/quadlet/oip-avisos.container   # sin "with CRLF line terminators"
+mkdir -p ~/oip/bin
+install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
+systemctl --user is-active oip-db                 # active
+~/oip/bin/oip-salida.sh aplicar                   # regla puesta en oip-core (...): solo TCP 443 a Telegram
+~/oip/bin/oip-salida.sh mostrar                   # la tabla inet oip_salida con sus contadores
+```
+
+Prueba de la regla desde un contenedor efímero en `oip-core` (el mismo camino que usará
+`oip-avisos`): Telegram conecta y cualquier otro destino se rechaza:
+
+```bash
+cd ~/oip-pruebas
+podman run --rm --network oip-core localhost/oip-core:latest python -c '
+import socket
+for destino in (("api.telegram.org", 443), ("1.1.1.1", 443), ("api.telegram.org", 80)):
+    try:
+        socket.create_connection(destino, 5).close()
+        print(destino, "conecta")
+    except OSError as e:
+        print(destino, "negada:", type(e).__name__)
+'
+~/oip/bin/oip-salida.sh mostrar | grep -E 'accept|reject'   # los contadores subieron
+```
+
+Se espera `('api.telegram.org', 443) conecta` y las otras dos `negada`. Si `1.1.1.1` conecta,
+la regla no está puesta: no se sigue. Si `aplicar` falla (por ejemplo, porque `podman unshare
+--rootless-netns` o `nft` no existen), se anota el error y no se sigue.
+
+**5. `chat_id` y sucursales.** Si Jesús no conoce su `chat_id`, le escribe cualquier mensaje al
+bot desde su Telegram y lo lee así (imprime solo el número y el tipo de cada chat; nunca el
+token):
+
+```bash
+cd ~/oip-pruebas
+podman run --rm --network oip-core \
+  --secret oip_telegram_token,type=mount,target=/run/secrets/oip_telegram_token \
+  localhost/oip-core:latest python -c '
+import json, urllib.request
+with open("/run/secrets/oip_telegram_token") as f:
+    t = f.read().strip()
+try:
+    with urllib.request.urlopen("https://api.telegram.org/bot" + t + "/getUpdates",
+                                timeout=20) as r:
+        datos = json.load(r)
+    for u in datos.get("result", []):
+        chat = (u.get("message") or {}).get("chat") or {}
+        print(chat.get("id"), chat.get("type"))
+except Exception as e:
+    print(type(e).__name__)
+'
+```
+
+El `chat_id` (`alerts.telegram.chat_id`) y las sucursales (`stores`, PAR-03, con `garita_km`,
+`trip_km` y `trip_drive_hours`) van en `config/oip-config.yaml` **en un PR**, con un `version`
+nuevo, como cualquier cambio de configuración. Con `chat_id: 0`, `oip-avisos` no arranca
+(sale con 2 y lo dice en el journal). Con el PR fusionado se copia y se registra la versión:
+
+```bash
+cd ~/oip-pruebas
+git pull --ff-only
+cp config/*.yaml ~/oip/config/
+deploy/oip-contenedor.sh oip config cargar /app/config/oip-config.yaml   # "created": true y el version nuevo
+```
+
+**6. Mensaje de prueba.** `oip avisos prueba` manda un mensaje con 🧪 (no usa la base), por la
+red `oip-core`, así que pasa por la regla de salida:
+
+```bash
+cd ~/oip-pruebas
+podman run --rm --network oip-core \
+  --secret oip_telegram_token,type=mount,target=/run/secrets/oip_telegram_token \
+  --volume ~/oip/config:/app/config:ro,Z \
+  --env OIP_CONFIG=/app/config/oip-config.yaml \
+  localhost/oip-core:latest oip avisos prueba
+```
+
+Se espera `{"delivered": true, "errorCode": null}` y Jesús recibe en Telegram "🧪 MODO
+DESARROLLO … Mensaje de prueba de OIP". La salida y una captura del mensaje van al PR de T61
+(sin el token ni el `chat_id`).
+
+**7. Instalar y arrancar.** `OIP_AVISOS_DESDE` es el momento de la instalación: las
+evaluaciones anteriores no se avisan (si no, el primer arranque mandaría todo el historial de la
+parte B). Se escribe **una sola vez**, en un *drop-in*; si ya existe, no se toca:
+
+```bash
+cd ~/oip-pruebas
+d=~/.config/containers/systemd/oip-avisos.container.d
+mkdir -p "$d"
+if [ ! -e "$d/desde.conf" ]; then
+  printf '[Container]\nEnvironment=OIP_AVISOS_DESDE=%s\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" > "$d/desde.conf"
+fi
+cat "$d/desde.conf"
+cp deploy/quadlet/oip-avisos.container ~/.config/containers/systemd/
+systemctl --user daemon-reload
+systemctl --user start oip-avisos
+systemctl --user is-active oip-avisos                         # active
+journalctl --user -u oip-avisos --no-pager -n 20              # regla puesta y sin errores
+podman port oip-avisos                                        # sin salida: ningún puerto
+podman exec oip-avisos oip avisos tick; echo "tick: $?"       # "ya está corriendo" y tick: 1
+```
+
+Si el servicio no arranca, `journalctl --user -u oip-avisos --no-pager -n 50` dice qué
+variable, secreto o regla falta (solo nombres, nunca valores). Con un error de configuración
+(código 2) systemd no lo reintenta: se corrige y `systemctl --user restart oip-avisos`.
+
+**8. Primer aviso real.** Llega cuando una evaluación posterior a `OIP_AVISOS_DESDE` alcanza un
+nivel que se avisa (o en el resumen de las horas de `alerts.digest_times`). Jesús deja en el PR
+de T61 una captura del aviso (sin datos de terceros) y la línea de `journalctl` de su entrega.
+Lo que no se pudo entregar sale en el tablero como "Aviso no entregado".
+
+**9. Con la VPN.** Para que "Abrir en OIP" funcione desde el teléfono, la URL del tablero se
+cambia por la de `wg0` con otro *drop-in* (`IP_DE_WG0` se cambia por la dirección real en el
+archivo, antes de seguir):
+
+```bash
+cd ~/oip-pruebas
+cat > ~/.config/containers/systemd/oip-avisos.container.d/tablero.conf <<'EOF2'
+[Container]
+Environment=OIP_AVISOS_URL_TABLERO=http://IP_DE_WG0:8480
+EOF2
+systemctl --user daemon-reload
+systemctl --user restart oip-avisos
+```
+
+**10. Apagar.** `systemctl --user stop oip-avisos` lo detiene hasta el siguiente arranque del
+servidor; los avisos pendientes siguen en la base y se reintentan al volver a arrancar. Para
+que no vuelva a arrancar, se quita su Quadlet (los *drop-in*, con `desde.conf`, se conservan):
+
+```bash
+cd ~/oip-pruebas
+systemctl --user stop oip-avisos
+rm -f ~/.config/containers/systemd/oip-avisos.container
+systemctl --user daemon-reload
+systemctl --user is-active oip-avisos   # inactive
+```
+
+**11. Vuelta atrás.** Después de apagarlo (paso 10): `oip_avisos` vuelve a `NOLOGIN` con el
+mismo método del paso 2, y la regla de salida se quita solo si se decide (sin ella, los
+contenedores de `oip-core` vuelven a poder salir a cualquier destino):
+
+```bash
+cd ~/oip-pruebas
+podman run --rm --network oip-core \
+  --secret oip_db_password,type=mount,target=/run/secrets/oip_db_password \
+  localhost/oip-core:latest python -c '
+import psycopg
+with open("/run/secrets/oip_db_password") as f:
+    p = f.read().strip()
+try:
+    with psycopg.connect(host="oip-db", dbname="oip", user="oip", password=p,
+                         connect_timeout=10) as c:
+        c.execute("ALTER ROLE oip_avisos NOLOGIN")
+    print("listo")
+except Exception as e:
+    print(type(e).__name__)
+'
+~/oip/bin/oip-salida.sh quitar   # solo si se decidió quitar la regla
+```
+
+Los secretos se pueden borrar con `podman secret rm oip_avisos_password oip_telegram_token`
+(y el token se revoca en BotFather). Bajar el esquema (`downgrade 0006_rol_lector`, que borra
+TAB-13 a TAB-19 y sus datos) solo con respaldo probado (§1.10); la parte B y el tablero no
+dependen de esas tablas.
+
+**12. Evidencia de que no hay secretos de `oip-avisos` en la imagen ni en los logs** (como §1.12,
+paso 9): cada `grep` usa como patrón el secreto (sin mostrarlo) y tiene que dar `0` sobre un
+conteo mayor que 0:
+
+```bash
+cd ~/oip-pruebas
+podman inspect --format '{{json .Config.Env}} {{json .Mounts}}' oip-avisos | wc -c   # > 0
+journalctl --user -q -u oip-avisos --no-pager | wc -l                                # > 0
+for s in oip_avisos_password oip_telegram_token; do
+  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
+    <(podman inspect oip-avisos)                                        # 0 (dos veces)
+  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
+    <(journalctl --user -q -u oip-avisos --no-pager)                    # 0 (dos veces)
+done
+```
+
 ## 2. Trampas conocidas
 
 Tomadas del insumo `docs/arquitectura/insumos/referencia-stack-tickets.md` (T-01 a T-15). Las
@@ -825,6 +1138,7 @@ que tocan la parte B:
 | T-11 | Scripts con CRLF | `.gitattributes` fuerza LF en `*.sh`, `*.container`, `*.network`, `*.volume` y `.githooks/*` (DEC-312, DEC-315), aunque el clon sea de Windows con `autocrlf` |
 | T-13 | Reiniciar en vez de migrar | Solo en `oip_poc` y `oip_test`; `oip` se migra con respaldo |
 | T-16 | Puerto del host ya ocupado por otro servicio (no de OIP) | `oip-web` publica en `8480` del host porque el `8000` lo usa otro servicio del servidor (T45); antes de cambiar un `PublishPort`, `ss -ltnp` y `podman ps --format '{{.Names}} {{.Ports}}'`; nunca se detiene ni se cambia un servicio que no es de OIP |
+| T-17 | Regla de salida que se pierde cuando Podman recrea el espacio de red rootless (sin contenedores en una red puente, se borra) | `oip-avisos` la vuelve a poner en cada arranque (`ExecStartPre=%h/oip/bin/oip-salida.sh aplicar`) y, si no puede, no arranca (§1.13) |
 
 Las demás (T-05 a T-09, T-12, T-14, T-15) no aplican a la parte B; se revisan con la parte C y
 con el VPS.

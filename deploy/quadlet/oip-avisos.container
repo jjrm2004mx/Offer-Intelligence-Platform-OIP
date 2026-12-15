@@ -1,0 +1,48 @@
+# Servicio de avisos por Telegram de la parte C (CMP-54, CMP-58; design.md CTR-20, CTR-21;
+# RNF-8; DEC-211). docs/operacion/runbook.md §1.13.
+#
+# - Imagen del Core (localhost/oip-core:latest, Pull=never): Exec=oip avisos correr da una vuelta
+#   cada OIP_AVISOS_PAUSA_S segundos y toma el candado de la base (una sola vuelta a la vez).
+# - SIN puertos publicados: solo sale, y solo a Telegram. La regla de salida la pone
+#   ~/oip/bin/oip-salida.sh en cada arranque (ExecStartPre); si no se puede poner, el servicio
+#   no arranca.
+# - Se conecta a la base como oip_avisos (MIG-0007), nunca como el dueño. La contraseña y el token
+#   de Telegram llegan como podman secret montado; ningún valor secreto va en este archivo.
+# - config/ se monta de ~/oip/config (como oip-web): el chat_id y las sucursales salen de ahí.
+# - OIP_AVISOS_DESDE (el momento de la instalación) va en el drop-in
+#   ~/.config/containers/systemd/oip-avisos.container.d/desde.conf que escribe el runbook una
+#   sola vez; sin él, el servicio avisaría de todo el historial de la parte B.
+# - Una configuración que no sirve (chat_id 0, esquema "1", una variable inválida) sale con 2:
+#   RestartPreventExitStatus=2 evita reiniciarlo en bucle; el journal dice qué falta.
+[Unit]
+Description=OIP: avisos por Telegram (oip-avisos)
+Wants=oip-db.service
+After=oip-db.service
+
+[Container]
+ContainerName=oip-avisos
+Image=localhost/oip-core:latest
+Pull=never
+Network=oip-core.network
+Exec=oip avisos correr
+ReadOnly=true
+NoNewPrivileges=true
+Volume=%h/oip/config:/app/config:ro,Z
+Secret=oip_avisos_password,type=mount,target=/run/secrets/oip_avisos_password
+Secret=oip_telegram_token,type=mount,target=/run/secrets/oip_telegram_token
+# Variables de CTR-20 (valores iniciales). La URL del tablero es la del túnel SSH (DEC-346);
+# con la VPN, un drop-in tablero.conf la cambia por la IP de wg0 (runbook §1.13).
+Environment=OIP_DATABASE_URL=postgresql://oip_avisos@oip-db:5432/oip
+Environment=OIP_CONFIG=/app/config/oip-config.yaml
+Environment=OIP_AVISOS_PAUSA_S=30
+Environment=OIP_AVISOS_MODO=real
+Environment=OIP_AVISOS_URL_TABLERO=http://127.0.0.1:8480
+
+[Service]
+ExecStartPre=%h/oip/bin/oip-salida.sh aplicar
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=default.target

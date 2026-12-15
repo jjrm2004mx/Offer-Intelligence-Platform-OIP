@@ -12,6 +12,9 @@ from oip.persistencia.avisos.postgres import RepositorioAvisosPostgres
 from oip.persistencia.avisos.protocolo import (
     Aviso,
     AvisoDeTienda,
+    Candado,
+    CandadoOcupado,
+    CandadoPerdido,
     ClaseAviso,
     DecisionGuardada,
     EstadoDeViajeGuardado,
@@ -25,6 +28,9 @@ from oip.persistencia.avisos.protocolo import (
 __all__ = [
     "Aviso",
     "AvisoDeTienda",
+    "Candado",
+    "CandadoOcupado",
+    "CandadoPerdido",
     "ClaseAviso",
     "DecisionGuardada",
     "EstadoDeViajeGuardado",

@@ -13,7 +13,9 @@ Las dos lecturas de la parte B (``vigentes_para_avisos`` y ``visitas``) salen de
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Iterable, Mapping
+import threading
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from typing import Any
 from uuid import UUID
 
@@ -27,6 +29,7 @@ from oip.persistencia.avisos import _filas, tablas
 from oip.persistencia.avisos.protocolo import (
     Aviso,
     AvisoDeTienda,
+    CandadoOcupado,
     ClaseAviso,
     DecisionGuardada,
     EstadoDeViajeGuardado,
@@ -125,6 +128,13 @@ class _Transaccion:
         self._origen.update(self.filas)
 
 
+class _CandadoMemoria:
+    """En memoria el candado no se puede perder."""
+
+    def comprobar(self) -> None:
+        return None
+
+
 class RepositorioAvisosMemoria:
     """Implementación en memoria de ``RepositorioAvisos``. ``base`` es el repositorio de la
     parte B del que se leen las oportunidades vigentes y las visitas (uno vacío si no se da)."""
@@ -134,9 +144,20 @@ class RepositorioAvisosMemoria:
             raise TypeError("base: se esperaba un RepositorioMemoria")
         self._base = RepositorioMemoria() if base is None else base
         self._filas: dict[str, dict[Clave, Fila]] = {n: {} for n in tablas.metadata.tables}
+        self._candado = threading.Lock()
 
     def __repr__(self) -> str:
         return "RepositorioAvisosMemoria()"
+
+    @contextmanager
+    def candado(self) -> Iterator[_CandadoMemoria]:
+        """Una vuelta a la vez sobre este repositorio (como el de PostgreSQL sobre su base)."""
+        if not self._candado.acquire(blocking=False):
+            raise CandadoOcupado
+        try:
+            yield _CandadoMemoria()
+        finally:
+            self._candado.release()
 
     @property
     def base(self) -> RepositorioMemoria:
