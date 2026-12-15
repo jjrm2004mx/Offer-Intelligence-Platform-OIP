@@ -21,28 +21,48 @@ texto, sin ``callback_data`` y sin el ``chat_id`` ajeno.
   en un chat privado siempre coinciden. Con un grupo (``chat_id`` < 0) basta el chat.
 - Lo de otros chats se registra fila por fila, pero el log lleva un solo resumen por vuelta
   (una ráfaga no llena el journal).
-- Las acciones de los botones son de T63: ``_atender_boton`` es su punto de extensión; aquí
-  solo registra el botón con ``kind = BOTON`` y sin acción.
+- Las acciones de los botones (T63) las hace ``AtencionBotones``: con ella, ``_atender_boton``
+  lee el ``callback_data`` firmado (``oip.avisos.botones``) y guarda una captura
+  ``store_visit`` (origen telegram) o pide la re-consulta; sin ella, solo registra el botón con
+  ``kind = BOTON`` y sin acción.
 
 Este módulo no tiene red ni reloj propios (el reloj y la espera se inyectan) y no importa el
-cliente de Telegram: recibe un ``Receptor``.
+cliente de Telegram al cargarse (``telegram`` importa este módulo): recibe un ``Receptor`` y,
+para los botones, un ``Contestador``.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import logging
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol, runtime_checkable
-from uuid import UUID
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from uuid import UUID, uuid4
 
+from oip.avisos.botones import AccionBoton, DatoBoton, FirmaBotones
+from oip.avisos.mensajes import (
+    FilaTeclado,
+    mensaje_boton_invalido,
+    mensaje_pedir_visita,
+    mensaje_reconsulta,
+    mensaje_visita_registrada,
+    teclado_visita,
+)
+from oip.catalogos import ModoCompra, TipoRegistro
 from oip.configuracion import Configuracion
+
+if TYPE_CHECKING:
+    from oip.persistencia.repositorios import CapturaNueva, Carga
 
 __all__ = [
     "ESPERA_S",
+    "ORIGEN_TELEGRAM",
+    "AtencionBotones",
+    "Contestador",
     "AccionBot",
     "Actualizacion",
     "Bot",
@@ -219,7 +239,11 @@ class Bot:
         configuracion: Configuracion,
         *,
         espera_s: int = ESPERA_S,
+        botones: AtencionBotones | None = None,
     ) -> None:
+        if botones is not None and not isinstance(botones, AtencionBotones):
+            raise TypeError("botones: se esperaba una AtencionBotones (T63)")
+        self._botones = botones
         if not callable(getattr(emisor, "recibir", None)):
             raise TypeError("emisor: se esperaba un cliente con recibir (CMP-52)")
         if not isinstance(repositorio, BitacoraBot):
@@ -316,7 +340,9 @@ class Bot:
     ) -> bool:
         """Punto de extensión de T63 (acciones de los botones). Registra él el evento, para que
         T63 lo guarde en la misma transacción que la captura; devuelve ``False`` si ese
-        ``update_id`` ya estaba. En T62 solo registra el botón, sin acción."""
+        ``update_id`` ya estaba. Sin ``botones``, solo registra el botón, sin acción."""
+        if self._botones is not None:
+            return self._botones.atender(actualizacion, evento, instante)
         return self._repositorio.registrar_evento_bot(evento)
 
     def correr(
@@ -352,4 +378,240 @@ class Bot:
             espera_falla = _ESPERA_FALLA_S
             desplazamiento = self.procesar(
                 recepcion.actualizaciones, _exigir_instante(reloj(), "reloj"), desplazamiento
+            )
+
+
+# --- Acciones de los botones (T63; DEC-343; guía §10.2) -----------------------------------
+
+#: ``load_run.file_name`` de las visitas registradas con un botón: el origen de la captura.
+ORIGEN_TELEGRAM = "telegram"
+_CON_TIENDA = frozenset({ModoCompra.TIENDA, ModoCompra.RECOLECCION})
+_ACCION_BOT = {
+    AccionBoton.RECONSULTAR: AccionBot.RECONSULTAR,
+    AccionBoton.REGISTRAR_VISITA: AccionBot.REGISTRAR_VISITA,
+    AccionBoton.FOUND: AccionBot.VISITA_FOUND,
+    AccionBoton.NOT_FOUND: AccionBot.VISITA_NOT_FOUND,
+    AccionBoton.DIFFERENT_PRICE: AccionBot.VISITA_DIFFERENT_PRICE,
+    AccionBoton.CONFIRMED_BY_CALL: AccionBot.VISITA_CONFIRMED_BY_CALL,
+}
+#: ``store_visit.result`` de cada respuesta de "Registrar visita".
+_RESULTADO = {
+    AccionBoton.FOUND: "found",
+    AccionBoton.NOT_FOUND: "not_found",
+    AccionBoton.DIFFERENT_PRICE: "different_price",
+    AccionBoton.CONFIRMED_BY_CALL: "confirmed_by_call",
+}
+
+
+@runtime_checkable
+class Contestador(Protocol):
+    """Lo que las acciones piden al cliente de Telegram (CMP-52): ``EmisorTelegram`` y
+    ``EmisorFalso``."""
+
+    def enviar(self, html: str, botones: object = None) -> object: ...
+
+    def responder_boton(self, id_callback: str, texto: str | None = None) -> bool: ...
+
+
+ReConsultar = Callable[[str, dt.datetime], Sequence[object]]
+
+
+class AtencionBotones:
+    """Acciones de los botones del aviso (CMP-57, T63).
+
+    - ``firma`` lee el ``callback_data`` (HMAC, ``oip.avisos.botones``): un dato alterado, de
+      otro token o de una evaluación que no es de tienda física ni recoger en tienda se ignora
+      y queda en TAB-20 como ``DATO_INVALIDO`` (sin tienda ni evaluación).
+    - "Registrar visita" manda las cuatro respuestas; cada respuesta guarda una captura
+      ``store_visit`` con la tienda (``store_code`` de la evaluación), la evaluación, el
+      resultado y ``visitedAt`` = el instante del reloj truncado al minuto, leída con el mismo
+      validador que una captura por archivo (``leer_captura``) y con su carga ``load_run`` de
+      origen ``telegram``. Dos toques en el mismo minuto dan la misma huella: el segundo es un
+      duplicado, como en un archivo.
+    - "Re-consultar tienda" llama a ``reconsultar(tienda, instante)`` (``Servicio.reconsultar``,
+      C8) y responde en el chat; sin parte A, "No se pudo confirmar la disponibilidad".
+
+    ``repositorio`` es el ``RepositorioAvisos`` (TAB-20 y la visita) con su ``base`` de la
+    parte B (lee la evaluación y la versión de configuración activa). Cada acción se hace una
+    sola vez por ``update_id``: el evento se registra antes de responder (o en la misma
+    transacción que la visita)."""
+
+    def __init__(
+        self,
+        firma: FirmaBotones,
+        emisor: Contestador,
+        repositorio: object,
+        reconsultar: ReConsultar,
+        *,
+        desarrollo: bool = False,
+        nuevo_id: Callable[[], UUID] = uuid4,
+    ) -> None:
+        if not isinstance(firma, FirmaBotones):
+            raise TypeError("firma: se esperaba un FirmaBotones")
+        if not isinstance(emisor, Contestador):
+            raise TypeError("emisor: se esperaba un cliente con enviar y responder_boton")
+        for nombre in ("registrar_evento_bot", "guardar_visita_del_bot", "base"):
+            if not hasattr(repositorio, nombre):
+                raise TypeError("repositorio: se esperaba el RepositorioAvisos (con su base)")
+        if not callable(reconsultar):
+            raise TypeError("reconsultar: se esperaba Servicio.reconsultar")
+        if not isinstance(desarrollo, bool):
+            raise TypeError("desarrollo: se esperaba un bool")
+        self._firma = firma
+        self._emisor = emisor
+        self._repo = repositorio
+        self._reconsultar = reconsultar
+        self._desarrollo = desarrollo
+        self._nuevo_id = nuevo_id
+
+    def __repr__(self) -> str:
+        return "AtencionBotones()"
+
+    def atender(
+        self, actualizacion: Actualizacion, evento: EventoBot, instante: dt.datetime
+    ) -> bool:
+        """Atiende un botón del chat permitido. ``False`` si ese ``update_id`` ya estaba."""
+        _exigir_instante(instante, "instante")
+        dato = self._firma.leer(actualizacion.dato)
+        tienda = self._tienda(dato) if dato is not None else None
+        if dato is None or tienda is None:
+            return self._invalido(actualizacion, evento)
+        evento = dataclasses.replace(
+            evento, accion=_ACCION_BOT[dato.accion], tienda=tienda, evaluacion=dato.evaluacion
+        )
+        if dato.accion is AccionBoton.RECONSULTAR:
+            return self._reconsulta(actualizacion, evento, tienda, instante)
+        if dato.accion is AccionBoton.REGISTRAR_VISITA:
+            if not self._repo.registrar_evento_bot(evento):  # type: ignore[attr-defined]
+                return False
+            self._contestar(actualizacion, None)
+            self._mandar(
+                mensaje_pedir_visita(tienda, desarrollo=self._desarrollo),
+                teclado_visita(dato.evaluacion, self._firma),
+            )
+            _log.info("bot: registrar visita pedida")
+            return True
+        return self._visita(actualizacion, evento, dato, tienda, instante)
+
+    # --- Internos ---------------------------------------------------------------------
+
+    def _tienda(self, dato: DatoBoton) -> str | None:
+        """La tienda de la evaluación, si es de tienda física o recoger en tienda."""
+        from oip.evaluacion.contexto import RegistroEvaluacion
+
+        registro = self._repo.base.leer_evaluacion(dato.evaluacion)  # type: ignore[attr-defined]
+        if not isinstance(registro, RegistroEvaluacion):
+            return None
+        observacion = registro.entrada.oferta.observacion
+        if observacion.purchase_mode not in _CON_TIENDA or not observacion.store_code:
+            return None
+        return observacion.store_code
+
+    def _invalido(self, actualizacion: Actualizacion, evento: EventoBot) -> bool:
+        evento = dataclasses.replace(evento, accion=AccionBot.DATO_INVALIDO)
+        if not self._repo.registrar_evento_bot(evento):  # type: ignore[attr-defined]
+            return False
+        _log.warning("bot: botón con un dato no reconocido, ignorado")
+        self._contestar(actualizacion, mensaje_boton_invalido())
+        return True
+
+    def _reconsulta(
+        self, actualizacion: Actualizacion, evento: EventoBot, tienda: str, instante: dt.datetime
+    ) -> bool:
+        if not self._repo.registrar_evento_bot(evento):  # type: ignore[attr-defined]
+            return False
+        self._contestar(actualizacion, "Re-consultando…")
+        guardadas = self._reconsultar(tienda, instante)
+        confirmadas = sum(1 for g in guardadas if getattr(g, "ok", False))
+        self._mandar(
+            mensaje_reconsulta(
+                tienda, confirmadas, len(guardadas) - confirmadas, desarrollo=self._desarrollo
+            )
+        )
+        _log.info("bot: re-consulta pedida (%d publicaciones)", len(guardadas))
+        return True
+
+    def _visita(
+        self,
+        actualizacion: Actualizacion,
+        evento: EventoBot,
+        dato: DatoBoton,
+        tienda: str,
+        instante: dt.datetime,
+    ) -> bool:
+        from oip.entradas._comun import RegistroInvalido
+
+        try:
+            carga, visita = self._captura(dato, tienda, instante)
+        except RegistroInvalido:
+            # No debería pasar (los campos los arma el bot); se trata como un dato inválido.
+            return self._invalido(actualizacion, evento)
+        if not self._repo.guardar_visita_del_bot(evento, carga, visita):  # type: ignore[attr-defined]
+            return False
+        self._contestar(actualizacion, "Visita registrada")
+        self._mandar(mensaje_visita_registrada(tienda, dato.accion, desarrollo=self._desarrollo))
+        _log.info("bot: visita registrada")
+        return True
+
+    def _captura(
+        self, dato: DatoBoton, tienda: str, instante: dt.datetime
+    ) -> tuple[Carga, CapturaNueva]:
+        """La captura ``store_visit`` y su carga, con el mismo validador y la misma huella que
+        una captura por archivo (CMP-06, cargador §5)."""
+        from oip.entradas.capturas import leer_captura, motivo_de_rechazo
+        from oip.entradas.cargador import dia_de_carga, huella_captura
+        from oip.persistencia.repositorios import CapturaNueva, Carga
+
+        version = self._repo.base.version_configuracion_activa(instante)  # type: ignore[attr-defined]
+        if version is None:
+            raise ValueError("no hay una versión de configuración activa")
+        configuracion = version.configuracion.contenido
+        visitada = instante.replace(second=0, microsecond=0)
+        captura = leer_captura(
+            TipoRegistro.STORE_VISIT,
+            {
+                "storeCode": tienda,
+                "evaluationId": str(dato.evaluacion),
+                "result": _RESULTADO[dato.accion],
+                "visitedAt": visitada.isoformat(),
+            },
+            zona=configuracion.general.timezone,
+            dia_de_carga=dia_de_carga(instante, configuracion),
+        )
+        if motivo_de_rechazo(captura) is not None:  # pragma: no cover - la visita no tiene precio
+            raise ValueError("visita rechazada")
+        huella = huella_captura(TipoRegistro.STORE_VISIT, captura)
+        carga = Carga(
+            id=self._nuevo_id(),
+            archivo=ORIGEN_TELEGRAM,
+            sha256_archivo=huella,
+            formato="jsonl",
+            iniciada_en=instante,
+            id_version_configuracion=version.id,
+        )
+        visita = CapturaNueva(
+            id=self._nuevo_id(),
+            captura=captura,
+            huella=huella,
+            id_carga=carga.id,
+            capturada_en=instante,
+        )
+        return carga, visita
+
+    def _contestar(self, actualizacion: Actualizacion, texto: str | None) -> None:
+        if actualizacion.id_callback:
+            self._emisor.responder_boton(actualizacion.id_callback, texto)
+
+    def _mandar(self, html: str, teclado: Sequence[FilaTeclado] | None = None) -> None:
+        from oip.avisos.telegram import Boton
+
+        botones = (
+            None
+            if not teclado
+            else tuple(tuple(Boton(texto, dato) for texto, dato in fila) for fila in teclado)
+        )
+        envio = self._emisor.enviar(html, botones)
+        if not getattr(envio, "entregado", False):
+            _log.warning(
+                "bot: la respuesta no se entregó (%s)", getattr(envio, "codigo_error", None)
             )

@@ -38,7 +38,13 @@ from oip.persistencia.avisos.protocolo import (
     ReConsultaGuardada,
     ViajeGuardado,
 )
-from oip.persistencia.repositorios import ErrorDeIntegridad, RepositorioMemoria
+from oip.persistencia.repositorios import (
+    CapturaNueva,
+    Carga,
+    ErrorDeIntegridad,
+    ReporteCarga,
+    RepositorioMemoria,
+)
 from oip.persistencia.repositorios._checks import _compilar
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
 from oip.persistencia.vigente import vigentes_en_memoria
@@ -389,3 +395,26 @@ class RepositorioAvisosMemoria:
     def eventos_bot(self) -> tuple[EventoBot, ...]:
         filas = sorted(self._de(tablas.bot_event), key=lambda f: f["update_id"])
         return tuple(_filas.evento_bot_de_fila(f) for f in filas)
+
+    def guardar_visita_del_bot(self, evento: EventoBot, carga: Carga, visita: CapturaNueva) -> bool:
+        fila = _filas.fila_evento_bot(evento)
+        exigir_tipo(carga, Carga, "carga")
+        exigir_tipo(visita, CapturaNueva, "visita")
+        if visita.id_carga != carga.id:
+            raise ValueError("visita: debe ser de la carga que se guarda")
+        if (fila["update_id"],) in self._filas[tablas.bot_event.name]:
+            return False
+        self._base.iniciar_carga(carga)
+        nueva = self._base.guardar_captura(visita)
+        self._base.terminar_carga(
+            carga.id,
+            ReporteCarga(
+                terminada_en=carga.iniciada_en,
+                cargados=int(nueva),
+                rechazados=0,
+                duplicados=int(not nueva),
+                rechazados_por_motivo={},
+            ),
+        )
+        self._escribir((tablas.bot_event, fila, False))
+        return True

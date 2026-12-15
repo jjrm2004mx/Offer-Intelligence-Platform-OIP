@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from oip.catalogos import Confianza, EstadoDisponibilidad, Nivel, Zona
     from oip.configuracion import Configuracion
     from oip.evaluacion.contexto import RegistroEvaluacion
+    from oip.persistencia.repositorios import CapturaNueva, Carga
     from oip.registros.historial import Visita
     from oip.viajes.rutas import MotivoNoIr, Recomendacion
 
@@ -367,4 +368,12 @@ class RepositorioAvisos(Protocol):
 
     def eventos_bot(self) -> tuple[EventoBot, ...]:
         """Todos los eventos, en orden de ``update_id``."""
+        ...
+
+    def guardar_visita_del_bot(self, evento: EventoBot, carga: Carga, visita: CapturaNueva) -> bool:
+        """Una visita registrada con un botón (T63), en **una** transacción: el evento de
+        TAB-20, la carga ``load_run`` de origen telegram (ya terminada, con 1 cargada o 1
+        duplicada) y la captura ``store_visit``, como una captura por archivo. Si ese
+        ``update_id`` ya estaba, devuelve ``False`` sin escribir nada; una visita con la misma
+        huella que otra ya guardada cuenta como duplicada y no se repite."""
         ...

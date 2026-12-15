@@ -41,7 +41,14 @@ from oip.persistencia.avisos.protocolo import (
     ReConsultaGuardada,
     ViajeGuardado,
 )
-from oip.persistencia.repositorios import ErrorRepositorio, RepositorioPostgres
+from oip.persistencia.repositorios import (
+    CapturaNueva,
+    Carga,
+    ErrorRepositorio,
+    ReporteCarga,
+    RepositorioPostgres,
+)
+from oip.persistencia.repositorios import _filas as _filas_b
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
 from oip.persistencia.repositorios.conexion import traducir_error
 from oip.persistencia.vigente import consulta_vigentes
@@ -437,3 +444,44 @@ class RepositorioAvisosPostgres:
     def eventos_bot(self) -> tuple[EventoBot, ...]:
         filas = self._correr(lambda c: _leer(c, _B, orden=(_B.c.update_id,)))
         return tuple(_filas.evento_bot_de_fila(f) for f in filas)
+
+    def guardar_visita_del_bot(self, evento: EventoBot, carga: Carga, visita: CapturaNueva) -> bool:
+        """Solo ``INSERT`` (MIG-0008: ``oip_avisos`` no tiene ``UPDATE`` en ``load_run`` ni en
+        ``store_visit``): la carga se inserta ya terminada."""
+        fila_evento = _filas.fila_evento_bot(evento)
+        exigir_tipo(carga, Carga, "carga")
+        exigir_tipo(visita, CapturaNueva, "visita")
+        if visita.id_carga != carga.id or visita.producto is not None or visita.identificadores:
+            raise ValueError("visita: de la carga que se guarda, sin producto nuevo")
+        tabla, fila_visita = _filas_b.fila_captura(visita)
+        if tabla is not _SV:
+            raise ValueError("visita: se esperaba una captura store_visit")
+        inicio = _filas_b.fila_carga(carga)
+
+        def tx(c: Connection) -> bool:
+            consulta = (
+                pg_insert(_B)
+                .values(**fila_evento)
+                .on_conflict_do_nothing(index_elements=[_B.c.update_id])
+            )
+            if c.execute(consulta).rowcount != 1:
+                return False
+            duplicada = (
+                c.execute(
+                    select(_SV.c.id).where(_SV.c.idempotency_key == fila_visita["idempotency_key"])
+                ).first()
+                is not None
+            )
+            reporte = ReporteCarga(
+                terminada_en=carga.iniciada_en,
+                cargados=int(not duplicada),
+                rechazados=0,
+                duplicados=int(duplicada),
+                rechazados_por_motivo={},
+            )
+            _insertar(c, tablas_b.load_run, {**inicio, **_filas_b.cambios_reporte(inicio, reporte)})
+            if not duplicada:
+                _insertar(c, _SV, fila_visita)
+            return True
+
+        return self._correr(tx)

@@ -20,6 +20,10 @@ actualizaciones con sondeo largo (``timeout`` 50 s; solo ``message`` y ``callbac
 devuelve una ``Recepcion`` con cada una ya leída (``Actualizacion``) o el código corto de la
 falla, igual que ``enviar``: nunca lanza por la red y no registra el texto, el
 ``callback_data`` ni el ``chat_id``. Una actualización sin ``update_id`` entero se descarta.
+
+``EmisorTelegram.responder_boton(id_callback, texto)`` (bot, T63) contesta un botón con
+``answerCallbackQuery`` (quita el reloj de espera del botón y muestra un texto corto): devuelve
+``True`` o ``False`` y nunca lanza por la red.
 """
 
 import json
@@ -63,6 +67,8 @@ _LIMITE_RESPUESTA_BOT = 4_000_000
 #: ``update_id`` cabe en el ``bigint`` de TAB-20.
 _MAX_UPDATE_ID = 2**63 - 1
 _LIMITE_DATO_BOTON = 64
+#: Telegram admite hasta 200 caracteres en el texto de ``answerCallbackQuery``.
+_LIMITE_RESPUESTA_BOTON = 200
 #: Lo único que el bot pide a ``getUpdates`` (design.md §9; T62).
 _ACTUALIZACIONES = ("message", "callback_query")
 # Formato de los tokens de BotFather: "<id del bot>:<secreto de [A-Za-z0-9_-]>" (hoy el secreto
@@ -336,6 +342,44 @@ class EmisorTelegram:
         _log.info("aviso entregado a Telegram")
         return envio
 
+    def responder_boton(self, id_callback: str, texto: str | None = None) -> bool:
+        """``answerCallbackQuery`` (bot, T63): ``True`` si Telegram lo aceptó. Nunca lanza por la
+        red; una falla se registra solo con su código corto."""
+        cuerpo_solicitud = _respuesta_boton(id_callback, texto)
+        # URL fija https (URL_BASE): S310 no aplica.
+        solicitud = urllib.request.Request(  # noqa: S310
+            f"{URL_BASE}/bot{self._token}/answerCallbackQuery",
+            data=json.dumps(cuerpo_solicitud, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        codigo: CodigoFalla | None = None
+        cuerpo: object = None
+        try:
+            with self._abrir(solicitud, timeout=self._tiempo_limite) as respuesta:
+                estado = getattr(respuesta, "status", None)
+                if estado != 200:
+                    codigo = (
+                        _codigo_http(estado) if isinstance(estado, int) else CodigoFalla.RESPUESTA
+                    )
+                else:
+                    crudo = respuesta.read(_LIMITE_RESPUESTA + 1)
+                    if not isinstance(crudo, bytes) or len(crudo) > _LIMITE_RESPUESTA:
+                        codigo = CodigoFalla.RESPUESTA
+                    else:
+                        cuerpo = json.loads(crudo)
+        except urllib.error.HTTPError as error:
+            codigo = _codigo_http(error.code)  # su ``url`` lleva el token: no se usa
+            error.close()
+        except Exception as error:  # noqa: BLE001 - toda falla es un código corto, sin texto
+            codigo = CodigoFalla.TIEMPO if _es_tiempo(error) else _codigo_red(error)
+        if codigo is None and (not isinstance(cuerpo, dict) or cuerpo.get("ok") is not True):
+            codigo = CodigoFalla.RESPUESTA
+        if codigo is not None:
+            _log.warning("answerCallbackQuery fallido: %s", codigo.value)
+            return False
+        return True
+
     def recibir(
         self,
         desplazamiento: int | None,
@@ -398,6 +442,17 @@ class EmisorTelegram:
                 "getUpdates: %d actualizaciones sin update_id", len(leidas) - len(actualizaciones)
             )
         return Recepcion(ok=True, actualizaciones=actualizaciones)
+
+
+def _respuesta_boton(id_callback: object, texto: object) -> dict[str, object]:
+    if not isinstance(id_callback, str) or not id_callback or len(id_callback) > 64:
+        raise ValueError("id_callback: se esperaba el id del botón (callback_query.id)")
+    cuerpo: dict[str, object] = {"callback_query_id": id_callback}
+    if texto is not None:
+        if not isinstance(texto, str) or not texto.strip():
+            raise ValueError("texto: se esperaba un texto no vacío o None")
+        cuerpo["text"] = texto[:_LIMITE_RESPUESTA_BOTON]
+    return cuerpo
 
 
 def _exigir_desplazamiento(
@@ -512,6 +567,8 @@ class EmisorFalso:
             self._recepciones.append(llegan)
         self._sin_confirmar: dict[int, Actualizacion] = {}
         self.pedidos: list[tuple[int | None, int]] = []
+        #: Cada ``responder_boton`` (bot, T63): ``(id_callback, texto)``.
+        self.respuestas: list[tuple[str, str | None]] = []
 
     @property
     def pendientes(self) -> int:
@@ -528,6 +585,11 @@ class EmisorFalso:
         if paso is True:
             return Envio(entregado=True, instante=instante, id_mensaje=len(self.enviados))
         return Envio(entregado=False, instante=instante, codigo_error=paso)
+
+    def responder_boton(self, id_callback: str, texto: str | None = None) -> bool:
+        cuerpo = _respuesta_boton(id_callback, texto)
+        self.respuestas.append((id_callback, cuerpo.get("text")))  # type: ignore[arg-type]
+        return True
 
     def recibir(
         self,
