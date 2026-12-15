@@ -21,13 +21,33 @@ from dataclasses import dataclass
 from enum import StrEnum
 from uuid import UUID
 
-__all__ = ["LARGO_DATO", "AccionBoton", "DatoBoton", "FirmaBotones"]
+__all__ = ["LARGO_DATO", "AccionBoton", "Boton", "DatoBoton", "FirmaBotones"]
 
 _CONTEXTO = b"oip-bot/callback_data/v1"
 _LARGO_ID = 22  # 16 bytes en base64url sin relleno
 _BYTES_FIRMA = 12  # 96 bits
 _LARGO_FIRMA = 16  # 12 bytes en base64url
 LARGO_DATO = 1 + _LARGO_ID + _LARGO_FIRMA
+#: Telegram admite hasta 64 bytes de ``callback_data``.
+_LIMITE_DATO_BOTON = 64
+
+
+@dataclass(frozen=True)
+class Boton:
+    """Botón en línea (``inline_keyboard``); ``dato`` es el ``callback_data`` que lee el bot.
+    Vive aquí (T63) para que el bot lo use sin importar el cliente de Telegram, que lo
+    reexporta (``oip.avisos.telegram.Boton``)."""
+
+    texto: str
+    dato: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.texto, str) or not self.texto.strip():
+            raise ValueError("Boton.texto: se esperaba un texto no vacío")
+        if not isinstance(self.dato, str) or not self.dato:
+            raise ValueError("Boton.dato: se esperaba un texto no vacío")
+        if len(self.dato.encode("utf-8")) > _LIMITE_DATO_BOTON:
+            raise ValueError(f"Boton.dato: a lo más {_LIMITE_DATO_BOTON} bytes (Telegram)")
 
 
 class AccionBoton(StrEnum):

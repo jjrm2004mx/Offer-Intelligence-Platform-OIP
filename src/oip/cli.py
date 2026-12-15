@@ -49,7 +49,9 @@
   avisos correr``: esquema "2" y ``chat_id`` distinto de 0, si no sale con 2), conecta como
   ``oip_avisos`` con ``OIP_DATABASE_URL`` y el secreto ``oip_avisos_password``, y recibe con el
   token del secreto ``oip_telegram_token``. Una falla de Telegram espera y reintenta sin
-  avanzar; una falla de la base sale con 1 (systemd lo reinicia y retoma desde TAB-20).
+  avanzar; una falla de la base sale con 1 (systemd lo reinicia y retoma desde TAB-20). Atiende
+  los botones de los avisos (T63): "Registrar visita" guarda una captura ``store_visit`` de
+  origen ``telegram`` y "Re-consultar tienda" hace lo de ``oip viaje reconsultar``.
 - ``oip viaje reconsultar --tienda <código>``: re-consulta las publicaciones vigentes de esa
   tienda con viaje "ir" (C8; sin parte A, siempre falla) y guarda el resultado (TAB-18); el
   siguiente ``tick`` lo toma.
@@ -500,14 +502,19 @@ def _bot(
     dormir: Callable[[float], None],
     vueltas: int | None,
 ) -> int:
-    """``oip bot correr`` (CMP-57; T62)."""
-    from oip.avisos.bot import Bot
+    """``oip bot correr`` (CMP-57; T62). Con el secreto del token, atiende los botones de los
+    avisos (T63): visitas como ``store_visit`` y re-consultas con ``Servicio.reconsultar``."""
+    from oip.avisos.bot import AtencionBotones, Bot
+    from oip.avisos.servicio import Servicio
     from oip.avisos.telegram import ErrorTelegram
     from oip.persistencia.repositorios import ErrorDeConexion
+    from oip.viajes.reconsulta import ReConsultaSinParteA
 
     try:
         configuracion = _configuracion_de_avisos(entorno)
+        ajustes = _ajustes_de_avisos(entorno, con_tablero=False)
         emisor = fabrica_emisor(configuracion, secretos)
+        firma = _firma_de_botones(secretos)
         repo = fabrica_avisos(entorno, secretos)
     except _ErrorDeArranque as error:
         print(f"oip: {error}", file=errores)
@@ -516,7 +523,26 @@ def _bot(
         print(f"oip: {error}", file=errores)  # sin el token, la URL ni la contraseña
         return 1
     try:
-        bot = Bot(emisor, repo, configuracion)  # type: ignore[arg-type]
+        botones = None
+        if firma is not None:
+            servicio = Servicio(
+                repo.base,  # type: ignore[attr-defined]
+                repo,
+                configuracion,
+                _SinEmisor(),  # type: ignore[arg-type]
+                ReConsultaSinParteA(),
+                configuracion.general.timezone,
+                url_tablero=str(ajustes["url"]),
+                desarrollo=bool(ajustes["desarrollo"]),
+            )
+            botones = AtencionBotones(
+                firma,
+                emisor,  # type: ignore[arg-type]
+                repo,
+                servicio.reconsultar,
+                desarrollo=bool(ajustes["desarrollo"]),
+            )
+        bot = Bot(emisor, repo, configuracion, botones=botones)  # type: ignore[arg-type]
         bot.correr(reloj, dormir=dormir, vueltas=vueltas)
         return 0
     except ErrorRepositorio as error:

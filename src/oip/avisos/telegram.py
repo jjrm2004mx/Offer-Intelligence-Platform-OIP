@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Protocol
 
 from oip.avisos.bot import ESPERA_S, Actualizacion, Recepcion, TipoActualizacion
+from oip.avisos.botones import Boton
 
 __all__ = [
     "RUTA_TOKEN",
@@ -66,7 +67,6 @@ LIMITE_ACTUALIZACIONES = 10
 _LIMITE_RESPUESTA_BOT = 4_000_000
 #: ``update_id`` cabe en el ``bigint`` de TAB-20.
 _MAX_UPDATE_ID = 2**63 - 1
-_LIMITE_DATO_BOTON = 64
 #: Telegram admite hasta 200 caracteres en el texto de ``answerCallbackQuery``.
 _LIMITE_RESPUESTA_BOTON = 200
 #: Lo único que el bot pide a ``getUpdates`` (design.md §9; T62).
@@ -111,22 +111,6 @@ class Envio:
             raise ValueError("codigo_error: solo y siempre en un envío fallido")
         if self.codigo_error is not None and not isinstance(self.codigo_error, CodigoFalla):
             raise ValueError("codigo_error: se esperaba un CodigoFalla")
-
-
-@dataclass(frozen=True)
-class Boton:
-    """Botón en línea (``inline_keyboard``); ``dato`` es el ``callback_data`` que lee el bot."""
-
-    texto: str
-    dato: str
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.texto, str) or not self.texto.strip():
-            raise ValueError("Boton.texto: se esperaba un texto no vacío")
-        if not isinstance(self.dato, str) or not self.dato:
-            raise ValueError("Boton.dato: se esperaba un texto no vacío")
-        if len(self.dato.encode("utf-8")) > _LIMITE_DATO_BOTON:
-            raise ValueError(f"Boton.dato: a lo más {_LIMITE_DATO_BOTON} bytes (Telegram)")
 
 
 Botones = Sequence[Sequence[Boton]]

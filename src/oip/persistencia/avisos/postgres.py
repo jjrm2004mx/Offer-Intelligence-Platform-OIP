@@ -51,6 +51,7 @@ from oip.persistencia.repositorios import (
 from oip.persistencia.repositorios import _filas as _filas_b
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
 from oip.persistencia.repositorios.conexion import traducir_error
+from oip.persistencia.repositorios.postgres import _insertar as _insertar_b
 from oip.persistencia.vigente import consulta_vigentes
 from oip.registros.historial import Visita
 
@@ -463,8 +464,9 @@ class RepositorioAvisosPostgres:
                 pg_insert(_B)
                 .values(**fila_evento)
                 .on_conflict_do_nothing(index_elements=[_B.c.update_id])
+                .returning(_B.c.update_id)
             )
-            if c.execute(consulta).rowcount != 1:
+            if c.execute(consulta).first() is None:
                 return False
             duplicada = (
                 c.execute(
@@ -479,9 +481,11 @@ class RepositorioAvisosPostgres:
                 duplicados=int(duplicada),
                 rechazados_por_motivo={},
             )
-            _insertar(c, tablas_b.load_run, {**inicio, **_filas_b.cambios_reporte(inicio, reporte)})
+            # Con el ``_insertar`` de la parte B: ``rejected_by_reason`` es jsonb.
+            fila_carga = {**inicio, **_filas_b.cambios_reporte(inicio, reporte)}
+            _insertar_b(c, tablas_b.load_run, fila_carga)
             if not duplicada:
-                _insertar(c, _SV, fila_visita)
+                _insertar_b(c, _SV, fila_visita)
             return True
 
         return self._correr(tx)

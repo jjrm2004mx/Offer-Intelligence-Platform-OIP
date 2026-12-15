@@ -280,8 +280,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T62, T51. **Estimación:** 7 h.
 - **DoD:** común; revisión independiente (seguridad).
 
-- [ ] 63.1 Agregar los botones a los avisos y verificar el teclado y la firma
-- [ ] 63.2 Procesar cada botón como captura o re-consulta y verificar C8 y C9 por el bot
+- [x] 63.1 Agregar los botones a los avisos y verificar el teclado y la firma
+- [x] 63.2 Procesar cada botón como captura o re-consulta y verificar C8 y C9 por el bot
 
 ## Matriz de cobertura
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import io
 import json
 import pickle
 from uuid import UUID
@@ -346,6 +347,7 @@ class Escena:
             id=self.n if update_id is None else update_id,
             tipo=TipoActualizacion.BOTON,
             chat_id=chat,
+            desde=chat,
             id_callback=f"cb-{self.n}",
             dato=dato,
             id_mensaje=7,
@@ -730,3 +732,76 @@ def test_responder_boton_recorta_el_texto_a_200():
     emisor = EmisorFalso([])
     emisor.responder_boton("cb", "x" * 300)
     assert emisor.respuestas == [("cb", "x" * 200)]
+
+
+# --- CLI: oip avisos tick y oip bot correr con el mismo token ------------------------------
+
+
+def test_cli_el_aviso_lleva_el_teclado_y_el_bot_registra_la_visita(tmp_path):
+    from oip import cli
+
+    ruta = tmp_path / "oip-config.yaml"
+    ruta.write_text(t59._texto_config(), encoding="utf-8")
+    entorno = {
+        "OIP_CONFIG": str(ruta),
+        "OIP_AVISOS_URL_TABLERO": t59.URL,
+        "OIP_AVISOS_DESDE": (t59.T - t59.HORA).isoformat(),
+    }
+    secretos = tmp_path / "secretos"
+    secretos.mkdir()
+    (secretos / "oip_telegram_token").write_text(TOKEN + "\n", encoding="utf-8")
+    d = t59.Datos()
+    b1 = d.evaluar(t59.T - 5 * t59.MIN)
+    avisos = RepositorioAvisosMemoria(d.repo)
+    reloj = t59.Reloj(t59.T)
+    emisor = EmisorFalso([True] * 5, reloj=reloj)
+
+    def oip(argv, **extra):
+        return cli.main(
+            argv,
+            entorno=entorno,
+            reloj=reloj,
+            repositorio_avisos=lambda _e, _s: avisos,
+            emisor=lambda _c, _s: emisor,
+            secretos=secretos,
+            salida=io.StringIO(),
+            **extra,
+        )
+
+    assert oip(["avisos", "tick"]) == 0
+    ((_, botones),) = emisor.enviados
+    ((_, registrar),) = botones
+    assert FIRMA.leer(registrar.dato) == DatoBoton(AccionBoton.REGISTRAR_VISITA, b1)
+    encontrado = FIRMA.firmar(DatoBoton(AccionBoton.FOUND, b1))
+    emisor_bot = EmisorFalso(
+        [True] * 5,
+        reloj=reloj,
+        recepciones=[
+            [
+                Actualizacion(
+                    id=1,
+                    tipo=TipoActualizacion.BOTON,
+                    chat_id=CHAT,
+                    desde=CHAT,
+                    id_callback="cb-1",
+                    dato=encontrado,
+                    id_mensaje=1,
+                )
+            ]
+        ],
+    )
+    emisor = emisor_bot
+    reloj.ahora = t59.T + 2 * t59.MIN
+    assert oip(["bot", "correr"], vueltas=1) == 0
+    assert _visitas(avisos) == [("found", t59.T + 2 * t59.MIN)]
+    assert emisor_bot.enviados == [("✅ Visita registrada · tp-cv: Encontrado", None)]
+
+
+def test_cli_la_firma_sale_del_secreto_del_token(tmp_path):
+    from oip import cli
+
+    assert cli._firma_de_botones(tmp_path) is None  # noqa: SLF001 - sin el secreto, sin teclado
+    (tmp_path / "oip_telegram_token").write_text(TOKEN, encoding="utf-8")
+    firma = cli._firma_de_botones(tmp_path)  # noqa: SLF001
+    dato = FIRMA.firmar(DatoBoton(AccionBoton.FOUND, EVAL))
+    assert firma.leer(dato) == DatoBoton(AccionBoton.FOUND, EVAL)

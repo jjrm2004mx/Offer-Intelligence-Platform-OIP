@@ -27,8 +27,7 @@ texto, sin ``callback_data`` y sin el ``chat_id`` ajeno.
   ``kind = BOTON`` y sin acción.
 
 Este módulo no tiene red ni reloj propios (el reloj y la espera se inyectan) y no importa el
-cliente de Telegram al cargarse (``telegram`` importa este módulo): recibe un ``Receptor`` y,
-para los botones, un ``Contestador``.
+cliente de Telegram: recibe un ``Receptor`` y, para los botones, un ``Contestador``.
 """
 
 from __future__ import annotations
@@ -43,7 +42,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from uuid import UUID, uuid4
 
-from oip.avisos.botones import AccionBoton, DatoBoton, FirmaBotones
+from oip.avisos.botones import AccionBoton, Boton, DatoBoton, FirmaBotones
 from oip.avisos.mensajes import (
     FilaTeclado,
     mensaje_boton_invalido,
@@ -603,8 +602,6 @@ class AtencionBotones:
             self._emisor.responder_boton(actualizacion.id_callback, texto)
 
     def _mandar(self, html: str, teclado: Sequence[FilaTeclado] | None = None) -> None:
-        from oip.avisos.telegram import Boton
-
         botones = (
             None
             if not teclado
