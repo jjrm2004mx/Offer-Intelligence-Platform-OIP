@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from oip.catalogos import Resultado
+from oip.lectura.desglose import desglose
 from oip.lectura.modelos import DetalleEvaluacion
 from oip.web.api import _existe, _uuid
 from oip.web.vistas._comun import (
@@ -38,6 +39,9 @@ def detalle(solicitud: Request, id_texto: str) -> Response:
         and modelo.canal_elegido is not None
         and modelo.canal_del_nivel.codigo != modelo.canal_elegido.codigo
     )
+    rechazada = modelo.resultado.codigo == Resultado.RECHAZADA_VALIDACION.value
+    # DEC-340: el desglose se recalcula de la entrada; una falla del puerto es un 500 normal.
+    cifras = None if rechazada else desglose(consultas.entrada(id_), modelo)
     # Los enlaces a otras evaluaciones conservan el instante que se pidió.
     sufijo = f"?{urlencode({'al': parametros.uno('al')})}" if al is not None else ""
     return _responder(
@@ -45,7 +49,8 @@ def detalle(solicitud: Request, id_texto: str) -> Response:
         "detalle.html",
         activa="",
         d=modelo,
-        rechazada=modelo.resultado.codigo == Resultado.RECHAZADA_VALIDACION.value,
+        rechazada=rechazada,
+        desglose=cifras,
         elegido_visible=modelo.resultado.codigo in _CON_CANAL_ELEGIDO,
         mezcla=mezcla,
         enlace=enlace_seguro(modelo.enlace_comercio),

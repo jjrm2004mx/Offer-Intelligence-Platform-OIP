@@ -8,6 +8,18 @@
 {% macro fila(concepto, valor) %}
 <dt>{{ concepto }}</dt><dd>{{ valor }}</dd>
 {% endmacro %}
+{% macro parte(concepto, monto) %}
+<dt>{{ concepto }}</dt><dd class="num">{{ monto.texto }}</dd>
+{% endmacro %}
+{% macro total(concepto, monto) %}
+<dt class="desglose-total data-strong">{{ concepto }}</dt><dd class="desglose-total num data-strong">{{ monto.texto }}</dd>
+{% endmacro %}
+{% macro costo(titulo, c) %}
+<dl class="desglose" aria-label="{{ titulo }}">
+{% for p in c.partes %}{{ parte(p.concepto, p.monto) }}{% endfor %}
+{{ total(titulo, c.total) }}
+</dl>
+{% endmacro %}
 {% block contenido %}
 <a class="migas" href="/oportunidades">Volver a {{ titulos["oportunidades"] }}</a>
 {% if rechazada %}
@@ -122,6 +134,32 @@
 <p class="data">Mejor nivel: {{ d.canal_del_nivel.texto }}</p>
 </div>
 {% endif %}
+</section>
+{% endif %}
+
+{% if desglose %}
+<section class="tarjeta" aria-labelledby="desglose">
+<h2 class="eyebrow" id="desglose">Desglose del margen</h2>
+<p class="body-sm">Recalculado con la configuración de esta evaluación; solo se muestra si cuadra con lo guardado.</p>
+{% if desglose.compra %}
+<h3>Costo de compra</h3>
+{{ costo("Costo de compra", desglose.compra) }}
+{% endif %}
+{% for c in desglose.canales %}
+<h3>{{ c.canal.texto }}</h3>
+{% if c.costo_venta %}{{ costo("Costo de venta", c.costo_venta) }}{% endif %}
+{% if c.margen %}
+<dl class="desglose" aria-label="Margen">
+{{ parte("Precio de venta", c.margen.precio_venta) }}
+{{ parte("− Costo de venta", c.margen.costo_venta) }}
+{{ parte("− Costo de compra", c.margen.costo_compra) }}
+{{ total("= Margen neto", c.margen.margen_neto) }}
+{{ parte("− Devoluciones", c.margen.devoluciones) }}
+{{ parte("− Castigo por baja", c.margen.castigo) }}
+{{ total("= Margen ajustado", c.margen.margen_ajustado) }}
+</dl>
+{% endif %}
+{% endfor %}
 </section>
 {% endif %}
 

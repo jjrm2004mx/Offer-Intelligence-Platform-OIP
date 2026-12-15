@@ -228,8 +228,8 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **Depende de:** T43. **Estimación:** 5 h.
 - **DoD:** común; revisión independiente por mostrar dinero recalculado.
 
-- [ ] 46.1 Implementar `desglose.py` y verificar B1, B2 y el caso que no cuadra
-- [ ] 46.2 Mostrar el desglose en el Detalle y en la API y verificar sus pruebas de vista
+- [x] 46.1 Implementar `desglose.py` y verificar B1, B2 y el caso que no cuadra
+- [x] 46.2 Mostrar el desglose en el Detalle y en la API y verificar sus pruebas de vista
 
 ## 47. T47 — Artículos: lectura y API (`api-y-acceso`; DEC-341)
 
