@@ -553,6 +553,40 @@ def rechazos(solicitud: Request, id_texto: str) -> Response:
     )
 
 
+# --- Viajes y avisos (T60; CTR-19) -------------------------------------------------------------
+
+_ESTADOS_DE_AVISO = frozenset({"no_entregado"})
+
+
+@router.get("/viajes")
+def viajes(solicitud: Request) -> Response:
+    parametros = _Parametros(solicitud, _SOLO_AL)
+    al = parametros.al(solicitud)
+    dato = _consultas(solicitud).viajes(al)
+    return _json({"al": a_json(al), **a_json(dato)})
+
+
+@router.get("/avisos")
+def avisos(solicitud: Request) -> Response:
+    """Hoy solo ``estado=no_entregado`` (obligatorio): los mensajes que agotaron sus reintentos
+    (S-32; C11). Otro estado es ``400``."""
+    parametros = _Parametros(solicitud, frozenset({"estado", "al"}))
+    estado = parametros.uno("estado")
+    if estado not in _ESTADOS_DE_AVISO:
+        raise FiltroInvalido("estado", "debe ser no_entregado")
+    al = parametros.al(solicitud)
+    filas = _consultas(solicitud).avisos_no_entregados(al)
+    return _json({"al": a_json(al), "estado": estado, "filas": a_json(filas)})
+
+
+@router.get("/tiendas/avisos")
+def avisos_de_tienda(solicitud: Request) -> Response:
+    parametros = _Parametros(solicitud, _SOLO_AL)
+    al = parametros.al(solicitud)
+    filas = _consultas(solicitud).avisos_de_tienda(al)
+    return _json({"al": a_json(al), "filas": a_json(filas)})
+
+
 @router.get("/configuraciones/{id_texto}")
 def configuracion(solicitud: Request, id_texto: str) -> Response:
     _Parametros(solicitud, _NINGUNO)

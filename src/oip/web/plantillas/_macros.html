@@ -21,3 +21,16 @@
 </div>
 </fieldset>
 {%- endmacro %}
+
+{% macro insignia(codigo) -%}
+{%- if codigo -%}
+<span class="{{ clase(codigo) or 'ins ins-neutra' }}">{{ codigo.texto }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro oportunidad(o) -%}
+<a class="producto" href="/evaluaciones/{{ o.id }}">{{ o.producto }}</a>
+<span class="data-xs">{{ o.comercio.texto }}{% if o.sucursal %} · {{ o.sucursal }}{% endif %}</span>
+{%- if o.nivel %} {{ insignia(o.nivel) }}{% endif %}
+<span class="num">{{ t(o.ganancia) }}</span>
+{%- endmacro %}

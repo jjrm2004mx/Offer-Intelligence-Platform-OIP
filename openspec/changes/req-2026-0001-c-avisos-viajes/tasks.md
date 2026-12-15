@@ -232,8 +232,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T57, T59; T43 y T44 del primer cambio. **Estimación:** 8 h.
 - **DoD:** común.
 
-- [ ] 60.1 Agregar viajes, avisos y tiendas a la lectura y a la API y verificar la batería de contrato
-- [ ] 60.2 Agregar los bloques y las pantallas y verificar C11, C14 (b) y C15 (d) en pantalla
+- [x] 60.1 Agregar viajes, avisos y tiendas a la lectura y a la API y verificar la batería de contrato
+- [x] 60.2 Agregar los bloques y las pantallas y verificar C11, C14 (b) y C15 (d) en pantalla
 
 ## 61. T61 — `oip-avisos` en el servidor
 

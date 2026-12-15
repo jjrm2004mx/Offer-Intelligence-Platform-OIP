@@ -85,6 +85,8 @@ def test_la_navegacion_va_en_el_orden_del_mapa(cliente):
     assert re.findall(r">([^<]+)</a>", nav) == [
         "Oportunidades",
         "Artículos",
+        "Viajes",
+        "Tiendas",
         "Revisión manual",
         "Cargas",
     ]

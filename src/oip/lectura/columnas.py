@@ -184,6 +184,20 @@ def _grupo_de_revision(clave: str, encabezado: str) -> Columna:
     )
 
 
+def _grupo_de(clave: str, encabezado: str, subs: tuple[tuple[str, str], ...]) -> Columna:
+    """Un grupo que saca sus hojas de un atributo opcional de la fila (``viaje``, ``aviso``,
+    T60): sin él, todas sus celdas quedan vacías."""
+
+    def sub(atributo: str, texto: str) -> Columna:
+        def extraer(fila: Any) -> Any:
+            valor = getattr(fila, clave)
+            return None if valor is None else getattr(valor, atributo)
+
+        return Columna(f"{clave}_{atributo}", f"{encabezado} {texto}", extraer=extraer)
+
+    return Columna(clave, encabezado, tuple(sub(a, t) for a, t in subs))
+
+
 def _otros_motivos(fila: FilaRevision) -> tuple[Codigo, ...]:
     return tuple(m for m in fila.motivos if m != fila.motivo_principal)
 
@@ -207,6 +221,17 @@ COLUMNAS_EVALUACIONES: tuple[Columna, ...] = (
     _hoja("observada", "Observada"),
     _hoja("evaluada", "Evaluada"),
     _hoja("ya_no_recomendada", "Ya no recomendada"),
+    # T60 (CTR-19): estado de viaje y de aviso.
+    _grupo_de(
+        "viaje",
+        "Viaje",
+        (
+            ("recomendacion", "recomendación"),
+            ("motivo", "motivo"),
+            ("espera_hasta", "espera hasta"),
+        ),
+    ),
+    _grupo_de("aviso", "Aviso", (("decision", "decisión"), ("estado", "estado"))),
 )
 
 COLUMNAS_REVISION: tuple[Columna, ...] = (

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import insignia, oportunidad %}
+{% block titulo %}{{ titulos["viajes"] }}{% endblock %}
+{% block contenido %}
+<div class="cabecera-pantalla">
+<h1>{{ titulos["viajes"] }}</h1>
+</div>
+<section class="bloque" aria-labelledby="viajes-ir">
+<h2 id="viajes-ir">Ir</h2>
+{% for v in viajes %}
+<article class="tarjeta" data-viaje="{{ v.id }}">
+<h3>{{ v.tiendas | join(" · ") }}</h3>
+<div class="insignias">
+{{ insignia(v.zona) }}
+{% if v.confianza %}{{ insignia(v.confianza) }}{% endif %}
+{% if v.llamar %}<span class="ins ins-info">Llamar antes de ir</span>{% endif %}
+{% if v.sin_confirmar %}<span class="ins ins-aviso">{{ no_se_pudo_confirmar }}</span>{% endif %}
+</div>
+<dl class="desglose" aria-label="Viaje">
+<dt>Km (ida y vuelta)</dt><dd class="num">{{ v.km }}</dd>
+<dt>Horas</dt><dd class="num">{{ v.horas }}</dd>
+<dt>Ganancia de las oportunidades</dt><dd class="num">{{ v.ganancia_oportunidades.texto }}</dd>
+<dt>Costo del viaje</dt><dd class="num">{{ v.costo.texto }}</dd>
+<dt class="desglose-total data-strong">Ganancia del viaje</dt><dd class="desglose-total num data-strong">{{ v.ganancia.texto }}</dd>
+</dl>
+<ul class="lista-plana">
+{% for o in v.oportunidades %}
+<li>{{ oportunidad(o) }}</li>
+{% endfor %}
+</ul>
+<p class="data-xs">Calculado {{ v.calculado.texto }} <span class="relativo" title="{{ v.calculado.texto }}">{{ v.calculado.relativo }}</span></p>
+</article>
+{% else %}
+<p class="vacio">{{ sin_viajes }}</p>
+{% endfor %}
+</section>
+<section class="bloque" aria-labelledby="en-espera">
+<h2 id="en-espera">En espera</h2>
+{% if en_espera %}
+<div class="tabla">
+<table id="tabla-en-espera">
+<thead><tr><th scope="col" class="th">Oportunidad</th><th scope="col" class="th">Tienda</th><th scope="col" class="th">Confianza</th><th scope="col" class="th">Desde</th><th scope="col" class="th">Espera hasta</th></tr></thead>
+<tbody>
+{% for e in en_espera %}
+<tr>
+<td data-encabezado="Oportunidad">{{ oportunidad(e.oportunidad) }}</td>
+<td data-encabezado="Tienda">{{ e.tienda }}</td>
+<td data-encabezado="Confianza">{{ insignia(e.confianza) }}{% if e.sin_confirmar %} <span class="ins ins-aviso">{{ no_se_pudo_confirmar }}</span>{% endif %}</td>
+<td data-encabezado="Desde">{{ t(e.desde) }}</td>
+<td data-encabezado="Espera hasta">{{ e.espera_hasta.texto }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<p class="vacio">{{ sin_esperas }}</p>
+{% endif %}
+</section>
+{% endblock %}

@@ -36,6 +36,8 @@ from oip.lectura.filtros import (
 from oip.lectura.filtros import Pagina as PedidoDePagina
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
 from oip.lectura.modelos import (
+    AvisoDeTiendaLeido,
+    AvisoNoEntregado,
     CanalLeido,
     CapturasArticulo,
     ComparableLeido,
@@ -66,9 +68,13 @@ from oip.lectura.modelos import (
     SeriePrecios,
     TiendaLeida,
     VersionConfiguracionLeida,
+    Viajes,
 )
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
+from oip.persistencia.avisos import tablas as tablas_avisos
+from oip.persistencia.avisos.memoria import RepositorioAvisosMemoria
+from oip.persistencia.lectura import _avisos
 from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.repositorios import RegistroRechazo, RepositorioMemoria
 from oip.persistencia.vigente import vigentes_en_memoria
@@ -174,14 +180,23 @@ class _Vista:
 class ConsultasLecturaMemoria:
     """Implementa ``ConsultasLectura`` leyendo un ``RepositorioMemoria``. ``config`` es la
     configuración activa (PAR-02 da los comercios válidos de los filtros) y ``zona`` la de PAR-01
-    (nombre IANA o ``tzinfo``) para el texto de las fechas."""
+    (nombre IANA o ``tzinfo``) para el texto de las fechas. ``avisos`` es el repositorio de
+    avisos y viajes (TAB-13 a TAB-19, T60); sin él, no hay viajes ni avisos que leer."""
 
     def __init__(
-        self, repo: RepositorioMemoria, config: ConfiguracionVersionada, zona: str | tzinfo
+        self,
+        repo: RepositorioMemoria,
+        config: ConfiguracionVersionada,
+        zona: str | tzinfo,
+        *,
+        avisos: RepositorioAvisosMemoria | None = None,
     ) -> None:
         if not isinstance(repo, RepositorioMemoria):
             raise TypeError("repo: se esperaba un RepositorioMemoria")
+        if avisos is not None and not isinstance(avisos, RepositorioAvisosMemoria):
+            raise TypeError("avisos: se esperaba un RepositorioAvisosMemoria")
         self._repo = repo
+        self._avisos = avisos
         self._config = config
         self._zona = ZoneInfo(zona) if isinstance(zona, str) else zona
 
@@ -257,7 +272,7 @@ class ConsultasLecturaMemoria:
         elegidas.sort(key=lambda e: e["id"])
         for clave, descendente in reversed(orden.claves):
             elegidas = _ordenar(elegidas, lambda e, c=clave: self._clave(c, e, vista), descendente)
-        return [self._fila_evaluacion(e, vista) for e in elegidas]
+        return self._con_viaje_y_aviso([self._fila_evaluacion(e, vista) for e in elegidas], vista)
 
     @staticmethod
     def _cumple(e: Fila, f: FiltroEvaluaciones, vista: _Vista) -> bool:
@@ -913,6 +928,81 @@ class ConsultasLecturaMemoria:
             if f["captured_at"] <= al and f["visited_at"] <= al
         ]
         return armar_tiendas(filas, self._config, lambda m: self._momento(m, al))
+
+    # --- Viajes y avisos (T60) ------------------------------------------------------------
+
+    def _filas_de(self, tabla: Any) -> tuple[Fila, ...]:
+        return () if self._avisos is None else self._avisos.filas(tabla)
+
+    def _por_id(self, tabla: Any, clave: str = "id") -> dict[UUID, Fila]:
+        return {f[clave]: f for f in self._filas_de(tabla)}
+
+    def _estados_vigentes(self, vista: _Vista) -> dict[UUID, Fila]:
+        vigentes = vigentes_en_memoria(
+            vista.evaluaciones,
+            vista.observaciones,
+            vista.al,
+            resultados={Resultado.NIVEL_ASIGNADO},
+        )
+        return _avisos.estados_vigentes(
+            self._filas_de(tablas_avisos.trip_state), vigentes, vista.al
+        )
+
+    def _con_viaje_y_aviso(
+        self, filas: list[FilaEvaluacion], vista: _Vista
+    ) -> list[FilaEvaluacion]:
+        if self._avisos is None:
+            return filas
+        return _avisos.con_viaje_y_aviso(
+            filas,
+            self._estados_vigentes(vista),
+            self._por_id(tablas_avisos.alert_decision, "evaluation_id"),
+            self._por_id(tablas_avisos.alert),
+            vista.al,
+            lambda m: self._momento(m, vista.al),
+        )
+
+    def _filas_por_id(self, ids: set[UUID], vista: _Vista) -> dict[UUID, FilaEvaluacion]:
+        return {
+            e["id"]: self._fila_evaluacion(e, vista)
+            for e in vista.evaluaciones
+            if e["id"] in ids and e["listing_id"] is not None
+        }
+
+    def viajes(self, al: datetime) -> Viajes:
+        al = _con_zona(al, "al")
+        vista = _Vista(self._repo, al)
+        estados = self._estados_vigentes(vista)
+        return _avisos.armar_viajes(
+            estados,
+            self._por_id(tablas_avisos.trip),
+            self._filas_por_id(_avisos.ids_de_viajes(estados), vista),
+            al,
+            lambda m: self._momento(m, al),
+        )
+
+    def avisos_no_entregados(self, al: datetime) -> tuple[AvisoNoEntregado, ...]:
+        al = _con_zona(al, "al")
+        avisos = _avisos.no_entregados(self._filas_de(tablas_avisos.alert), al)
+        ids_avisos = {a["id"] for a in avisos}
+        decisiones = [
+            d for d in self._filas_de(tablas_avisos.alert_decision) if d["alert_id"] in ids_avisos
+        ]
+        vista = _Vista(self._repo, al)
+        filas = self._filas_por_id({d["evaluation_id"] for d in decisiones}, vista)
+        return _avisos.armar_no_entregados(
+            avisos, decisiones, filas, lambda m: self._momento(m, al)
+        )
+
+    def avisos_de_tienda(self, al: datetime) -> tuple[AvisoDeTiendaLeido, ...]:
+        al = _con_zona(al, "al")
+        return _avisos.armar_avisos_de_tienda(
+            self._filas_de(tablas_avisos.store_notice),
+            self._por_id(tablas_avisos.alert),
+            self._config,
+            al,
+            lambda m: self._momento(m, al),
+        )
 
     # --- Comunes --------------------------------------------------------------------------
 

@@ -182,6 +182,8 @@ def oportunidades(solicitud: Request) -> Response:
     )
     principal = _tabla_evaluaciones(pagina.filas, orden, vacio, siguiente)
     ya_no = None
+    en_espera: tuple[Any, ...] = ()
+    no_entregados: tuple[Any, ...] = ()
     if es_oportunidades and filtro.vista == "vigentes":
         abiertas = consultas.evaluaciones(
             FiltroEvaluaciones(
@@ -196,6 +198,9 @@ def oportunidades(solicitud: Request) -> Response:
         )
         if abiertas.filas:
             ya_no = _tabla_evaluaciones(abiertas.filas, ORDEN_EVALUACIONES, "")
+        # Bloques "En espera" y "Aviso no entregado" (T60; CTR-19): solo en las vigentes.
+        en_espera = consultas.viajes(pedido.al).en_espera
+        no_entregados = consultas.avisos_no_entregados(pedido.al)
 
     def enlace(**cambios: str) -> str:
         return _url(_RUTA_OPORTUNIDADES, {**pares, **{k: [v] for k, v in cambios.items()}}, al=al)
@@ -230,6 +235,9 @@ def oportunidades(solicitud: Request) -> Response:
         "exportar": _url(_RUTA_API_EVALUACIONES, pares, al=al, formato="csv"),
         "principal": principal,
         "ya_no": ya_no,
+        "en_espera": en_espera,
+        "no_entregados": no_entregados,
+        "no_se_pudo_confirmar": textos.NO_SE_PUDO_CONFIRMAR,
     }
     if _es_fragmento(solicitud):
         respuesta = _responder(solicitud, "_resultados.html", **contexto)
