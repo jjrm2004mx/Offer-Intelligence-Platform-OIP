@@ -561,6 +561,16 @@ def test_la_comparacion_cuenta_cada_tabla_de_metadata():
     funcion = _bloque_con("### 1.10", "restaurar() {")
     (consulta,) = re.findall(r'^V="(.*?)"$', funcion, re.M | re.S)
     contadas = re.findall(r"count\(\*\) FROM (\w+)\) AS (\w+)", consulta)
+    # Las de los avisos (T61) valen -1 en una base que todavía no llega a 0007.
+    opcionales = re.findall(
+        r"to_regclass\('(\w+)'\) IS NULL THEN -1 ELSE \(xpath\('/row/n/text\(\)', query_to_xml"
+        r"\('SELECT count\(\*\) AS n FROM (\w+)', false, true, ''\)\)\)\[1\]::text::bigint END\)"
+        r" AS (\w+)",
+        consulta,
+    )
+    assert opcionales and all(a == b == c for a, b, c in opcionales)
+    assert sorted(a for a, _, _ in opcionales) == sorted(metadata_avisos.tables)
+    contadas += [(a, c) for a, _, c in opcionales]
     assert [t for t, _ in contadas] == [a for _, a in contadas]
     # Las de la parte B y las de los avisos (TAB-13 a TAB-19, MIG-0007; T61).
     assert sorted(t for t, _ in contadas) == sorted([*metadata.tables, *metadata_avisos.tables])

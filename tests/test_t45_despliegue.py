@@ -77,7 +77,9 @@ def test_arranque_red_y_reinicio():
     assert _valores("Restart") == ["on-failure"]
     assert _valores("ReadOnly") == ["true"]
     assert _valores("NoNewPrivileges") == ["true"]
-    assert _valores("Volume") == ["%h/oip/config:/app/config:ro,Z"]
+    assert _valores("Volume") == [
+        "%h/oip/config:/app/config:ro,z"
+    ]  # compartida con oip-avisos (T61)
     assert _valores("Wants") == ["oip-db.service"] and _valores("After") == ["oip-db.service"]
     assert not any("oip-migraciones" in v for v in _valores("Requires") + _valores("After"))
 

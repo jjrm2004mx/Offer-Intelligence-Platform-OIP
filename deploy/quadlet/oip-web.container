@@ -28,7 +28,8 @@ PublishPort=127.0.0.1:8480:8000
 Exec=oip web
 ReadOnly=true
 NoNewPrivileges=true
-Volume=%h/oip/config:/app/config:ro,Z
+# :z (compartida, no :Z): oip-avisos monta el mismo directorio (T61).
+Volume=%h/oip/config:/app/config:ro,z
 Secret=oip_lector_password,type=mount,target=/run/secrets/oip_lector_password
 Secret=oip_web_usuarios,type=mount,target=/run/secrets/oip_web_usuarios
 Secret=oip_api_tokens,type=mount,target=/run/secrets/oip_api_tokens

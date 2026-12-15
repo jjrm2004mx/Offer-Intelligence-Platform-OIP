@@ -73,7 +73,13 @@ def test_arranque_red_imagen_y_reinicio():
     assert _valores("Container", "Network") == ["oip-core.network"]
     assert _valores("Container", "ReadOnly") == ["true"]
     assert _valores("Container", "NoNewPrivileges") == ["true"]
-    assert _valores("Container", "Volume") == ["%h/oip/config:/app/config:ro,Z"]
+    assert _valores("Container", "DropCapability") == ["all"]  # tampoco puede quitar la regla
+    assert _valores("Container", "RunInit") == ["true"]  # SIGTERM llega al proceso al detenerlo
+    # :z (compartida): con :Z, oip-web y oip-avisos se quitaban la etiqueta de SELinux.
+    assert _valores("Container", "Volume") == ["%h/oip/config:/app/config:ro,z"]
+    assert t23._valores("oip-web.container", "Container", "Volume") == [
+        "%h/oip/config:/app/config:ro,z"
+    ]
     assert _valores("Unit", "Wants") == ["oip-db.service"]
     assert _valores("Unit", "After") == ["oip-db.service"]
     assert _valores("Service", "Restart") == ["on-failure"]
@@ -84,10 +90,11 @@ def test_arranque_red_imagen_y_reinicio():
     assert not any("oip-migraciones" in v for v in _valores("Unit", "Requires"))
 
 
-def test_la_regla_de_salida_se_pone_antes_de_arrancar():
-    # ExecStartPre que falla = el contenedor no arranca (systemd): sin regla, sin servicio.
-    assert _valores("Service", "ExecStartPre") == ["%h/oip/bin/oip-salida.sh aplicar"]
-    assert not any(v.startswith("-") for v in _valores("Service", "ExecStartPre"))
+def test_la_regla_de_salida_se_pone_en_cada_arranque_y_sin_ella_se_detiene():
+    # En el espacio de red del propio contenedor, que solo existe ya arrancado: ExecStartPost.
+    # Sin "-" delante: si falla, systemd da la unidad por fallida y detiene el contenedor.
+    assert _valores("Service", "ExecStartPost") == ["%h/oip/bin/oip-salida.sh aplicar oip-avisos"]
+    assert _valores("Service", "ExecStartPre") == []
 
 
 def test_monta_exactamente_sus_dos_secretos_en_run_secrets():
@@ -150,42 +157,50 @@ def test_git_aplica_eol_lf_a_lo_que_se_copia_a_rocky():
 _PODMAN_FALSO = """#!/bin/sh
 printf '%s\\n' "$*" >> "$REGISTRO"
 case "$1" in
-    network) printf '%s\\n' "$PUENTE" ;;
-    unshare) shift 2; exec "$@" ;;
+    inspect) printf '%s\\n' "$PID" ;;
+    network) printf '%s\\n' "$SUBREDES" ;;
+    unshare) shift; exec "$@" ;;
 esac
+"""
+#: ``nsenter -t PID -n nft ...``: deja solo ``nft ...``.
+_NSENTER_FALSO = """#!/bin/sh
+printf 'nsenter %s %s %s\\n' "$1" "$2" "$3" >> "$REGISTRO"
+shift 3
+exec "$@"
 """
 _NFT_FALSO = """#!/bin/sh
 printf 'nft %s\\n' "$*" >> "$REGISTRO"
 if [ "$1" = "-f" ]; then cat > "$REGLAS"; fi
 """
+_SUBREDES = "10.89.0.0/24 10.89.0.1 "
 
 
 @pytest.fixture
 def salida(tmp_path):
-    """Corre ``oip-salida.sh`` con ``podman`` y ``nft`` falsos. Devuelve una función
-    ``(argumentos, puente) -> (código, salida, error, llamadas, reglas)``."""
+    """Corre ``oip-salida.sh`` con ``podman``, ``nsenter`` y ``nft`` falsos. Devuelve una función
+    ``(argumentos, pid=, subredes=) -> (código, salida, error, llamadas, reglas)``."""
     if shutil.which("bash") is None:
         pytest.skip("sin bash")
-    podman = tmp_path / "podman"
-    podman.write_text(_PODMAN_FALSO, encoding="utf-8")
-    nft = tmp_path / "nft"
-    nft.write_text(_NFT_FALSO, encoding="utf-8")
-    for archivo in (podman, nft):
-        archivo.chmod(0o755)
+    falsos = {"podman": _PODMAN_FALSO, "nsenter": _NSENTER_FALSO, "nft": _NFT_FALSO}
+    for nombre, texto in falsos.items():
+        (tmp_path / nombre).write_text(texto, encoding="utf-8")
+        (tmp_path / nombre).chmod(0o755)
     registro, reglas = tmp_path / "registro", tmp_path / "reglas"
 
-    def correr(*argumentos: str, puente: str = "podman1"):
+    def correr(*argumentos: str, pid: str = "4242", subredes: str = _SUBREDES):
         for archivo in (registro, reglas):
             archivo.unlink(missing_ok=True)
         resultado = subprocess.run(  # noqa: S603
             ["bash", str(SCRIPT), *argumentos],  # noqa: S607
             env={
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-                "OIP_PODMAN": str(podman),
-                "OIP_NFT": str(nft),
+                "OIP_PODMAN": str(tmp_path / "podman"),
+                "OIP_NSENTER": str(tmp_path / "nsenter"),
+                "OIP_NFT": str(tmp_path / "nft"),
                 "REGISTRO": str(registro),
                 "REGLAS": str(reglas),
-                "PUENTE": puente,
+                "PID": pid,
+                "SUBREDES": subredes,
             },
             capture_output=True,
             text=True,
@@ -213,15 +228,21 @@ def _elementos(reglas: str, conjunto: str) -> set[str]:
     return {e.strip() for e in cuerpo.split(",")}
 
 
-def test_aplicar_pone_la_regla_en_el_espacio_de_red_rootless(salida):
-    codigo, out, _, llamadas, reglas = salida("aplicar")
-    assert codigo == 0, out
-    assert llamadas == [
-        "network inspect oip-core --format {{.NetworkInterface}}",
-        f"unshare --rootless-netns {Path(llamadas[1].split()[2])} -f -",
-        "nft -f -",
+def test_aplicar_pone_la_regla_en_el_espacio_de_red_del_contenedor(salida):
+    codigo, out, err, llamadas, reglas = salida("aplicar", "oip-avisos")
+    assert codigo == 0, err
+    nsenter = [c for c in llamadas if c.startswith("nsenter")]
+    assert llamadas[:2] == [
+        "inspect --format {{.State.Pid}} oip-avisos",
+        "network inspect oip-core --format {{range .Subnets}}{{.Subnet}} {{.Gateway}} {{end}}",
     ]
-    assert "solo TCP 443 a Telegram" in out
+    # Entra al espacio de red del proceso del contenedor desde el espacio de usuarios rootless.
+    assert nsenter == ["nsenter -t 4242 -n"] * 2
+    assert [c for c in llamadas if c.startswith("nft")] == [
+        "nft -f -",
+        "nft list chain inet oip_salida salida",  # comprueba que quedó puesta
+    ]
+    assert "solo oip-db, DNS y TCP 443 a Telegram" in out
     # Una sola transacción que reemplaza la tabla (se puede correr en cada arranque).
     assert reglas.splitlines()[:3] == [
         "table inet oip_salida",
@@ -232,15 +253,16 @@ def test_aplicar_pone_la_regla_en_el_espacio_de_red_rootless(salida):
     assert _elementos(reglas, "telegram_v6") == TELEGRAM_V6
 
 
-def test_la_cadena_solo_deja_pasar_tcp_443_a_telegram_desde_oip_core(salida):
-    _, _, _, _, reglas = salida("aplicar", puente="podman7")
+def test_la_cadena_solo_deja_salir_a_oip_db_al_dns_y_a_telegram_443(salida):
+    _, _, _, _, reglas = salida("aplicar", "oip-avisos", subredes="10.89.3.0/24 10.89.3.1 ")
     (cadena,) = re.findall(r"chain salida {\n(.*?)\n\t}", reglas, re.S)
-    lineas = [li.strip() for li in cadena.splitlines()]
-    assert lineas == [
-        "type filter hook forward priority filter - 10; policy accept;",
-        'iifname != "podman7" accept',  # otras redes del usuario: no se tocan
-        'oifname "podman7" accept',  # entre contenedores de oip-core
+    assert [li.strip() for li in cadena.splitlines()] == [
+        "type filter hook output priority filter; policy accept;",
+        'oifname "lo" accept',
         "ct state established,related accept",
+        "ip daddr 10.89.3.1 udp dport 53 accept",
+        "ip daddr 10.89.3.1 tcp dport 53 accept",
+        "ip daddr 10.89.3.0/24 tcp dport 5432 accept",
         "ip daddr @telegram_v4 tcp dport 443 counter accept",
         "ip6 daddr @telegram_v6 tcp dport 443 counter accept",
         "meta l4proto tcp counter reject with tcp reset",
@@ -248,65 +270,77 @@ def test_la_cadena_solo_deja_pasar_tcp_443_a_telegram_desde_oip_core(salida):
     ]
 
 
-@pytest.mark.parametrize("puente", ["", "podman1; drop", 'a"b', "x" * 16, "$(id)"])
-def test_un_puente_raro_no_llega_a_nft(salida, puente):
-    codigo, _, err, llamadas, reglas = salida("aplicar", puente=puente)
+@pytest.mark.parametrize(
+    ("pid", "subredes", "mensaje"),
+    [
+        ("", _SUBREDES, "no está corriendo"),
+        ("0", _SUBREDES, "no está corriendo"),
+        ("12; id", _SUBREDES, "no está corriendo"),
+        ("4242", "", "subred IPv4 válida"),
+        ("4242", "fd00::/64 fd00::1 ", "subred IPv4 válida"),
+        ("4242", "10.89.0.0/24 ", "subred IPv4 válida"),
+        ("4242", "10.89.0.0/24; 10.89.0.1 ", "subred IPv4 válida"),
+        ("4242", "10.89.0.0/33 10.89.0.1 ", "subred IPv4 válida"),
+    ],
+)
+def test_un_dato_raro_de_podman_no_llega_a_nft(salida, pid, subredes, mensaje):
+    codigo, _, err, llamadas, reglas = salida("aplicar", "oip-avisos", pid=pid, subredes=subredes)
     assert codigo == 1
-    assert "interfaz puente válida" in err
-    assert not any(c.startswith(("unshare", "nft")) for c in llamadas)
+    assert mensaje in err
+    assert not any(c.startswith(("nsenter", "nft")) for c in llamadas)
     assert reglas == ""
 
 
-def test_mostrar_quitar_y_uso(salida):
-    codigo, _, _, llamadas, _ = salida("mostrar")
+def test_mostrar_y_uso(salida):
+    codigo, _, _, llamadas, _ = salida("mostrar", "oip-avisos")
     assert codigo == 0 and llamadas[-1] == "nft list table inet oip_salida"
-    codigo, out, _, llamadas, _ = salida("quitar")
-    assert codigo == 0 and llamadas[-1] == "nft delete table inet oip_salida"
-    assert "regla quitada" in out
-    for argumentos in ((), ("borrar",)):
+    for argumentos in (
+        (),
+        ("aplicar",),
+        ("quitar", "oip-avisos"),
+        ("aplicar", "-x"),
+        ("aplicar", "a b"),
+    ):
         codigo, _, err, llamadas, _ = salida(*argumentos)
-        assert codigo == 2 and "uso:" in err and llamadas == []
+        assert codigo == 2 and llamadas == [], argumentos
+        assert "uso:" in err or "no válido" in err
 
 
 def _puede_crear_espacios_de_red() -> bool:
     if os.geteuid() != 0:
         return False
-    return all(shutil.which(h) for h in ("ip", "nft", "bash", "python3"))
+    return all(shutil.which(h) for h in ("ip", "nft", "nsenter", "bash", "python3"))
 
 
-def _reglas_reales(tmp_path: Path, puente: str) -> Path:
-    """El script con ``podman`` falso que ejecuta ``nft`` de verdad en el espacio de red
-    actual."""
+@pytest.mark.skipif(not _puede_crear_espacios_de_red(), reason="requiere root, ip, nft y nsenter")
+def test_la_regla_de_verdad_deja_salir_solo_a_lo_permitido(tmp_path):
+    """Un "contenedor" (espacio de red con un proceso), un "puente" con oip-db y el DNS en la
+    puerta de enlace, y un "internet" con una dirección de Telegram y ``1.1.1.1``. El script
+    real con ``podman`` falso: ``inspect`` da el PID del proceso del contenedor."""
+    sufijo = uuid.uuid4().hex[:6]
+    r, c, o = (f"t61{n}{sufijo}" for n in "rco")
     podman = tmp_path / "podman-real"
     podman.write_text(
-        textwrap.dedent(f"""\
+        textwrap.dedent("""\
             #!/bin/sh
             case "$1" in
-                network) echo {puente} ;;
-                unshare) shift 2; exec "$@" ;;
+                inspect) cat "$PIDFILE" ;;
+                network) echo "10.89.0.0/24 10.89.0.1 " ;;
+                unshare) shift; exec "$@" ;;
             esac
             """),
         encoding="utf-8",
     )
     podman.chmod(0o755)
-    return podman
-
-
-@pytest.mark.skipif(not _puede_crear_espacios_de_red(), reason="requiere root, ip y nft")
-def test_la_regla_de_verdad_deja_pasar_solo_tcp_443_a_telegram(tmp_path):
-    """Un "router" (el espacio de red rootless) con el puente ``podman1``, un "contenedor"
-    detrás y un "internet" con una dirección de Telegram y ``1.1.1.1``, escuchando en 443 y 80."""
-    sufijo = uuid.uuid4().hex[:6]
-    r, c, o = (f"t61{n}{sufijo}" for n in "rco")
-    podman = _reglas_reales(tmp_path, "podman1")
     servidor = textwrap.dedent("""\
         import socket, threading, time
         def srv(a, p):
             s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             s.bind((a, p)); s.listen()
             while True: s.accept()[0].close()
-        for a in ("149.154.167.220", "1.1.1.1"):
-            for p in (443, 80): threading.Thread(target=srv, args=(a, p), daemon=True).start()
+        for a, p in (("149.154.167.220", 443), ("149.154.167.220", 80), ("1.1.1.1", 443),
+                     ("10.89.0.1", 53), ("10.89.0.1", 5432), ("10.89.0.1", 8480)):
+            threading.Thread(target=srv, args=(a, p), daemon=True).start()
         time.sleep(60)
         """)
     cliente = textwrap.dedent("""\
@@ -316,17 +350,17 @@ def test_la_regla_de_verdad_deja_pasar_solo_tcp_443_a_telegram(tmp_path):
         except OSError:
             print("negada")
         """)
+    pidfile = tmp_path / "pid"
     guion = textwrap.dedent(f"""\
         set -e
         for n in {r} {c} {o}; do ip netns add $n; done
         ip netns exec {r} sysctl -qw net.ipv4.ip_forward=1
-        ip netns exec {r} ip link add podman1 type bridge
-        ip netns exec {r} ip addr add 10.89.0.1/24 dev podman1
-        ip netns exec {r} ip link set podman1 up
         ip link add c0{sufijo} netns {c} type veth peer name rc{sufijo} netns {r}
-        ip netns exec {r} ip link set rc{sufijo} master podman1 up
+        ip netns exec {r} ip addr add 10.89.0.1/24 dev rc{sufijo}
+        ip netns exec {r} ip link set rc{sufijo} up
         ip netns exec {c} ip addr add 10.89.0.2/24 dev c0{sufijo}
         ip netns exec {c} ip link set c0{sufijo} up
+        ip netns exec {c} ip link set lo up
         ip netns exec {c} ip route add default via 10.89.0.1
         ip link add ro{sufijo} netns {r} type veth peer name o0{sufijo} netns {o}
         ip netns exec {r} ip addr add 192.0.2.1/24 dev ro{sufijo}
@@ -340,16 +374,24 @@ def test_la_regla_de_verdad_deja_pasar_solo_tcp_443_a_telegram(tmp_path):
         ip netns exec {r} ip route add 1.1.1.1/32 via 192.0.2.2
         ip netns exec {o} ip route add 10.89.0.0/24 via 192.0.2.1
         ip netns exec {o} python3 -c '{servidor}' > /dev/null 2>&1 &
-        srv=$!
-        trap 'kill $srv' EXIT
+        s1=$!
+        ip netns exec {r} python3 -c '{servidor}' > /dev/null 2>&1 &
+        s2=$!
+        ip netns exec {c} sleep 60 &
+        s3=$!
+        trap 'kill $s1 $s2 $s3' EXIT
+        echo $s3 > {pidfile}
         sleep 1
         p() {{ ip netns exec {c} python3 -c '{cliente}' "$1" "$2"; }}
         echo "antes $(p 1.1.1.1 443)"
-        ip netns exec {r} env OIP_PODMAN={podman} bash {SCRIPT} aplicar > /dev/null
-        ip netns exec {r} env OIP_PODMAN={podman} bash {SCRIPT} aplicar > /dev/null
+        PIDFILE={pidfile} OIP_PODMAN={podman} bash {SCRIPT} aplicar oip-avisos > /dev/null
+        PIDFILE={pidfile} OIP_PODMAN={podman} bash {SCRIPT} aplicar oip-avisos > /dev/null
         echo "telegram-443 $(p 149.154.167.220 443)"
+        echo "dns $(p 10.89.0.1 53)"
+        echo "oip-db $(p 10.89.0.1 5432)"
         echo "otro-443 $(p 1.1.1.1 443)"
         echo "telegram-80 $(p 149.154.167.220 80)"
+        echo "puerta-8480 $(p 10.89.0.1 8480)"
         """)
     try:
         resultado = subprocess.run(  # noqa: S603
@@ -368,8 +410,11 @@ def test_la_regla_de_verdad_deja_pasar_solo_tcp_443_a_telegram(tmp_path):
     assert resultado.stdout.splitlines() == [
         "antes conecta",
         "telegram-443 conecta",
+        "dns conecta",
+        "oip-db conecta",
         "otro-443 negada",
         "telegram-80 negada",
+        "puerta-8480 negada",
     ]
 
 
@@ -396,7 +441,10 @@ def test_1_13_cubre_el_despliegue_de_la_tarea():
         "podman secret create oip_avisos_password -",
         "ALTER ROLE oip_avisos LOGIN PASSWORD %s",
         "podman secret create oip_telegram_token -",
-        "~/oip/bin/oip-salida.sh aplicar",
+        "install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh",
+        "~/oip/bin/oip-salida.sh mostrar oip-avisos",
+        "encrypt_password",
+        "SET log_statement = 'none'",
         "chat_id",
         "stores",
         "oip avisos prueba",
@@ -420,19 +468,25 @@ def test_1_13_cubre_el_despliegue_de_la_tarea():
     (bloque,) = [b for b in t23._bloques(seccion) if "desde.conf" in b]
     assert 'if [ ! -e "$d/desde.conf" ]; then' in bloque
     assert bloque.index("desde.conf") < bloque.index("systemctl --user start oip-avisos")
-    # La regla se pone y se prueba antes del mensaje de prueba y del arranque.
+    # El script se instala antes de arrancar y la regla se prueba desde dentro del servicio.
     assert (
-        seccion.index("oip-salida.sh aplicar")
-        < seccion.index("oip avisos prueba")
+        seccion.index("install -m 755 deploy/oip-salida.sh")
         < seccion.index("systemctl --user start oip-avisos")
+        < seccion.index("podman exec oip-avisos python -c")
     )
+    # A la base solo llega el verificador SCRAM, nunca la contraseña.
+    (bloque,) = [b for b in t23._bloques(seccion) if "LOGIN PASSWORD %s" in b]
+    assert "encrypt_password" in bloque and '(leer("oip_avisos_password"),)' not in bloque
+    # La IP de la VPN se valida antes de escribir el drop-in.
+    (bloque,) = [b for b in t23._bloques(seccion) if "tablero.conf" in b]
+    assert "read -rp" in bloque and "IP_DE_WG0" not in bloque
     assert "| `oip-avisos` |" in RUNBOOK.read_text(encoding="utf-8").split("### 1.2 ")[0]
 
 
 def test_1_13_solo_habla_con_telegram_y_no_consulta_comercios():
     seccion = _seccion_1_13()
     destinos = set(re.findall(r"https?://([^/:\s\"']+)", seccion))
-    assert destinos <= {"api.telegram.org", "127.0.0.1", "IP_DE_WG0"}
+    assert destinos <= {"api.telegram.org", "127.0.0.1", "%s"}  # %s: la IP de wg0 validada
     conexiones = re.findall(r'\(\("?([\w.]+)"?, (\d+)\)', seccion) + re.findall(
         r'\("([\w.]+)", (\d+)\)', seccion
     )
