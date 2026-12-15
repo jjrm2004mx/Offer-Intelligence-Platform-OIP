@@ -76,10 +76,11 @@ def _create_tables(sql: str) -> dict[str, frozenset[str]]:
     return tablas_sql
 
 
-def test_revisiones_0001_a_0006_en_cadena():
+def test_revisiones_0001_a_0007_en_cadena():
     config, _ = _config()
     guion = ScriptDirectory.from_config(config)
-    assert guion.get_heads() == ["0006_rol_lector"]
+    assert guion.get_heads() == ["0007_avisos_y_viajes"]
+    assert guion.get_revision("0007_avisos_y_viajes").down_revision == "0006_rol_lector"
     assert guion.get_revision("0006_rol_lector").down_revision == "0005_tab12_por_observacion"
     assert (
         guion.get_revision("0005_tab12_por_observacion").down_revision
@@ -294,6 +295,7 @@ def test_0004_no_se_edita_0001_ni_0003():
     guion = ScriptDirectory.from_config(config)
     revisiones = [r.revision for r in guion.walk_revisions("base", "heads")]
     assert revisiones == [
+        "0007_avisos_y_viajes",
         "0006_rol_lector",
         "0005_tab12_por_observacion",
         "0004_price_usd_sin_escala",
@@ -301,3 +303,90 @@ def test_0004_no_se_edita_0001_ni_0003():
         "0002_hypertables",
         "0001_esquema",
     ]
+
+
+# --- 0007_avisos_y_viajes (T57; MIG-0007, CTR-17 y CTR-21) -----------------------------------
+
+_0007 = "0006_rol_lector:0007_avisos_y_viajes"
+
+
+def _migracion(nombre: str):
+    """El módulo de una migración (sus nombres empiezan con cifra: no se importan con import)."""
+    import importlib.util
+
+    ruta = RAIZ / "migrations" / "versions" / f"{nombre}.py"
+    spec = importlib.util.spec_from_file_location(f"migracion_{nombre}", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+@pytest.fixture(scope="module")
+def sql_0007() -> str:
+    return _sql(command.upgrade, _0007)
+
+
+def test_0007_crea_las_mismas_tablas_e_indices_que_el_modelo_de_avisos(sql_0007):
+    from oip.persistencia.avisos import tablas as avisos
+
+    generadas = _create_tables(sql_0007)
+    assert set(generadas) == set(avisos.metadata.tables) == set(avisos.TABLAS)
+    for tabla in avisos.metadata.tables.values():
+        _, esperado = _cuerpo(str(CreateTable(tabla).compile(dialect=DIALECTO)))
+        assert generadas[tabla.name] == esperado, tabla.name
+    generados = {s for s in _sentencias(sql_0007) if s.startswith("CREATE ") and "INDEX" in s}
+    esperados = {
+        str(CreateIndex(indice).compile(dialect=DIALECTO)).strip()
+        for tabla in avisos.metadata.tables.values()
+        for indice in tabla.indexes
+    }
+    assert generados == esperados
+
+
+def test_0007_no_toca_las_tablas_de_la_parte_b(sql_0007):
+    sentencias = _sentencias(sql_0007)
+    for nombre in tablas.metadata.tables:
+        for s in sentencias:
+            assert not s.startswith((f"ALTER TABLE {nombre} ", f"DROP TABLE {nombre}")), s
+    assert not any(s.startswith(("ALTER TABLE", "DROP ")) for s in sentencias)
+
+
+def test_0007_da_a_cada_rol_solo_lo_de_ctr_21(sql_0007):
+    """Los ``GRANT`` de 0007, completos: ``oip_avisos`` escribe solo TAB-13 a TAB-19 (sin
+    ``DELETE``) y lee lo de la web más dos capturas; ``oip_lector`` lee TAB-13 a TAB-19 y las dos
+    capturas (decisión de Jesús, 2026-12-14). Nadie recibe ``client_request`` ni
+    ``ingest_receipt`` y la contraseña no está en la migración."""
+    from oip.persistencia.avisos import tablas as avisos
+
+    m0007 = _migracion("0007_avisos_y_viajes")
+    modulo_0006 = _migracion("0006_rol_lector")
+    assert m0007.LECTURAS_WEB == modulo_0006.LECTURAS
+    assert m0007.TABLAS == avisos.TABLAS
+
+    grants = [s for s in _sentencias(sql_0007) if s.startswith("GRANT ")]
+    propias = ", ".join(avisos.TABLAS)
+    web = ", ".join(modulo_0006.LECTURAS)
+    assert grants == [
+        "GRANT USAGE ON SCHEMA public TO oip_avisos",
+        f"GRANT SELECT ON {web}, store_visit, opportunity_outcome TO oip_avisos",
+        f"GRANT SELECT, INSERT, UPDATE ON {propias} TO oip_avisos",
+        f"GRANT SELECT ON {propias}, store_visit, opportunity_outcome TO oip_lector",
+    ]
+    for prohibida in ("client_request", "ingest_receipt", "DELETE", "PASSWORD", "LOGIN "):
+        assert prohibida not in sql_0007.replace("NOLOGIN", "")
+    assert "CONNECTION LIMIT 3" in sql_0007
+    assert "current_database()" in sql_0007
+
+
+def test_0007_baja_quita_permisos_y_borra_sin_borrar_el_rol():
+    from oip.persistencia.avisos import tablas as avisos
+
+    sql = _sql(command.downgrade, "0007_avisos_y_viajes:0006_rol_lector")
+    sentencias = _sentencias(sql)
+    borradas = re.findall(r"^DROP TABLE (\w+)", sql, flags=re.MULTILINE)
+    assert borradas == list(reversed(avisos.TABLAS))
+    assert "DROP ROLE" not in sql
+    revocados = [s for s in sentencias if s.startswith(("REVOKE ", "DO $$"))]
+    assert len(revocados) == 5
+    primer_drop = next(i for i, s in enumerate(sentencias) if s.startswith("DROP TABLE"))
+    assert all(sentencias.index(s) < primer_drop for s in revocados)

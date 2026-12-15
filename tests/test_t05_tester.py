@@ -37,6 +37,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
 from oip.persistencia import tablas
+from oip.persistencia.avisos import tablas as tablas_avisos
 
 RAIZ = Path(__file__).resolve().parent.parent
 _VARIABLE = "OIP_TEST_DATABASE_URL"
@@ -620,7 +621,9 @@ def _url():
 
 
 def _limpiar(motor) -> None:
-    nombres = ", ".join([*tablas.metadata.tables, "alembic_version"])
+    nombres = ", ".join(
+        [*tablas.metadata.tables, *tablas_avisos.metadata.tables, "alembic_version"]
+    )
     with motor.begin() as conexion:
         conexion.execute(text("DROP VIEW IF EXISTS open_opportunity"))
         conexion.execute(text(f"DROP TABLE IF EXISTS {nombres} CASCADE"))

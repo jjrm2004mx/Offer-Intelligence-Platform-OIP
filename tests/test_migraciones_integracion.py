@@ -29,6 +29,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from oip.persistencia import tablas
+from oip.persistencia.avisos import tablas as avisos
+from oip.persistencia.avisos import tablas as tablas_avisos
 
 pytestmark = pytest.mark.integracion
 
@@ -37,7 +39,7 @@ _VARIABLE = "OIP_TEST_DATABASE_URL"
 _INSTANTE = dt.datetime(2026, 11, 16, 18, 0, tzinfo=dt.UTC)
 _HUELLA = "0" * 64
 #: Revisión vigente (``head``).
-_HEAD = "0006_rol_lector"
+_HEAD = "0007_avisos_y_viajes"
 
 
 def _url():
@@ -63,7 +65,9 @@ def motor():
 
 def _limpiar(motor) -> None:
     """Borra lo que crean las migraciones; deja la extensión ``timescaledb`` instalada."""
-    nombres = ", ".join([*tablas.metadata.tables, "alembic_version"])
+    nombres = ", ".join(
+        [*tablas.metadata.tables, *tablas_avisos.metadata.tables, "alembic_version"]
+    )
     with motor.begin() as conexion:
         conexion.execute(text("DROP VIEW IF EXISTS open_opportunity"))
         conexion.execute(text(f"DROP TABLE IF EXISTS {nombres} CASCADE"))
@@ -759,3 +763,165 @@ def test_0004_se_revierte_si_ningun_valor_cambia(motor):
     _alembic(motor, command.downgrade, _0003)
     assert _revision(motor) == _0003
     assert _price_usd(motor, id_) == Decimal("86.7052")
+
+
+# --- 57.1: 0007_avisos_y_viajes (MIG-0007; CTR-17 y CTR-21) ----------------------------------
+
+_0006 = "0006_rol_lector"
+_PROPIAS = avisos.TABLAS
+_CAPTURAS = ("store_visit", "opportunity_outcome")
+_WEB = (
+    "config_version",
+    "load_run",
+    "load_rejection",
+    "product",
+    "product_identifier",
+    "listing",
+    "price_observation",
+    "availability_observation",
+    "amazon_listing_observation",
+    "local_comparable",
+    "local_estimate",
+    "msrp_capture",
+    "local_demand",
+    "evaluation",
+    "evaluation_channel",
+    "open_opportunity",
+)
+_SIN_PERMISO = r"permission denied|read-only"
+
+
+def _como(motor, rol: str, sentencia: str, valores: dict | None = None):
+    """Corre una sentencia como ``rol`` (``SET LOCAL ROLE``, sin LOGIN) y la deshace."""
+    with motor.connect() as conexion:
+        transaccion = conexion.begin()
+        try:
+            conexion.execute(text(f"SET LOCAL ROLE {rol}"))
+            resultado = conexion.execute(text(sentencia), valores or {})
+            return resultado.fetchall() if resultado.returns_rows else None
+        finally:
+            transaccion.rollback()
+
+
+def _privilegio(motor, rol: str, tabla: str, privilegio: str) -> bool:
+    with motor.connect() as conexion:
+        return conexion.execute(
+            text("SELECT has_table_privilege(:r, :t, :p)"), {"r": rol, "t": tabla, "p": privilegio}
+        ).scalar_one()
+
+
+def _de_avisos(diferencia) -> bool:
+    """``True`` si una diferencia de ``compare_metadata`` es de TAB-13 a TAB-19."""
+    if isinstance(diferencia, list):
+        return any(_de_avisos(d) for d in diferencia)
+    for parte in diferencia[1:]:
+        tabla = getattr(parte, "table", parte)
+        nombre = getattr(tabla, "name", tabla)
+        if isinstance(nombre, str) and nombre in _PROPIAS:
+            return True
+    return False
+
+
+def test_0007_sube_y_baja_y_coincide_con_el_modelo(motor):
+    from alembic.autogenerate import compare_metadata
+
+    _con_timescale(motor)
+    _alembic(motor, command.upgrade, "head")
+    assert _revision(motor) == "0007_avisos_y_viajes"
+    assert set(_PROPIAS) <= _tablas(motor)
+    with motor.connect() as conexion:
+        diferencias = compare_metadata(MigrationContext.configure(conexion), avisos.metadata)
+    # Solo lo de avisos: lo demás de la base (parte B, chunks de TimescaleDB) no está aquí.
+    diferencias = [d for d in diferencias if _de_avisos(d)]
+    assert diferencias == []
+
+    _alembic(motor, command.downgrade, _0006)
+    assert _revision(motor) == _0006
+    assert not set(_PROPIAS) & _tablas(motor)
+    assert set(tablas.metadata.tables) <= _tablas(motor)  # la parte B queda entera
+    assert not _privilegio(motor, "oip_lector", "store_visit", "SELECT")
+    assert not _privilegio(motor, "oip_avisos", "evaluation", "SELECT")
+    with motor.connect() as conexion:
+        conecta = conexion.execute(
+            text("SELECT has_database_privilege('oip_avisos', current_database(), 'CONNECT')")
+        ).scalar_one()
+        rol = conexion.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'oip_avisos'")).first()
+    assert not conecta  # 0006 ya quitó CONNECT a PUBLIC
+    assert rol is not None  # el rol es de todo el servidor: no se borra
+
+    _alembic(motor, command.upgrade, "head")
+    assert _revision(motor) == _HEAD
+    assert _privilegio(motor, "oip_lector", "store_visit", "SELECT")
+
+
+def test_0007_crea_oip_avisos_acotado(motor):
+    _con_timescale(motor)
+    _alembic(motor, command.upgrade, "head")
+    with motor.connect() as conexion:
+        fila = conexion.execute(
+            text(
+                "SELECT rolconnlimit, rolsuper, rolcreatedb, rolcreaterole, rolreplication,"
+                " rolbypassrls FROM pg_roles WHERE rolname = 'oip_avisos'"
+            )
+        ).one()
+        base = conexion.execute(
+            text(
+                "SELECT has_database_privilege('oip_avisos', current_database(), 'CONNECT'),"
+                " has_database_privilege('oip_avisos', current_database(), 'TEMPORARY')"
+            )
+        ).one()
+    limite, *atributos = fila
+    assert limite == 3
+    assert not any(atributos)
+    assert tuple(base) == (True, False)
+
+
+def test_0007_oip_avisos_lee_y_escribe_solo_lo_suyo(motor):
+    _con_timescale(motor)
+    _alembic(motor, command.upgrade, "head")
+
+    for tabla in (*_WEB, *_CAPTURAS, *_PROPIAS):
+        assert isinstance(_como(motor, "oip_avisos", f"SELECT * FROM {tabla} LIMIT 1"), list)  # noqa: S608
+    for tabla in _PROPIAS:
+        assert _privilegio(motor, "oip_avisos", tabla, "INSERT"), tabla
+        assert _privilegio(motor, "oip_avisos", tabla, "UPDATE"), tabla
+        assert not _privilegio(motor, "oip_avisos", tabla, "DELETE"), tabla
+        assert not _privilegio(motor, "oip_avisos", tabla, "TRUNCATE"), tabla
+    for tabla in tablas.metadata.tables:
+        for privilegio in ("INSERT", "UPDATE", "DELETE", "TRUNCATE"):
+            assert not _privilegio(motor, "oip_avisos", tabla, privilegio), (tabla, privilegio)
+    for tabla in ("client_request", "ingest_receipt"):
+        with pytest.raises(DBAPIError, match=_SIN_PERMISO):
+            _como(motor, "oip_avisos", f"SELECT * FROM {tabla}")  # noqa: S608
+
+    # Escribe de verdad en TAB-13 (insertar y reemplazar) y no puede borrar.
+    insertar = (
+        "INSERT INTO alert (id, kind, decided_at, attempts) VALUES (:id, 'INMEDIATO', :t, 0)"
+        " ON CONFLICT (id) DO UPDATE SET attempts = 1"
+    )
+    _como(motor, "oip_avisos", insertar, {"id": uuid.uuid4(), "t": _INSTANTE})
+    with pytest.raises(DBAPIError, match=_SIN_PERMISO):
+        _como(motor, "oip_avisos", "DELETE FROM alert")
+    with pytest.raises(DBAPIError, match=_SIN_PERMISO):
+        _como(motor, "oip_avisos", "INSERT INTO evaluation DEFAULT VALUES")
+    with pytest.raises(DBAPIError, match=_SIN_PERMISO):
+        _como(motor, "oip_avisos", "CREATE TEMP TABLE t57_temporal (a int)")
+
+
+def test_0007_el_lector_lee_avisos_visitas_y_resultados_y_no_escribe(motor):
+    _con_timescale(motor)
+    _alembic(motor, command.upgrade, "head")
+    for tabla in (*_PROPIAS, *_CAPTURAS):
+        assert isinstance(_como(motor, "oip_lector", f"SELECT * FROM {tabla} LIMIT 1"), list)  # noqa: S608
+        for privilegio in ("INSERT", "UPDATE", "DELETE"):
+            assert not _privilegio(motor, "oip_lector", tabla, privilegio), (tabla, privilegio)
+    with pytest.raises(DBAPIError, match=_SIN_PERMISO):
+        _como(
+            motor,
+            "oip_lector",
+            "INSERT INTO alert (id, kind, decided_at, attempts) VALUES (:id, 'INMEDIATO', :t, 0)",
+            {"id": uuid.uuid4(), "t": _INSTANTE},
+        )
+    for tabla in ("client_request", "ingest_receipt"):
+        with pytest.raises(DBAPIError, match=_SIN_PERMISO):
+            _como(motor, "oip_lector", f"SELECT * FROM {tabla}")  # noqa: S608

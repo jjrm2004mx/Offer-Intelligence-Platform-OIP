@@ -50,6 +50,7 @@ from oip.entradas.contrato import leer_observacion
 from oip.entradas.validacion import validar
 from oip.evaluacion.contexto import ObservacionRegistrada
 from oip.persistencia import tablas
+from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.repositorios import (
     CapturaNueva,
     Carga,
@@ -629,7 +630,9 @@ def _url():
 
 
 def _limpiar(motor) -> None:
-    nombres = ", ".join([*tablas.metadata.tables, "alembic_version"])
+    nombres = ", ".join(
+        [*tablas.metadata.tables, *tablas_avisos.metadata.tables, "alembic_version"]
+    )
     with motor.begin() as conexion:
         conexion.execute(text("DROP VIEW IF EXISTS open_opportunity"))
         conexion.execute(text(f"DROP TABLE IF EXISTS {nombres} CASCADE"))
@@ -836,7 +839,7 @@ def test_la_0004_va_despues_de_la_0003_y_es_la_cabeza():
     revision = guion.get_revision(_0004)
     assert revision is not None
     assert revision.down_revision == _0003
-    assert guion.get_heads() == ["0006_rol_lector"]
+    assert guion.get_heads() == ["0007_avisos_y_viajes"]
 
 
 def _escala_price_usd(motor) -> tuple[Any, Any, str]:
