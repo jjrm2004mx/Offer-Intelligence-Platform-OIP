@@ -23,6 +23,7 @@ from sqlalchemy import Connection, Engine, Table, and_, func, literal, or_, sele
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 
+from oip.avisos.bot import EventoBot
 from oip.avisos.ventana import Ventana
 from oip.configuracion import Configuracion
 from oip.evaluacion.contexto import RegistroEvaluacion
@@ -65,6 +66,7 @@ T = TypeVar("T")
 _A, _DE, _I = tablas.alert, tablas.alert_decision, tablas.alert_attempt
 _E, _V, _R, _N = tablas.trip_state, tablas.trip, tablas.availability_check, tablas.store_notice
 _SV = tablas_b.store_visit
+_B = tablas.bot_event
 
 
 def _c(columna: Any) -> Any:
@@ -401,3 +403,25 @@ class RepositorioAvisosPostgres:
     def guardar_aviso_de_tienda(self, aviso: AvisoDeTienda) -> None:
         fila = _filas.fila_aviso_de_tienda(aviso)
         self._correr(lambda c: _guardar(c, _N, fila))
+
+    # --- TAB-20 -----------------------------------------------------------------------
+
+    def registrar_evento_bot(self, evento: EventoBot) -> bool:
+        """``INSERT … ON CONFLICT (update_id) DO NOTHING``: sin ``UPDATE`` (``oip_avisos`` no
+        lo tiene en TAB-20)."""
+        fila = _filas.fila_evento_bot(evento)
+
+        def tx(c: Connection) -> bool:
+            consulta = (
+                pg_insert(_B).values(**fila).on_conflict_do_nothing(index_elements=[_B.c.update_id])
+            )
+            return c.execute(consulta).rowcount == 1
+
+        return self._correr(tx)
+
+    def ultima_actualizacion_bot(self) -> int | None:
+        return self._correr(lambda c: c.execute(select(func.max(_B.c.update_id))).scalar())
+
+    def eventos_bot(self) -> tuple[EventoBot, ...]:
+        filas = self._correr(lambda c: _leer(c, _B, orden=(_B.c.update_id,)))
+        return tuple(_filas.evento_bot_de_fila(f) for f in filas)

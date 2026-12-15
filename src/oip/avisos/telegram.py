@@ -1,8 +1,9 @@
 """Cliente de Telegram (CMP-52; design.md §9 y §16 "Egress" y "Token"; RNF-1, RNF-5).
 
 Único módulo del Core con red (lo vigila ``scripts/check-egress.sh``): un ``POST`` a
-``https://api.telegram.org/bot<token>/sendMessage`` con ``urllib.request`` y el contexto TLS del
-sistema, sin redirecciones ni dependencias nuevas. La URL base es fija.
+``https://api.telegram.org/bot<token>/sendMessage`` (avisos) o ``/getUpdates`` (bot, T62) con
+``urllib.request`` y el contexto TLS del sistema, sin redirecciones ni dependencias nuevas. La
+URL base es fija.
 
 ``EmisorTelegram.enviar`` nunca lanza por una falla de red o de Telegram: devuelve un ``Envio``
 entregado (``ok: true``) o fallido con un código corto (``TIEMPO``, ``HTTP_429``, ``HTTP_5XX``,
@@ -14,7 +15,11 @@ mensajes de las excepciones ni en los logs; tampoco se registra el texto del men
 La entrega es "al menos una vez": si el tiempo se agota después de que Telegram aceptó el
 mensaje, el envío queda como ``TIEMPO`` y el reintento (T59) lo duplica.
 
-El bot (``getUpdates``, T62) no es de esta tarea.
+``EmisorTelegram.recibir(desplazamiento, espera_s)`` (bot, T62; DEC-343) pide las
+actualizaciones con sondeo largo (``timeout`` 50 s; solo ``message`` y ``callback_query``) y
+devuelve una ``Recepcion`` con cada una ya leída (``Actualizacion``) o el código corto de la
+falla, igual que ``enviar``: nunca lanza por la red y no registra el texto, el
+``callback_data`` ni el ``chat_id``. Una actualización sin ``update_id`` entero se descarta.
 """
 
 import json
@@ -30,6 +35,8 @@ from enum import StrEnum
 from http.client import HTTPResponse
 from pathlib import Path
 from typing import Protocol
+
+from oip.avisos.bot import ESPERA_S, Actualizacion, Recepcion, TipoActualizacion
 
 __all__ = [
     "RUTA_TOKEN",
@@ -49,6 +56,8 @@ RUTA_TOKEN = Path("/run/secrets/oip_telegram_token")
 TIEMPO_LIMITE_S = 10
 _LIMITE_RESPUESTA = 1_000_000
 _LIMITE_DATO_BOTON = 64
+#: Lo único que el bot pide a ``getUpdates`` (design.md §9; T62).
+_ACTUALIZACIONES = ("message", "callback_query")
 # Formato de los tokens de BotFather: "<id del bot>:<secreto de [A-Za-z0-9_-]>" (hoy el secreto
 # trae 35; se aceptan de 30 a 100). Solo ASCII. Validarlo impide que el token cambie la ruta
 # de la URL.
@@ -320,6 +329,114 @@ class EmisorTelegram:
         _log.info("aviso entregado a Telegram")
         return envio
 
+    def recibir(self, desplazamiento: int | None, espera_s: int = ESPERA_S) -> Recepcion:
+        """Un ``getUpdates`` con sondeo largo (bot, T62). ``desplazamiento`` es el ``offset``
+        (confirma todo lo anterior); ``espera_s``, el ``timeout`` del sondeo (0 a 50). El tiempo
+        límite de la conexión es ``espera_s`` + ``tiempo_limite``. Nunca lanza por la red."""
+        _exigir_desplazamiento(desplazamiento, espera_s)
+        cuerpo_solicitud: dict[str, object] = {
+            "timeout": espera_s,
+            "allowed_updates": list(_ACTUALIZACIONES),
+        }
+        if desplazamiento is not None:
+            cuerpo_solicitud["offset"] = desplazamiento
+        # URL fija https (URL_BASE): S310 no aplica.
+        solicitud = urllib.request.Request(  # noqa: S310
+            f"{URL_BASE}/bot{self._token}/getUpdates",
+            data=json.dumps(cuerpo_solicitud).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        codigo: CodigoFalla | None = None
+        cuerpo: object = None
+        try:
+            with self._abrir(solicitud, timeout=espera_s + self._tiempo_limite) as respuesta:
+                estado = getattr(respuesta, "status", None)
+                if estado != 200:
+                    codigo = (
+                        _codigo_http(estado) if isinstance(estado, int) else CodigoFalla.RESPUESTA
+                    )
+                else:
+                    crudo = respuesta.read(_LIMITE_RESPUESTA + 1)
+                    if not isinstance(crudo, bytes) or len(crudo) > _LIMITE_RESPUESTA:
+                        codigo = CodigoFalla.RESPUESTA
+                    else:
+                        cuerpo = json.loads(crudo)
+        except urllib.error.HTTPError as error:
+            codigo = _codigo_http(error.code)  # su ``url`` lleva el token: no se usa
+            error.close()
+        except Exception as error:  # noqa: BLE001 - toda falla es un código corto, sin texto
+            codigo = CodigoFalla.TIEMPO if _es_tiempo(error) else _codigo_red(error)
+        if codigo is None and (
+            not isinstance(cuerpo, dict)
+            or cuerpo.get("ok") is not True
+            or not isinstance(cuerpo.get("result"), list)
+        ):
+            codigo = CodigoFalla.RESPUESTA
+        if codigo is not None:
+            _log.warning("getUpdates fallido: %s", codigo.value)
+            return Recepcion(ok=False, codigo_error=codigo.value)
+        assert isinstance(cuerpo, dict)  # noqa: S101 - lo comprobó el if de arriba
+        leidas = [_actualizacion(u) for u in cuerpo["result"]]
+        actualizaciones = tuple(a for a in leidas if a is not None)
+        if len(actualizaciones) < len(leidas):
+            _log.warning(
+                "getUpdates: %d actualizaciones sin update_id", len(leidas) - len(actualizaciones)
+            )
+        return Recepcion(ok=True, actualizaciones=actualizaciones)
+
+
+def _exigir_desplazamiento(desplazamiento: object, espera_s: object) -> None:
+    if desplazamiento is not None and (
+        not isinstance(desplazamiento, int) or isinstance(desplazamiento, bool)
+    ):
+        raise ValueError("desplazamiento: se esperaba un entero (offset) o None")
+    if isinstance(espera_s, bool) or not isinstance(espera_s, int) or not 0 <= espera_s <= 50:
+        raise ValueError("espera_s: se esperaban segundos enteros entre 0 y 50")
+
+
+def _entero(valor: object) -> int | None:
+    return valor if isinstance(valor, int) and not isinstance(valor, bool) else None
+
+
+def _texto(valor: object) -> str | None:
+    return valor if isinstance(valor, str) else None
+
+
+def _chat_de(mensaje: object) -> int | None:
+    chat = mensaje.get("chat") if isinstance(mensaje, dict) else None
+    return _entero(chat.get("id")) if isinstance(chat, dict) else None
+
+
+def _actualizacion(crudo: object) -> Actualizacion | None:
+    """Lee solo lo que usa el bot. Sin ``update_id`` entero ≥ 0, ``None`` (se descarta)."""
+    ident = _entero(crudo.get("update_id")) if isinstance(crudo, dict) else None
+    if ident is None or ident < 0:
+        return None
+    assert isinstance(crudo, dict)  # noqa: S101 - lo comprobó _entero
+    mensaje = crudo.get("message")
+    if isinstance(mensaje, dict):
+        return Actualizacion(
+            id=ident,
+            tipo=TipoActualizacion.MENSAJE,
+            chat_id=_chat_de(mensaje),
+            texto=_texto(mensaje.get("text")),
+        )
+    boton = crudo.get("callback_query")
+    if isinstance(boton, dict):
+        del_boton = boton.get("message")
+        return Actualizacion(
+            id=ident,
+            tipo=TipoActualizacion.BOTON,
+            chat_id=_chat_de(del_boton),
+            id_callback=_texto(boton.get("id")),
+            dato=_texto(boton.get("data")),
+            id_mensaje=_entero(del_boton.get("message_id"))
+            if isinstance(del_boton, dict)
+            else None,
+        )
+    return Actualizacion(id=ident, tipo=TipoActualizacion.OTRO)
+
 
 def _codigo_red(error: BaseException) -> CodigoFalla:
     if isinstance(error, (ValueError, RecursionError)):  # JSON mal formado o muy anidado
@@ -329,10 +446,20 @@ def _codigo_red(error: BaseException) -> CodigoFalla:
 
 class EmisorFalso:
     """Emisor de pruebas: cada intento toma el siguiente paso del guion, ``True`` (entregado)
-    o un ``CodigoFalla`` (fallido). Guarda lo que se le pidió enviar en ``enviados``. Sin red."""
+    o un ``CodigoFalla`` (fallido). Guarda lo que se le pidió enviar en ``enviados``. Sin red.
+
+    ``recepciones`` (bot, T62) es el guion de ``recibir``: en cada llamada, un ``CodigoFalla``
+    (falla) o las ``Actualizacion`` que llegan en ese momento. Como Telegram, guarda las que no
+    se han confirmado y entrega todas las de ``update_id`` ≥ ``offset`` (las menores quedan
+    confirmadas y se olvidan), así una falla no pierde nada. ``pedidos`` guarda cada
+    ``(offset, espera_s)``."""
 
     def __init__(
-        self, guion: Iterable[bool | CodigoFalla | str], *, reloj: Reloj = _reloj_utc
+        self,
+        guion: Iterable[bool | CodigoFalla | str] = (),
+        *,
+        reloj: Reloj = _reloj_utc,
+        recepciones: Iterable[Iterable[Actualizacion] | CodigoFalla | str] = (),
     ) -> None:
         pasos: list[bool | CodigoFalla] = []
         for paso in guion:
@@ -349,6 +476,20 @@ class EmisorFalso:
         self._pasos = pasos
         self._reloj = reloj
         self.enviados: list[tuple[str, Botones | None]] = []
+        self._recepciones: list[tuple[Actualizacion, ...] | CodigoFalla] = []
+        for paso in recepciones:
+            if isinstance(paso, str):
+                try:
+                    self._recepciones.append(CodigoFalla(paso))
+                except ValueError:
+                    raise ValueError(f"recepciones: paso desconocido {paso!r}") from None
+                continue
+            llegan = tuple(paso)
+            if not all(isinstance(a, Actualizacion) for a in llegan):
+                raise ValueError("recepciones: cada paso es un CodigoFalla o Actualizacion")
+            self._recepciones.append(llegan)
+        self._sin_confirmar: dict[int, Actualizacion] = {}
+        self.pedidos: list[tuple[int | None, int]] = []
 
     @property
     def pendientes(self) -> int:
@@ -365,3 +506,20 @@ class EmisorFalso:
         if paso is True:
             return Envio(entregado=True, instante=instante, id_mensaje=len(self.enviados))
         return Envio(entregado=False, instante=instante, codigo_error=paso)
+
+    def recibir(self, desplazamiento: int | None, espera_s: int = ESPERA_S) -> Recepcion:
+        _exigir_desplazamiento(desplazamiento, espera_s)
+        if len(self.pedidos) >= len(self._recepciones):
+            raise AssertionError("EmisorFalso: el guion de recepciones no tiene más pasos")
+        paso = self._recepciones[len(self.pedidos)]
+        self.pedidos.append((desplazamiento, espera_s))
+        if desplazamiento is not None:
+            for ident in [i for i in self._sin_confirmar if i < desplazamiento]:
+                del self._sin_confirmar[ident]
+        if isinstance(paso, CodigoFalla):
+            return Recepcion(ok=False, codigo_error=paso.value)
+        for actualizacion in paso:
+            if desplazamiento is None or actualizacion.id >= desplazamiento:
+                self._sin_confirmar.setdefault(actualizacion.id, actualizacion)
+        entregadas = tuple(self._sin_confirmar[i] for i in sorted(self._sin_confirmar))
+        return Recepcion(ok=True, actualizaciones=entregadas)

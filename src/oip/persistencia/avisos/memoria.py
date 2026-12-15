@@ -21,6 +21,7 @@ from uuid import UUID
 
 from sqlalchemy import Index, Table, UniqueConstraint
 
+from oip.avisos.bot import EventoBot
 from oip.avisos.ventana import Ventana
 from oip.configuracion import Configuracion
 from oip.evaluacion.contexto import RegistroEvaluacion
@@ -364,3 +365,19 @@ class RepositorioAvisosMemoria:
 
     def guardar_aviso_de_tienda(self, aviso: AvisoDeTienda) -> None:
         self._escribir((tablas.store_notice, _filas.fila_aviso_de_tienda(aviso), True))
+
+    # --- TAB-20 -----------------------------------------------------------------------
+
+    def registrar_evento_bot(self, evento: EventoBot) -> bool:
+        fila = _filas.fila_evento_bot(evento)
+        if (fila["update_id"],) in self._filas[tablas.bot_event.name]:
+            return False
+        self._escribir((tablas.bot_event, fila, False))
+        return True
+
+    def ultima_actualizacion_bot(self) -> int | None:
+        return max((f["update_id"] for f in self._de(tablas.bot_event)), default=None)
+
+    def eventos_bot(self) -> tuple[EventoBot, ...]:
+        filas = sorted(self._de(tablas.bot_event), key=lambda f: f["update_id"])
+        return tuple(_filas.evento_bot_de_fila(f) for f in filas)

@@ -13,6 +13,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 from uuid import UUID
 
+from oip.avisos.bot import AccionBot, EventoBot, TipoActualizacion
 from oip.avisos.decision import TipoDecision
 from oip.avisos.ventana import Acumulada, AvisoEnVentana, Ventana
 from oip.catalogos import Confianza, EstadoDisponibilidad, Nivel, Zona
@@ -43,11 +44,13 @@ __all__ = [
     "codigos_de_clase",
     "decision_de_fila",
     "estado_de_fila",
+    "evento_bot_de_fila",
     "exigir",
     "fila_aviso",
     "fila_aviso_de_tienda",
     "fila_decision",
     "fila_estado",
+    "fila_evento_bot",
     "fila_intento",
     "fila_reconsulta",
     "fila_viaje",
@@ -388,4 +391,35 @@ def armar_ventana(
         reintentos=vacia.reintentos,
         avisos=en_ventana,
         acumuladas=acumuladas,
+    )
+
+
+# --- TAB-20 bot_event (MIG-0008; T62) --------------------------------------------------
+
+
+def fila_evento_bot(e: EventoBot) -> Fila:
+    exigir(e, EventoBot, "evento")
+    return normalizar(
+        tablas.bot_event,
+        {
+            "update_id": e.id_actualizacion,
+            "received_at": e.recibido_en,
+            "allowed": e.permitido,
+            "kind": e.tipo.value,
+            "action": None if e.accion is None else e.accion.value,
+            "store_code": e.tienda,
+            "evaluation_id": e.evaluacion,
+        },
+    )
+
+
+def evento_bot_de_fila(f: Mapping[str, Any]) -> EventoBot:
+    return EventoBot(
+        id_actualizacion=f["update_id"],
+        recibido_en=f["received_at"],
+        permitido=f["allowed"],
+        tipo=TipoActualizacion(f["kind"]),
+        accion=enum_o_none(AccionBot, f["action"]),
+        tienda=f["store_code"],
+        evaluacion=f["evaluation_id"],
     )

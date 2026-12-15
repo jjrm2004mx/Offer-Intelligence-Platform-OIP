@@ -193,7 +193,7 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
      migraciones se lanzan a mano, **después del respaldo** del paso 3.
 
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
-   (debe decir `0007_avisos_y_viajes (head)` con las migraciones de hoy).
+   (debe decir `0008_bitacora_bot (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
 
 Ninguna migración se edita ni se reemplaza por un `ALTER` manual (DEC-179). Desde el primer
@@ -227,7 +227,7 @@ cd ~/oip-pruebas
   $A current                                                      # 0001_esquema
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 0
   $A upgrade head
-  $A current                                                      # 0007_avisos_y_viajes (head)
+  $A current                                                      # 0008_bitacora_bot (head)
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 3
   podman exec oip-db dropdb -U oip oip_poc_migraciones
 )
@@ -349,8 +349,9 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
   código distinto de 0, para no dejar la base en modo de restauración, y `restaurar` devuelve
   ese código. `V` es la comparación de las pruebas de abajo: la revisión, las hypertables con
   sus chunks y **un conteo por cada tabla** de `oip.persistencia.tablas.metadata` (DEC-301) y de
-  `oip.persistencia.avisos.tablas.metadata` (TAB-13 a TAB-19, MIG-0007; T61; en una base que
-  todavía no llega a `0007` esas siete valen `-1` en vez de fallar),
+  `oip.persistencia.avisos.tablas.metadata` (TAB-13 a TAB-19, MIG-0007; T61; y TAB-20,
+  MIG-0008; T62; en una base que todavía no llega a `0007` o a `0008` esas valen `-1` en vez
+  de fallar),
   un renglón `nombre|valor` por dato. Se definen una vez por sesión:
 
   ```bash
@@ -396,6 +397,7 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
             (SELECT CASE WHEN to_regclass('alert_attempt') IS NULL THEN -1 ELSE (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM alert_attempt', false, true, '')))[1]::text::bigint END) AS alert_attempt,
             (SELECT CASE WHEN to_regclass('alert_decision') IS NULL THEN -1 ELSE (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM alert_decision', false, true, '')))[1]::text::bigint END) AS alert_decision,
             (SELECT CASE WHEN to_regclass('availability_check') IS NULL THEN -1 ELSE (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM availability_check', false, true, '')))[1]::text::bigint END) AS availability_check,
+            (SELECT CASE WHEN to_regclass('bot_event') IS NULL THEN -1 ELSE (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM bot_event', false, true, '')))[1]::text::bigint END) AS bot_event,
             (SELECT CASE WHEN to_regclass('store_notice') IS NULL THEN -1 ELSE (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM store_notice', false, true, '')))[1]::text::bigint END) AS store_notice,
             (SELECT CASE WHEN to_regclass('trip') IS NULL THEN -1 ELSE (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM trip', false, true, '')))[1]::text::bigint END) AS trip,
             (SELECT CASE WHEN to_regclass('trip_state') IS NULL THEN -1 ELSE (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM trip_state', false, true, '')))[1]::text::bigint END) AS trip_state"
@@ -579,7 +581,7 @@ construir, respaldo y su prueba, `systemctl --user restart oip-migraciones`). De
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0007_avisos_y_viajes (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0008_bitacora_bot (head)
 mkdir -p ~/oip/config
 cp config/*.yaml ~/oip/config/
 ls -l ~/oip/config
@@ -828,8 +830,8 @@ done
 `oip-avisos` corre `oip avisos correr` (CMP-54): una vuelta cada 30 s que decide, manda y
 reintenta los avisos (CTR-20). Se conecta a la base como `oip_avisos` (MIG-0007,
 `0007_avisos_y_viajes`), que lee lo que lee el tablero más `store_visit` y
-`opportunity_outcome` y solo escribe en TAB-13 a TAB-19, con `CONNECTION LIMIT 3`. Reglas de
-esta sección:
+`opportunity_outcome` y solo escribe en TAB-13 a TAB-19, con `CONNECTION LIMIT 3` (MIG-0008,
+`0008_bitacora_bot`, lo sube a 5 y le da la bitácora del bot, §1.14). Reglas de esta sección:
 
 - **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194). Los únicos destinos de
   fuera son `api.telegram.org` y, para probar que la regla de salida rechaza, `1.1.1.1` (un
@@ -841,8 +843,9 @@ esta sección:
   antes de su primera vuelta. Con el servicio activo, `oip avisos tick` a mano sale con 1 sin
   tocar nada; para correrlo, primero `systemctl --user stop oip-avisos`. `oip viaje
   reconsultar` no lo toma (solo agrega una re-consulta que la siguiente vuelta lee).
-  El candado ocupa una de las 3 conexiones de `oip_avisos` y la vuelta otra; un `podman exec
-  oip-avisos oip avisos tick` es la tercera. Se comprueba antes de cada vuelta, no durante: si
+  El candado ocupa una de las conexiones de `oip_avisos` y la vuelta otra; un `podman exec
+  oip-avisos oip avisos tick` es la tercera y `oip-bot` (§1.14) la cuarta (límite 5 desde
+  MIG-0008). Se comprueba antes de cada vuelta, no durante: si
   se perdiera a mitad de una (la conexión se corta), el servicio sale al terminarla y systemd lo
   reinicia.
 - **Regla de salida (ADR-024).** Con Podman rootless, lo que sale de un contenedor llega al
@@ -859,12 +862,12 @@ esta sección:
   conecta a nada; se acepta así).
 
 **1. Imagen y esquema.** La imagen tiene que traer T61 (el candado) y la base `oip` estar en
-`0007_avisos_y_viajes`. Se sigue §1.5 tal cual (etiqueta de vuelta atrás, construir, respaldo y
+`0007_avisos_y_viajes` o después (`0008_bitacora_bot` con T62). Se sigue §1.5 tal cual (etiqueta de vuelta atrás, construir, respaldo y
 su prueba, migración si hace falta) y se copia `config/` como en §1.12, paso 1:
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0007_avisos_y_viajes (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0008_bitacora_bot (head)
 cp config/*.yaml ~/oip/config/
 ```
 
@@ -933,7 +936,8 @@ except Exception as e:
 '
 ```
 
-Se espera `limite: 3`, `alert: <número>` e `INSERT negado: ...`. Cualquier otra salida detiene
+Se espera `limite: 5` (`3` si la base sigue en `0007_avisos_y_viajes`), `alert: <número>` e
+`INSERT negado: ...`. Cualquier otra salida detiene
 la instalación.
 
 **3. Token del bot.** El bot lo crea Jesús con BotFather (fuera de este runbook). El token se
