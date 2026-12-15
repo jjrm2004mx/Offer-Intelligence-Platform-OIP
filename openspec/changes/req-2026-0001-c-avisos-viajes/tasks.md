@@ -153,8 +153,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T49. **Estimación:** 8 h.
 - **DoD:** común.
 
-- [ ] 55.1 Escribir `ventana.py` y el simulador y verificar C7 y C11
-- [ ] 55.2 Verificar C15 y sus variantes (b), (c) y (d), y las dos reglas alternativas
+- [x] 55.1 Escribir `ventana.py` y el simulador y verificar C7 y C11
+- [x] 55.2 Verificar C15 y sus variantes (b), (c) y (d), y las dos reglas alternativas
 
 ## 56. T56 — Mensajes de Telegram
 
