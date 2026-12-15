@@ -74,7 +74,13 @@ _CLASES: dict[str, str] = {
     Resultado.REVISION_MANUAL.value: _AVISO,
     Resultado.RECHAZADA_VALIDACION.value: _PELIGRO,
     "POR_REVISAR": _AVISO,
+    # Disponibilidad (guía §7.3; T48): confirmada y en existencia, limitada, no confirmada,
+    # agotado y publicado (particular).
+    "in_stock_confirmed": _EXITO,
     "in_stock": _EXITO,
+    "limited_stock": _AVISO,
+    "unconfirmed": _NEUTRA,
+    "out_of_stock": _PELIGRO,
     "listed": _NEUTRA,
     Motivo.VENDEDOR_EXTERNO.value: _AVISO,
     Motivo.COINCIDENCIA_NO_CONFIRMADA.value: _AVISO,
