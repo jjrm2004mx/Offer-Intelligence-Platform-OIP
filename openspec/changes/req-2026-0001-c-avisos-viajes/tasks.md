@@ -200,8 +200,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T49. **Estimación:** 5 h.
 - **DoD:** común; revisión independiente (seguridad).
 
-- [ ] 58.1 Escribir `telegram.py` con `EmisorFalso` y verificar envío, fallas y que el token no se filtra
-- [ ] 58.2 Ampliar `check-egress.sh` y verificar sus pruebas
+- [x] 58.1 Escribir `telegram.py` con `EmisorFalso` y verificar envío, fallas y que el token no se filtra
+- [x] 58.2 Ampliar `check-egress.sh` y verificar sus pruebas
 
 ## 59. T59 — Servicio `oip-avisos`
 
