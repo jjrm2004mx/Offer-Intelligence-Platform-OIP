@@ -138,7 +138,7 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T50, T51. **Estimación:** 7 h.
 - **DoD:** común.
 
-- [ ] 54.1 Escribir `decision.py` y verificar cada fila de la tabla, C4, C5 y C6
+- [x] 54.1 Escribir `decision.py` y verificar cada fila de la tabla, C4, C5 y C6
 
 ## 55. T55 — Ventana de agrupación y reintentos
 
