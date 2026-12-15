@@ -38,7 +38,9 @@ LECTURAS = (
     "evaluation_channel",
     "open_opportunity",
 )
-PROHIBIDAS = ("client_request", "store_visit", "opportunity_outcome", "ingest_receipt")
+#: MIG-0007 (T57) da al lector ``store_visit`` y ``opportunity_outcome`` (decisión de Jesús del
+#: 2026-12-14); estas dos le siguen prohibidas.
+PROHIBIDAS = ("client_request", "ingest_receipt")
 SIN_PERMISOS = "oip_t45_sin_permisos"
 _RECHAZO = r"permission denied|read-only"
 

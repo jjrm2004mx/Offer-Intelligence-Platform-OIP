@@ -50,6 +50,7 @@ from oip.evaluacion.contexto import (
     RegistroEvaluacion,
 )
 from oip.persistencia import tablas
+from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.repositorios import (
     VARIABLE_URL,
     CapturaNueva,
@@ -105,7 +106,9 @@ def _url():
 
 
 def _limpiar(motor) -> None:
-    nombres = ", ".join([*tablas.metadata.tables, "alembic_version"])
+    nombres = ", ".join(
+        [*tablas.metadata.tables, *tablas_avisos.metadata.tables, "alembic_version"]
+    )
     with motor.begin() as conexion:
         conexion.execute(text("DROP VIEW IF EXISTS open_opportunity"))
         conexion.execute(text(f"DROP TABLE IF EXISTS {nombres} CASCADE"))
@@ -963,6 +966,12 @@ def test_head_coincide_con_el_modelo_vigente(motor):
                 d[1].name == "uq_listing_retailer_url_store"
                 or str(d[1].name).endswith("_observed_at_idx")
             )
+        )
+        # TAB-13 a TAB-19 (MIG-0007) tienen su propio MetaData: las compara su prueba de T57.
+        and not (
+            isinstance(d, tuple)
+            and d[0] in ("remove_table", "remove_index")
+            and getattr(d[1], "table", d[1]).name in tablas_avisos.metadata.tables
         )
     ]
     assert diferencias == []

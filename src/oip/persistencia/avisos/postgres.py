@@ -1,0 +1,292 @@
+"""``RepositorioAvisosPostgres`` (CMP-53; CTR-18): TAB-13 a TAB-19 sobre PostgreSQL.
+
+En producción conecta como ``oip_avisos`` (CTR-21, MIG-0007): ``SELECT`` en lo que lee la web
+más ``store_visit`` y ``opportunity_outcome``, ``INSERT`` y ``UPDATE`` solo en TAB-13 a TAB-19.
+Cada método que escribe es una transacción; "guardar" es ``INSERT … ON CONFLICT (clave
+primaria) DO UPDATE``. Todo error de la base sale por ``traducir_error`` (sin SQL, parámetros,
+URL ni valores; RNF-8) y fuera del ``except``, para que no quede encadenado.
+
+Las lecturas de la parte B usan lo de la parte B: las vigentes, ``RepositorioPostgres
+.oportunidades_abiertas`` (CMP-25); las visitas, ``store_visit``. Los textos se ordenan con
+``COLLATE "C"`` para que el orden sea el mismo que en memoria.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Callable, Iterable
+from typing import Any, TypeVar
+from uuid import UUID
+
+from sqlalchemy import Connection, Engine, Table, and_, literal, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import SQLAlchemyError
+
+from oip.avisos.ventana import Ventana
+from oip.configuracion import Configuracion
+from oip.evaluacion.contexto import RegistroEvaluacion
+from oip.persistencia import tablas as tablas_b
+from oip.persistencia.avisos import _filas, tablas
+from oip.persistencia.avisos.protocolo import (
+    Aviso,
+    AvisoDeTienda,
+    ClaseAviso,
+    DecisionGuardada,
+    EstadoDeViajeGuardado,
+    Intento,
+    ReConsultaGuardada,
+    ViajeGuardado,
+)
+from oip.persistencia.repositorios import ErrorRepositorio, RepositorioPostgres
+from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
+from oip.persistencia.repositorios.conexion import traducir_error
+from oip.registros.historial import Visita
+
+__all__ = ["RepositorioAvisosPostgres"]
+
+T = TypeVar("T")
+
+_A, _DE, _I = tablas.alert, tablas.alert_decision, tablas.alert_attempt
+_E, _V, _R, _N = tablas.trip_state, tablas.trip, tablas.availability_check, tablas.store_notice
+_SV = tablas_b.store_visit
+
+
+def _c(columna: Any) -> Any:
+    """Orden de texto byte a byte (como ``sorted`` en memoria)."""
+    return columna.collate("C")
+
+
+def _insertar(c: Connection, tabla: Table, fila: Fila) -> None:
+    c.execute(tabla.insert().values(**fila))
+
+
+def _guardar(c: Connection, tabla: Table, fila: Fila) -> None:
+    """Inserta o reemplaza por la clave primaria."""
+    pk = [col.name for col in tabla.primary_key.columns]
+    consulta = pg_insert(tabla).values(**fila)
+    cambios = {n: consulta.excluded[n] for n in fila if n not in pk}
+    c.execute(consulta.on_conflict_do_update(index_elements=pk, set_=cambios))
+
+
+def _leer(
+    c: Connection, tabla: Table, *condiciones: Any, orden: tuple[Any, ...] = ()
+) -> list[Fila]:
+    consulta = select(tabla).where(*condiciones).order_by(*orden)
+    return [dict(r._mapping) for r in c.execute(consulta)]
+
+
+class RepositorioAvisosPostgres:
+    """Implementación de ``RepositorioAvisos`` sobre un ``Engine`` de PostgreSQL."""
+
+    def __init__(self, motor: Engine) -> None:
+        if not isinstance(motor, Engine):
+            raise TypeError("motor: se esperaba un sqlalchemy.Engine")
+        self._motor = motor
+        self._base = RepositorioPostgres(motor)
+
+    def __repr__(self) -> str:
+        return "RepositorioAvisosPostgres()"  # sin la URL (RNF-8)
+
+    def cerrar(self) -> None:
+        """Cierra las conexiones del motor."""
+        self._motor.dispose()
+
+    def _correr(self, funcion: Callable[[Connection], T]) -> T:
+        traducido: ErrorRepositorio | None = None
+        try:
+            with self._motor.begin() as conexion:
+                return funcion(conexion)
+        except SQLAlchemyError as error:
+            traducido = traducir_error(error)
+        raise traducido
+
+    # --- Parte B ----------------------------------------------------------------------
+
+    def vigentes_para_avisos(self, ahora: dt.datetime) -> tuple[RegistroEvaluacion, ...]:
+        return self._base.oportunidades_abiertas(instante=instante_utc(ahora, "ahora"))
+
+    def visitas(self, tienda: str, *, instante: dt.datetime) -> tuple[Visita, ...]:
+        exigir_tipo(tienda, str, "tienda")
+        limite = instante_utc(instante)
+        columnas = ("id", "store_code", "product_id", "evaluation_id", "result", "visited_at")
+        consulta = (
+            select(*(_SV.c[n] for n in columnas))
+            .where(_SV.c.store_code == tienda, _SV.c.captured_at <= limite)
+            .where(_SV.c.visited_at <= limite)
+            .order_by(_SV.c.visited_at, _SV.c.id)
+        )
+
+        def tx(c: Connection) -> list[Fila]:
+            return [dict(r._mapping) for r in c.execute(consulta)]
+
+        return tuple(_filas.visita_de_fila(f) for f in self._correr(tx))
+
+    # --- TAB-14 -----------------------------------------------------------------------
+
+    def guardar_decision(self, decision: DecisionGuardada) -> None:
+        fila = _filas.fila_decision(decision)
+        self._correr(lambda c: _guardar(c, _DE, fila))
+
+    def decision(self, evaluacion: UUID) -> DecisionGuardada | None:
+        exigir_tipo(evaluacion, UUID, "evaluacion")
+        filas = self._correr(lambda c: _leer(c, _DE, _DE.c.evaluation_id == evaluacion))
+        return _filas.decision_de_fila(filas[0]) if filas else None
+
+    def decisiones_pendientes(self) -> tuple[DecisionGuardada, ...]:
+        filas = self._correr(
+            lambda c: _leer(
+                c,
+                _DE,
+                _DE.c.decision.in_(_filas.NO_FINALES),
+                orden=(_DE.c.decided_at, _DE.c.evaluation_id),
+            )
+        )
+        return tuple(_filas.decision_de_fila(f) for f in filas)
+
+    def ultimo_entregado(
+        self, producto: UUID, cadena: str, *, instante: dt.datetime
+    ) -> tuple[Aviso, tuple[DecisionGuardada, ...]] | None:
+        exigir_tipo(producto, UUID, "producto")
+        exigir_tipo(cadena, str, "cadena")
+        limite = instante_utc(instante)
+        de_la_clave = and_(_DE.c.product_id == producto, _DE.c.chain == cadena)
+
+        def tx(c: Connection) -> tuple[Fila, list[Fila]] | None:
+            consulta = (
+                select(_A)
+                .join(_DE, _DE.c.alert_id == _A.c.id)
+                .where(de_la_clave, _A.c.kind != ClaseAviso.TIENDA.value)
+                .where(_A.c.delivered_at.is_not(None), _A.c.delivered_at <= limite)
+                .order_by(_A.c.delivered_at.desc(), _A.c.id.desc())
+                .limit(1)
+            )
+            aviso = c.execute(consulta).first()
+            if aviso is None:
+                return None
+            suyas = _leer(
+                c,
+                _DE,
+                de_la_clave,
+                _DE.c.alert_id == aviso.id,
+                orden=(_DE.c.decided_at, _DE.c.evaluation_id),
+            )
+            return dict(aviso._mapping), suyas
+
+        resultado = self._correr(tx)
+        if resultado is None:
+            return None
+        aviso, suyas = resultado
+        return _filas.aviso_de_fila(aviso), tuple(_filas.decision_de_fila(f) for f in suyas)
+
+    # --- TAB-13 y TAB-17 --------------------------------------------------------------
+
+    def guardar_aviso(self, aviso: Aviso, decisiones: Iterable[DecisionGuardada] = ()) -> None:
+        fila = _filas.fila_aviso(aviso)
+        otras = [_filas.fila_decision(d) for d in decisiones]
+
+        def tx(c: Connection) -> None:
+            _guardar(c, _A, fila)
+            for f in otras:
+                _guardar(c, _DE, f)
+
+        self._correr(tx)
+
+    def leer_aviso(self, id_: UUID) -> Aviso | None:
+        exigir_tipo(id_, UUID, "id")
+        filas = self._correr(lambda c: _leer(c, _A, _A.c.id == id_))
+        return _filas.aviso_de_fila(filas[0]) if filas else None
+
+    def guardar_intento(self, intento: Intento, aviso: Aviso | None = None) -> None:
+        fila_aviso = None if aviso is None else _filas.fila_aviso(aviso)
+        fila = _filas.fila_intento(intento)
+
+        def tx(c: Connection) -> None:
+            if fila_aviso is not None:
+                _guardar(c, _A, fila_aviso)
+            _insertar(c, _I, fila)
+
+        self._correr(tx)
+
+    def intentos(self, aviso: UUID) -> tuple[Intento, ...]:
+        exigir_tipo(aviso, UUID, "aviso")
+        filas = self._correr(
+            lambda c: _leer(c, _I, _I.c.alert_id == aviso, orden=(_I.c.attempted_at,))
+        )
+        return tuple(_filas.intento_de_fila(f) for f in filas)
+
+    def ventana(self, ahora: dt.datetime, configuracion: Configuracion) -> Ventana:
+        limite = instante_utc(ahora, "ahora")
+
+        def tx(c: Connection) -> tuple[list[Fila], list[Fila], list[Fila]]:
+            avisos = _leer(c, _A, _A.c.kind.in_(_filas.EN_VENTANA), _A.c.decided_at <= limite)
+            decisiones = _leer(
+                c,
+                _DE,
+                _DE.c.decided_at <= limite,
+                or_(_DE.c.alert_id.is_not(None), _DE.c.accumulated.is_(True)),
+            )
+            ids = [f["id"] for f in avisos]
+            intentos = (
+                _leer(c, _I, _I.c.alert_id.in_(ids), _I.c.attempted_at <= limite) if ids else []
+            )
+            return avisos, decisiones, intentos
+
+        avisos, decisiones, intentos = self._correr(tx)
+        return _filas.armar_ventana(limite, configuracion, avisos, decisiones, intentos)
+
+    def resumen_enviado(self, ranura: dt.datetime) -> bool:
+        ranura = instante_utc(ranura, "ranura")
+        consulta = select(literal(True)).where(_A.c.digest_slot == ranura).limit(1)
+        return self._correr(lambda c: c.execute(consulta).first() is not None)
+
+    # --- TAB-15 y TAB-16 --------------------------------------------------------------
+
+    def estados_de_viaje(self) -> tuple[EstadoDeViajeGuardado, ...]:
+        filas = self._correr(lambda c: _leer(c, _E, orden=(_E.c.evaluation_id,)))
+        return tuple(_filas.estado_de_fila(f) for f in filas)
+
+    def guardar_estado_de_viaje(self, estado: EstadoDeViajeGuardado) -> None:
+        fila = _filas.fila_estado(estado)
+        self._correr(lambda c: _guardar(c, _E, fila))
+
+    def guardar_viaje(self, viaje: ViajeGuardado) -> None:
+        fila = _filas.fila_viaje(viaje)
+        self._correr(lambda c: _insertar(c, _V, fila))
+
+    def leer_viaje(self, id_: UUID) -> ViajeGuardado | None:
+        exigir_tipo(id_, UUID, "id")
+        filas = self._correr(lambda c: _leer(c, _V, _V.c.id == id_))
+        return _filas.viaje_de_fila(filas[0]) if filas else None
+
+    # --- TAB-18 -----------------------------------------------------------------------
+
+    def guardar_reconsulta(self, reconsulta: ReConsultaGuardada) -> None:
+        fila = _filas.fila_reconsulta(reconsulta)
+        self._correr(lambda c: _insertar(c, _R, fila))
+
+    def ultima_reconsulta(
+        self, publicacion: UUID, *, exitosa: bool = False
+    ) -> ReConsultaGuardada | None:
+        exigir_tipo(publicacion, UUID, "publicacion")
+        exigir_tipo(exitosa, bool, "exitosa")
+        condiciones = [_R.c.listing_id == publicacion]
+        if exitosa:
+            condiciones.append(_R.c.ok.is_(True))
+        consulta = (
+            select(_R).where(*condiciones).order_by(_R.c.checked_at.desc(), _R.c.id.desc()).limit(1)
+        )
+        fila = self._correr(lambda c: c.execute(consulta).first())
+        return None if fila is None else _filas.reconsulta_de_fila(fila._mapping)
+
+    # --- TAB-19 -----------------------------------------------------------------------
+
+    def avisos_de_tienda(self, *, abiertos: bool = False) -> tuple[AvisoDeTienda, ...]:
+        exigir_tipo(abiertos, bool, "abiertos")
+        condiciones = [_N.c.cleared_at.is_(None)] if abiertos else []
+        orden = (_c(_N.c.store_code), _c(_N.c.kind), _N.c.raised_at)
+        filas = self._correr(lambda c: _leer(c, _N, *condiciones, orden=orden))
+        return tuple(_filas.aviso_de_tienda_de_fila(f) for f in filas)
+
+    def guardar_aviso_de_tienda(self, aviso: AvisoDeTienda) -> None:
+        fila = _filas.fila_aviso_de_tienda(aviso)
+        self._correr(lambda c: _guardar(c, _N, fila))

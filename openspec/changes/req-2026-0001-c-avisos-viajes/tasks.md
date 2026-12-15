@@ -184,8 +184,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T55; MIG-0006 en `main` (T45). **Estimación:** 8 h.
 - **DoD:** común; revisión independiente (seguridad: roles).
 
-- [ ] 57.1 Escribir MIG-0007 y verificar subida, bajada y permisos (integración)
-- [ ] 57.2 Escribir el repositorio en memoria y en PostgreSQL y verificar la batería
+- [x] 57.1 Escribir MIG-0007 y verificar subida, bajada y permisos (integración)
+- [x] 57.2 Escribir el repositorio en memoria y en PostgreSQL y verificar la batería
 
 ## 58. T58 — Cliente de Telegram y gate de egress
 
