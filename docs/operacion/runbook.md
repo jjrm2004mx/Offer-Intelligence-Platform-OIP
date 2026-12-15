@@ -1164,8 +1164,11 @@ de los botones (visitas y re-consulta) son de T63. Reglas de esta sección:
   `getUpdates` con el mismo token: con `oip-bot` activo no se corre el paso 5 de §1.13 (para
   leer el `chat_id`, primero `systemctl --user stop oip-bot`). Un 409 o una falla de red no
   pierden nada: el bot espera (5 s, el doble cada vez, hasta 60 s) y vuelve a pedir lo mismo;
-  Telegram guarda lo no confirmado hasta 24 h. Al arrancar sigue desde el mayor `update_id` de
-  `bot_event`.
+  Telegram guarda lo no confirmado hasta 24 h. Al arrancar pide lo no confirmado; lo que ya
+  estaba en `bot_event` no se registra dos veces.
+- **Lo de otros chats** ocupa una fila de `bot_event` cada uno (sin texto) y una sola línea de
+  resumen por vuelta en el journal. `oip_avisos` no puede borrar la bitácora; si una ráfaga la
+  llenara, el dueño (`oip`) borra las filas viejas con `allowed` falso tras un respaldo (§1.10).
 
 **1. Esquema e imagen.** Con §1.13 instalado, la imagen tiene que traer T62 y la base `oip`
 estar en `0008_bitacora_bot`. Se sigue §1.5 tal cual (etiqueta de vuelta atrás, construir,

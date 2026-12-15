@@ -12,8 +12,15 @@ texto, sin ``callback_data`` y sin el ``chat_id`` ajeno.
 - ``Bot.correr(reloj)`` llama a ``recibir`` en bucle. Una falla de red o de Telegram no avanza
   el ``offset``: espera (5 s, 10 s, 20 s… hasta 60 s) y vuelve a pedir lo mismo, así no se pierde
   ninguna actualización (Telegram las guarda hasta que se confirman con el ``offset``).
-- Al arrancar, el ``offset`` sale del mayor ``update_id`` de la bitácora: tras un reinicio no
-  se registra dos veces lo mismo (``update_id`` es único en TAB-20).
+- Al arrancar pide sin ``offset``: Telegram entrega lo que no se ha confirmado. Lo que ya estaba
+  en la bitácora (un reinicio a media vuelta) no se registra ni se atiende dos veces
+  (``update_id`` es único en TAB-20). No se arranca desde el mayor ``update_id`` guardado porque
+  Telegram puede reiniciar la numeración tras una semana sin actualizaciones (revisión de T62).
+- **Quién:** cuenta como del chat permitido solo si el chat es ``alerts.telegram.chat_id`` y,
+  cuando ese chat es privado (``chat_id`` > 0), además el remitente (``from.id``) es el mismo:
+  en un chat privado siempre coinciden. Con un grupo (``chat_id`` < 0) basta el chat.
+- Lo de otros chats se registra fila por fila, pero el log lleva un solo resumen por vuelta
+  (una ráfaga no llena el journal).
 - Las acciones de los botones son de T63: ``_atender_boton`` es su punto de extensión; aquí
   solo registra el botón con ``kind = BOTON`` y sin acción.
 
@@ -84,13 +91,15 @@ def _entero(valor: object) -> bool:
 class Actualizacion:
     """Una actualización de ``getUpdates`` ya leída por ``recibir`` (solo lo que el bot usa).
 
-    ``chat_id`` es el del mensaje (o, en un botón, el del mensaje que lo lleva); ``texto`` solo
+    ``chat_id`` es el del mensaje (o, en un botón, el del mensaje que lo lleva) y ``desde`` el
+    del remitente (``from.id``, quien escribió o tocó el botón); ``texto`` solo
     en un mensaje; ``id_callback``, ``dato`` (``callback_data``) e ``id_mensaje`` solo en un
     botón. Nada de esto se registra si el chat no es el permitido."""
 
     id: int
     tipo: TipoActualizacion
     chat_id: int | None = None
+    desde: int | None = None
     texto: str | None = None
     id_callback: str | None = None
     dato: str | None = None
@@ -101,8 +110,10 @@ class Actualizacion:
             raise ValueError("Actualizacion.id: se esperaba el update_id (entero ≥ 0)")
         if not isinstance(self.tipo, TipoActualizacion):
             raise ValueError("Actualizacion.tipo: se esperaba un TipoActualizacion")
-        if self.chat_id is not None and not _entero(self.chat_id):
-            raise ValueError("Actualizacion.chat_id: se esperaba un entero")
+        for nombre in ("chat_id", "desde"):
+            valor = getattr(self, nombre)
+            if valor is not None and not _entero(valor):
+                raise ValueError(f"Actualizacion.{nombre}: se esperaba un entero")
         if self.id_mensaje is not None and not _entero(self.id_mensaje):
             raise ValueError("Actualizacion.id_mensaje: se esperaba un entero")
         for nombre in ("texto", "id_callback", "dato"):
@@ -174,7 +185,9 @@ class Receptor(Protocol):
     """Lo que el bot pide al cliente de Telegram (CMP-52): ``EmisorTelegram`` y
     ``EmisorFalso``."""
 
-    def recibir(self, desplazamiento: int | None, espera_s: int = ESPERA_S) -> Recepcion: ...
+    def recibir(
+        self, desplazamiento: int | None, espera_s: int = ESPERA_S, limite: int = 10
+    ) -> Recepcion: ...
 
 
 @runtime_checkable
@@ -237,14 +250,10 @@ class Bot:
 
     def permitido(self, actualizacion: Actualizacion) -> bool:
         """``True`` solo si viene del ``chat_id`` permitido (un botón, por el chat del mensaje
-        que lo lleva)."""
-        return actualizacion.chat_id is not None and actualizacion.chat_id == self._chat_id
-
-    def desplazamiento_inicial(self) -> int | None:
-        """El ``offset`` con el que arranca: el mayor ``update_id`` registrado + 1 (o ``None``
-        con la bitácora vacía: Telegram entrega lo que no se ha confirmado)."""
-        ultima = self._repositorio.ultima_actualizacion_bot()
-        return None if ultima is None else ultima + 1
+        que lo lleva) y, si ese chat es privado, de esa misma persona (``from.id``)."""
+        if actualizacion.chat_id is None or actualizacion.chat_id != self._chat_id:
+            return False
+        return self._chat_id < 0 or actualizacion.desde == self._chat_id
 
     def procesar(
         self,
@@ -264,14 +273,22 @@ class Bot:
             raise TypeError("actualizaciones: se esperaban Actualizacion")
         lista = sorted(recibidas, key=lambda a: a.id)
         siguiente = desplazamiento
-        for actualizacion in lista:
-            if desplazamiento is not None and actualizacion.id < desplazamiento:
-                continue  # ya confirmada: Telegram no debería volver a darla
-            self._atender(actualizacion, instante)
-            siguiente = actualizacion.id + 1
+        ajenas = 0
+        try:
+            for actualizacion in lista:
+                if desplazamiento is not None and actualizacion.id < desplazamiento:
+                    continue  # ya confirmada: Telegram no debería volver a darla
+                if self._atender(actualizacion, instante):
+                    ajenas += 1
+                siguiente = actualizacion.id + 1
+        finally:
+            if ajenas:
+                _log.warning("bot: %d actualizaciones de otro chat ignoradas", ajenas)
         return siguiente
 
-    def _atender(self, actualizacion: Actualizacion, instante: dt.datetime) -> None:
+    def _atender(self, actualizacion: Actualizacion, instante: dt.datetime) -> bool:
+        """Registra (y, si es un botón permitido, atiende) una actualización; ``True`` si era
+        de otro chat y se registró ahora."""
         if not self.permitido(actualizacion):
             # Solo el update_id, la hora y el tipo: sin texto, dato ni chat_id ajeno.
             evento = EventoBot(
@@ -280,9 +297,7 @@ class Bot:
                 permitido=False,
                 tipo=actualizacion.tipo,
             )
-            if self._repositorio.registrar_evento_bot(evento):
-                _log.warning("bot: actualización de otro chat ignorada (%s)", evento.tipo.value)
-            return
+            return self._repositorio.registrar_evento_bot(evento)
         evento = EventoBot(
             id_actualizacion=actualizacion.id,
             recibido_en=instante,
@@ -291,9 +306,10 @@ class Bot:
         )
         if actualizacion.tipo is TipoActualizacion.BOTON:
             self._atender_boton(actualizacion, evento, instante)
-            return
+            return False
         if self._repositorio.registrar_evento_bot(evento):
             _log.info("bot: %s del chat permitido registrado", evento.tipo.value)
+        return False
 
     def _atender_boton(
         self, actualizacion: Actualizacion, evento: EventoBot, instante: dt.datetime
@@ -316,7 +332,7 @@ class Bot:
             raise TypeError("reloj: se esperaba una función que devuelva un datetime")
         if vueltas is not None and (not _entero(vueltas) or vueltas < 0):
             raise ValueError("vueltas: se esperaba un entero ≥ 0")
-        desplazamiento = self.desplazamiento_inicial()
+        desplazamiento: int | None = None
         espera_falla = _ESPERA_FALLA_S
         hechas = 0
         while vueltas is None or hechas < vueltas:

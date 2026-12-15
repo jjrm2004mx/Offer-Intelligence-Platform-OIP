@@ -68,15 +68,19 @@ class Reloj:
         return self.ahora
 
 
-def mensaje(ident: int, chat: int | None = PERMITIDO, texto: str = "hola") -> Actualizacion:
-    return Actualizacion(id=ident, tipo=TipoActualizacion.MENSAJE, chat_id=chat, texto=texto)
+def mensaje(ident: int, chat: int | None = PERMITIDO, texto: str = "hola", desde=None):
+    desde = chat if desde is None else desde
+    return Actualizacion(
+        id=ident, tipo=TipoActualizacion.MENSAJE, chat_id=chat, desde=desde, texto=texto
+    )
 
 
-def boton(ident: int, chat: int | None = PERMITIDO, dato: str = "v:1") -> Actualizacion:
+def boton(ident: int, chat: int | None = PERMITIDO, dato: str = "v:1", desde=None):
     return Actualizacion(
         id=ident,
         tipo=TipoActualizacion.BOTON,
         chat_id=chat,
+        desde=chat if desde is None else desde,
         id_callback=f"cb{ident}",
         dato=dato,
         id_mensaje=7,
@@ -112,6 +116,7 @@ def test_recibir_arma_get_updates_con_offset_timeout_50_y_solo_mensajes_y_botone
     assert json.loads(s.data) == {
         "offset": 41,
         "timeout": 50,
+        "limit": 10,
         "allowed_updates": ["message", "callback_query"],
     }
     # El tiempo límite de la conexión cubre el sondeo: 50 s + los 10 de siempre.
@@ -121,9 +126,10 @@ def test_recibir_arma_get_updates_con_offset_timeout_50_y_solo_mensajes_y_botone
 
 def test_recibir_sin_offset_no_lo_manda():
     e, abrir = t58.emisor(_ok([]))
-    e.recibir(None, 0)
+    e.recibir(None, 0, 1)
     assert json.loads(abrir.solicitudes[0].data) == {
         "timeout": 0,
+        "limit": 1,
         "allowed_updates": ["message", "callback_query"],
     }
     assert abrir.tiempos == [10]
@@ -145,7 +151,15 @@ def test_recibir_rechaza_un_offset_que_no_es_entero(malo):
 
 def test_recibir_lee_mensajes_botones_y_lo_demas():
     crudo = [
-        {"update_id": 10, "message": {"message_id": 1, "chat": {"id": PERMITIDO}, "text": "hola"}},
+        {
+            "update_id": 10,
+            "message": {
+                "message_id": 1,
+                "chat": {"id": PERMITIDO},
+                "from": {"id": PERMITIDO},
+                "text": "hola",
+            },
+        },
         {
             "update_id": 11,
             "callback_query": {
@@ -166,6 +180,7 @@ def test_recibir_lee_mensajes_botones_y_lo_demas():
             id=11,
             tipo=TipoActualizacion.BOTON,
             chat_id=PERMITIDO,
+            desde=PERMITIDO,
             id_callback="abc",
             dato="v:1",
             id_mensaje=5,
@@ -182,6 +197,7 @@ def test_recibir_descarta_lo_que_no_trae_update_id_y_no_muestra_textos(caplog):
         {"update_id": "20", "message": {"chat": {"id": AJENO}, "text": TEXTO_AJENO}},
         {"update_id": True},
         {"update_id": -3},
+        {"update_id": 2**63, "message": {"chat": {"id": AJENO}}},
         "basura",
         {"update_id": 21, "message": {"chat": {"id": "123"}, "text": 5}},
     ]
@@ -190,7 +206,7 @@ def test_recibir_descarta_lo_que_no_trae_update_id_y_no_muestra_textos(caplog):
         recepcion = e.recibir(None)
     # chat_id que no es entero = sin chat (no es el permitido); texto que no es texto = sin texto.
     assert recepcion.actualizaciones == (Actualizacion(id=21, tipo=TipoActualizacion.MENSAJE),)
-    assert "5 actualizaciones sin update_id" in caplog.text
+    assert "6 actualizaciones sin update_id" in caplog.text
     assert TEXTO_AJENO not in caplog.text and str(AJENO) not in caplog.text
 
 
@@ -207,7 +223,7 @@ def test_recibir_descarta_lo_que_no_trae_update_id_y_no_muestra_textos(caplog):
         (t58.Respuesta({"ok": True}), "RESPUESTA"),
         (t58.Respuesta(b"[" * 100_000), "RESPUESTA"),
         (t58.Respuesta({"ok": True, "result": []}, status=204), "RESPUESTA"),
-        (t58.Respuesta(b"x" * 1_000_001), "RESPUESTA"),
+        (t58.Respuesta(b"x" * 4_000_001), "RESPUESTA"),
     ],
 )
 def test_recibir_convierte_toda_falla_en_un_codigo_corto(resultado, codigo, caplog):
@@ -330,7 +346,8 @@ def test_otro_chat_se_ignora_y_queda_sin_texto_ni_chat_id(caplog):
     todo = json.dumps(filas, default=str) + caplog.text
     for prohibido in (TEXTO_AJENO, DATO_AJENO, str(AJENO), str(PERMITIDO)):
         assert prohibido not in todo
-    assert "otro chat ignorada" in caplog.text
+    # Un solo resumen por vuelta, aunque lleguen muchas.
+    assert caplog.text.count("2 actualizaciones de otro chat ignoradas") == 1
 
 
 def test_sin_chat_no_es_el_permitido():
@@ -474,14 +491,67 @@ def test_las_esperas_tras_fallas_llegan_a_60_s_y_se_reinician_al_recibir():
     assert esperas == [5.0, 10.0, 20.0, 40.0, 60.0, 60.0, 5.0]
 
 
-def test_al_reiniciar_sigue_desde_la_bitacora():
+def test_al_reiniciar_lo_ya_registrado_no_se_registra_otra_vez():
+    """Arranca sin offset (Telegram puede reiniciar la numeración): lo que Telegram vuelve a
+    entregar y ya está en la bitácora no se duplica."""
     repo = RepositorioAvisosMemoria()
     bot, _, _ = bot_de([[mensaje(40), mensaje(41, chat=AJENO)]], repo=repo)
     bot.correr(Reloj(), vueltas=1)
-    otro, emisor, _ = bot_de([[]], repo=repo)
-    assert otro.desplazamiento_inicial() == 42
-    otro.correr(Reloj(), vueltas=1)
-    assert emisor.pedidos == [(42, 50)]
+    otro, emisor, _ = bot_de([[mensaje(40), mensaje(41, chat=AJENO), mensaje(42)], []], repo=repo)
+    otro.correr(Reloj(T0 + dt.timedelta(hours=1)), vueltas=2)
+    assert emisor.pedidos == [(None, 50), (43, 50)]
+    assert [(e.id_actualizacion, e.recibido_en) for e in repo.eventos_bot()] == [
+        (40, T0),
+        (41, T0),
+        (42, T0 + dt.timedelta(hours=1)),
+    ]
+
+
+def test_en_un_chat_privado_cuenta_tambien_quien_escribe():
+    bot, _, repo = bot_de()
+    bot.procesar([mensaje(1, desde=AJENO), boton(2, desde=AJENO), mensaje(3, desde=None)], T0)
+    sin_remitente = Actualizacion(id=4, tipo=TipoActualizacion.MENSAJE, chat_id=PERMITIDO)
+    bot.procesar([sin_remitente], T0)
+    assert [e.permitido for e in repo.eventos_bot()] == [False, False, True, False]
+
+
+def test_con_un_grupo_basta_el_chat():
+    grupo = -100123
+    config = cargar_configuracion_texto(_texto_config(grupo), origen="T62 grupo").contenido
+    repo = RepositorioAvisosMemoria()
+    bot = Bot(EmisorFalso(), repo, config)
+    bot.procesar([mensaje(1, chat=grupo, desde=AJENO), mensaje(2, chat=AJENO)], T0)
+    assert [e.permitido for e in repo.eventos_bot()] == [True, False]
+
+
+def test_el_falso_respeta_el_limite():
+    falso = EmisorFalso(recepciones=[[mensaje(i) for i in range(1, 16)], []])
+    assert [a.id for a in falso.recibir(None).actualizaciones] == list(range(1, 11))
+    assert [a.id for a in falso.recibir(11, 50, 2).actualizaciones] == [11, 12]
+
+
+@pytest.mark.parametrize("malo", [0, 101, True])
+def test_recibir_rechaza_un_limite_fuera_de_1_a_100(malo):
+    e, _ = t58.emisor(_ok([]))
+    with pytest.raises(ValueError, match="limite"):
+        e.recibir(1, 50, malo)
+
+
+def test_una_respuesta_de_hasta_4_mb_se_lee():
+    """Diez mensajes muy largos (de otro chat) caben: no dejan al bot sin avanzar."""
+    largo = "\U0001f600" * 2048  # 4096 unidades UTF-16, el máximo de Telegram
+    crudo = [
+        {
+            "update_id": i,
+            "message": {"chat": {"id": AJENO}, "text": largo, "reply_to_message": {"text": largo}},
+        }
+        for i in range(10)
+    ]
+    cuerpo = json.dumps({"ok": True, "result": crudo}, ensure_ascii=True).encode()
+    # Con 100 por llamada (lo de Telegram sin limit) pasaría de 1 MB; con 10, cabe de sobra.
+    assert len(cuerpo) * 10 > 4_000_000 > len(cuerpo)
+    e, _ = t58.emisor(t58.Respuesta(cuerpo))
+    assert len(e.recibir(0).actualizaciones) == 10
 
 
 class _BitacoraQueFalla(RepositorioAvisosMemoria):
@@ -607,7 +677,6 @@ def test_bot_de_punta_a_punta_sobre_el_repositorio(repo):
         (2, False, TipoActualizacion.MENSAJE),
         (3, True, TipoActualizacion.BOTON),
     ]
-    assert bot.desplazamiento_inicial() == 4
 
 
 # --- oip bot correr (CLI) ---------------------------------------------------------------------

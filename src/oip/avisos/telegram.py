@@ -55,6 +55,13 @@ URL_BASE = "https://api.telegram.org"
 RUTA_TOKEN = Path("/run/secrets/oip_telegram_token")
 TIEMPO_LIMITE_S = 10
 _LIMITE_RESPUESTA = 1_000_000
+#: ``getUpdates``: a lo más 10 actualizaciones por llamada (cada una cabe de sobra en 200 kB: un
+#: texto de 4096 caracteres y el mensaje al que responde) y hasta 4 MB de respuesta, para que una
+#: ráfaga de mensajes largos de otro chat no deje al bot sin poder avanzar (revisión de T62).
+LIMITE_ACTUALIZACIONES = 10
+_LIMITE_RESPUESTA_BOT = 4_000_000
+#: ``update_id`` cabe en el ``bigint`` de TAB-20.
+_MAX_UPDATE_ID = 2**63 - 1
 _LIMITE_DATO_BOTON = 64
 #: Lo único que el bot pide a ``getUpdates`` (design.md §9; T62).
 _ACTUALIZACIONES = ("message", "callback_query")
@@ -329,13 +336,20 @@ class EmisorTelegram:
         _log.info("aviso entregado a Telegram")
         return envio
 
-    def recibir(self, desplazamiento: int | None, espera_s: int = ESPERA_S) -> Recepcion:
+    def recibir(
+        self,
+        desplazamiento: int | None,
+        espera_s: int = ESPERA_S,
+        limite: int = LIMITE_ACTUALIZACIONES,
+    ) -> Recepcion:
         """Un ``getUpdates`` con sondeo largo (bot, T62). ``desplazamiento`` es el ``offset``
-        (confirma todo lo anterior); ``espera_s``, el ``timeout`` del sondeo (0 a 50). El tiempo
-        límite de la conexión es ``espera_s`` + ``tiempo_limite``. Nunca lanza por la red."""
-        _exigir_desplazamiento(desplazamiento, espera_s)
+        (confirma todo lo anterior); ``espera_s``, el ``timeout`` del sondeo (0 a 50);
+        ``limite``, cuántas actualizaciones a lo más (1 a 100). El tiempo límite de la conexión
+        es ``espera_s`` + ``tiempo_limite``. Nunca lanza por la red."""
+        _exigir_desplazamiento(desplazamiento, espera_s, limite)
         cuerpo_solicitud: dict[str, object] = {
             "timeout": espera_s,
+            "limit": limite,
             "allowed_updates": list(_ACTUALIZACIONES),
         }
         if desplazamiento is not None:
@@ -357,8 +371,8 @@ class EmisorTelegram:
                         _codigo_http(estado) if isinstance(estado, int) else CodigoFalla.RESPUESTA
                     )
                 else:
-                    crudo = respuesta.read(_LIMITE_RESPUESTA + 1)
-                    if not isinstance(crudo, bytes) or len(crudo) > _LIMITE_RESPUESTA:
+                    crudo = respuesta.read(_LIMITE_RESPUESTA_BOT + 1)
+                    if not isinstance(crudo, bytes) or len(crudo) > _LIMITE_RESPUESTA_BOT:
                         codigo = CodigoFalla.RESPUESTA
                     else:
                         cuerpo = json.loads(crudo)
@@ -386,13 +400,17 @@ class EmisorTelegram:
         return Recepcion(ok=True, actualizaciones=actualizaciones)
 
 
-def _exigir_desplazamiento(desplazamiento: object, espera_s: object) -> None:
+def _exigir_desplazamiento(
+    desplazamiento: object, espera_s: object, limite: object = LIMITE_ACTUALIZACIONES
+) -> None:
     if desplazamiento is not None and (
         not isinstance(desplazamiento, int) or isinstance(desplazamiento, bool)
     ):
         raise ValueError("desplazamiento: se esperaba un entero (offset) o None")
     if isinstance(espera_s, bool) or not isinstance(espera_s, int) or not 0 <= espera_s <= 50:
         raise ValueError("espera_s: se esperaban segundos enteros entre 0 y 50")
+    if isinstance(limite, bool) or not isinstance(limite, int) or not 1 <= limite <= 100:
+        raise ValueError("limite: se esperaba un entero entre 1 y 100")
 
 
 def _entero(valor: object) -> int | None:
@@ -403,15 +421,16 @@ def _texto(valor: object) -> str | None:
     return valor if isinstance(valor, str) else None
 
 
-def _chat_de(mensaje: object) -> int | None:
-    chat = mensaje.get("chat") if isinstance(mensaje, dict) else None
-    return _entero(chat.get("id")) if isinstance(chat, dict) else None
+def _id_de(objeto: object, clave: str) -> int | None:
+    """``objeto[clave]["id"]`` si es un entero (el chat o el usuario)."""
+    dentro = objeto.get(clave) if isinstance(objeto, dict) else None
+    return _entero(dentro.get("id")) if isinstance(dentro, dict) else None
 
 
 def _actualizacion(crudo: object) -> Actualizacion | None:
     """Lee solo lo que usa el bot. Sin ``update_id`` entero ≥ 0, ``None`` (se descarta)."""
     ident = _entero(crudo.get("update_id")) if isinstance(crudo, dict) else None
-    if ident is None or ident < 0:
+    if ident is None or not 0 <= ident <= _MAX_UPDATE_ID:
         return None
     assert isinstance(crudo, dict)  # noqa: S101 - lo comprobó _entero
     mensaje = crudo.get("message")
@@ -419,7 +438,8 @@ def _actualizacion(crudo: object) -> Actualizacion | None:
         return Actualizacion(
             id=ident,
             tipo=TipoActualizacion.MENSAJE,
-            chat_id=_chat_de(mensaje),
+            chat_id=_id_de(mensaje, "chat"),
+            desde=_id_de(mensaje, "from"),
             texto=_texto(mensaje.get("text")),
         )
     boton = crudo.get("callback_query")
@@ -428,7 +448,8 @@ def _actualizacion(crudo: object) -> Actualizacion | None:
         return Actualizacion(
             id=ident,
             tipo=TipoActualizacion.BOTON,
-            chat_id=_chat_de(del_boton),
+            chat_id=_id_de(del_boton, "chat"),
+            desde=_id_de(boton, "from"),
             id_callback=_texto(boton.get("id")),
             dato=_texto(boton.get("data")),
             id_mensaje=_entero(del_boton.get("message_id"))
@@ -507,8 +528,13 @@ class EmisorFalso:
             return Envio(entregado=True, instante=instante, id_mensaje=len(self.enviados))
         return Envio(entregado=False, instante=instante, codigo_error=paso)
 
-    def recibir(self, desplazamiento: int | None, espera_s: int = ESPERA_S) -> Recepcion:
-        _exigir_desplazamiento(desplazamiento, espera_s)
+    def recibir(
+        self,
+        desplazamiento: int | None,
+        espera_s: int = ESPERA_S,
+        limite: int = LIMITE_ACTUALIZACIONES,
+    ) -> Recepcion:
+        _exigir_desplazamiento(desplazamiento, espera_s, limite)
         if len(self.pedidos) >= len(self._recepciones):
             raise AssertionError("EmisorFalso: el guion de recepciones no tiene más pasos")
         paso = self._recepciones[len(self.pedidos)]
@@ -521,5 +547,5 @@ class EmisorFalso:
         for actualizacion in paso:
             if desplazamiento is None or actualizacion.id >= desplazamiento:
                 self._sin_confirmar.setdefault(actualizacion.id, actualizacion)
-        entregadas = tuple(self._sin_confirmar[i] for i in sorted(self._sin_confirmar))
+        entregadas = tuple(self._sin_confirmar[i] for i in sorted(self._sin_confirmar))[:limite]
         return Recepcion(ok=True, actualizaciones=entregadas)
