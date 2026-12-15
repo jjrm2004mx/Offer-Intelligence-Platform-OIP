@@ -4,16 +4,16 @@ Runbook de DEC-183 (arquitectura §9.2): tabla maestra de los hosts, secretos, v
 nunca se borran, despliegue, migraciones y trampas conocidas. Hoy cubre **solo el servidor de
 Jesús (Rocky Linux 10.2 + Podman rootless) con la parte B** del REQ-2026-0001 (T23 y T29 de
 `req-2026-0001-b-evaluacion`). El VPS (`oip-worker`) tiene su propio runbook en su repo; el
-servicio HTTP de la parte C (`oip-web`) se despliega en §1.12 y el servicio de avisos por Telegram
-(`oip-avisos`) en §1.13.
+servicio HTTP de la parte C (`oip-web`) se despliega en §1.12, el servicio de avisos por Telegram
+(`oip-avisos`) en §1.13 y el bot (`oip-bot`) en §1.14.
 
 Reglas que valen para todos los comandos de este documento:
 
 - **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194). Los archivos de carga son
   sintéticos (`tests/fixtures/`).
 - **Todos los puertos en `127.0.0.1`** (DEC-178). Única excepción: `oip-web` también en la IP de
-  la VPN, con su *drop-in* (§1.12, DEC-339); nunca en todas las interfaces. `oip-avisos` no
-  publica ninguno (§1.13).
+  la VPN, con su *drop-in* (§1.12, DEC-339); nunca en todas las interfaces. `oip-avisos` y
+  `oip-bot` no publican ninguno (§1.13 y §1.14).
 - **La contraseña de la base nunca se escribe** en un comando, un archivo del repo, un log ni el
   historial del shell: vive solo en el `podman secret` `oip_db_password` (RNF-8).
 - Los comandos se corren como el usuario de Jesús (rootless), **desde la raíz del clon** del
@@ -38,6 +38,7 @@ Reglas que valen para todos los comandos de este documento:
 | `oip-api`, `oip-dashboard`, `oip-backup` | — | — | — | — | — | **No desplegados** (parte C: el tablero y la API son `oip-web`, §1.12) |
 | `oip-web` | `oip-web.service` (`deploy/quadlet/oip-web.container`) | `localhost/oip-core:latest` | `127.0.0.1:8480` → `8000` (con la VPN, además la IP de `wg0`, §1.12) | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura) | `oip-db:5432` como `oip_lector` (§1.12) |
 | `oip-avisos` | `oip-avisos.service` (`deploy/quadlet/oip-avisos.container`) | `localhost/oip-core:latest` | ninguno | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura, `:z`) | `oip-db:5432` como `oip_avisos`; fuera de la red, solo Telegram por TCP 443 (`deploy/oip-salida.sh`, §1.13) |
+| `oip-bot` | `oip-bot.service` (`deploy/quadlet/oip-bot.container`) | `localhost/oip-core:latest` | ninguno (sondeo largo, sin webhook) | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura, `:z`) | `oip-db:5432` como `oip_avisos`; fuera de la red, solo Telegram por TCP 443 (`deploy/oip-salida.sh`, §1.14) |
 
 | Dato | Valor |
 |---|---|
@@ -47,7 +48,7 @@ Reglas que valen para todos los comandos de este documento:
 | Bases desechables | `oip_poc_migraciones` (PoC de las migraciones, §1.6), `oip_poc` (cargas sintéticas, §1.7), `oip_test` (pruebas de integración, §1.8), `oip_restaurada`, `oip_respaldo` y `oip_config_poc` (pruebas de §1.10) |
 | Secreto | `oip_db_password`, montado en `/run/secrets/oip_db_password` en `oip-db`, `oip-migraciones` y los contenedores efímeros |
 | Secretos de la parte C (§1.12) | `oip_lector_password`, `oip_web_usuarios` y `oip_api_tokens`, montados en `/run/secrets/` en `oip-web` (el primero también en el contenedor efímero que pone la contraseña de `oip_lector`) |
-| Secretos de los avisos (§1.13) | `oip_avisos_password` y `oip_telegram_token`, montados en `/run/secrets/` en `oip-avisos` y en los contenedores efímeros de §1.13 |
+| Secretos de los avisos (§1.13) | `oip_avisos_password` y `oip_telegram_token`, montados en `/run/secrets/` en `oip-avisos`, en `oip-bot` (§1.14) y en los contenedores efímeros de §1.13 |
 | URL dentro de la red | `postgresql://oip@oip-db:5432/<base>` (sin contraseña: `OIP_DATABASE_URL`) |
 | URL desde el host | `postgresql+psycopg://oip@127.0.0.1:5432/<base>` (sin contraseña) |
 | Usuario de la imagen del Core | `oip` (uid 10001), sin privilegios |
@@ -965,7 +966,8 @@ install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
 
 **5. `chat_id` y sucursales.** Si Jesús no conoce su `chat_id`, le escribe cualquier mensaje al
 bot desde su Telegram y lo lee así (imprime solo el número y el tipo de cada chat; nunca el
-token):
+token). Con `oip-bot` activo (§1.14) Telegram responde 409: primero `systemctl --user stop
+oip-bot`.
 
 ```bash
 cd ~/oip-pruebas
@@ -1138,6 +1140,102 @@ for s in oip_avisos_password oip_telegram_token; do
     <(podman inspect oip-avisos)                                        # 0 (dos veces)
   grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
     <(journalctl --user -q -u oip-avisos --no-pager)                    # 0 (dos veces)
+done
+```
+
+### 1.14 Bot de Telegram (parte C; T62)
+
+`oip-bot` corre `oip bot correr` (CMP-57, DEC-343): le pide a Telegram los mensajes y los
+botones con **sondeo largo** (`getUpdates`, 50 s) y registra cada uno en TAB-20 (`bot_event`,
+MIG-0008, `0008_bitacora_bot`). Solo atiende `alerts.telegram.chat_id`; lo de cualquier otro
+chat se ignora y queda en la bitácora con `allowed` falso, sin texto ni `chat_id`. Las acciones
+de los botones (visitas y re-consulta) son de T63. Reglas de esta sección:
+
+- **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194). El único destino de fuera
+  es `api.telegram.org`.
+- **Sin webhook ni puertos publicados** (DEC-178): el bot solo sale, y solo a `oip-db`, al DNS
+  de la red y a Telegram por TCP 443, con la misma regla de salida que `oip-avisos`
+  (`deploy/oip-salida.sh aplicar oip-bot`, en su `ExecStartPost`).
+- **Los secretos son los de §1.13** (`oip_avisos_password` y `oip_telegram_token`): no hay
+  secretos nuevos. Se conecta como `oip_avisos`, que desde MIG-0008 inserta en `bot_event`,
+  `store_visit` y `load_run` (sin `UPDATE` ni `DELETE` en la bitácora) y tiene `CONNECTION
+  LIMIT 5`.
+- **Un solo lector de `getUpdates`.** Telegram responde 409 si dos procesos piden
+  `getUpdates` con el mismo token: con `oip-bot` activo no se corre el paso 5 de §1.13 (para
+  leer el `chat_id`, primero `systemctl --user stop oip-bot`). Un 409 o una falla de red no
+  pierden nada: el bot espera (5 s, el doble cada vez, hasta 60 s) y vuelve a pedir lo mismo;
+  Telegram guarda lo no confirmado hasta 24 h. Al arrancar sigue desde el mayor `update_id` de
+  `bot_event`.
+
+**1. Esquema e imagen.** Con §1.13 instalado, la imagen tiene que traer T62 y la base `oip`
+estar en `0008_bitacora_bot`. Se sigue §1.5 tal cual (etiqueta de vuelta atrás, construir,
+respaldo y su prueba, migración):
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0008_bitacora_bot (head)
+file deploy/quadlet/oip-bot.container deploy/oip-salida.sh      # sin "with CRLF line terminators"
+install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
+```
+
+**2. Instalar y arrancar.**
+
+```bash
+cd ~/oip-pruebas
+cp deploy/quadlet/oip-bot.container ~/.config/containers/systemd/
+systemctl --user daemon-reload
+systemctl --user start oip-bot
+systemctl --user is-active oip-bot                        # active
+journalctl --user -u oip-bot --no-pager -n 20             # regla puesta y sin errores
+podman port oip-bot                                       # sin salida: ningún puerto
+~/oip/bin/oip-salida.sh mostrar oip-bot                   # la tabla inet oip_salida
+```
+
+**3. Prueba.** Jesús le escribe cualquier mensaje al bot desde su Telegram; si alguien más
+puede, le escribe desde otra cuenta. La bitácora tiene que mostrar el suyo con `allowed` = `t`
+y el otro con `f` (sin texto ni `chat_id`: la tabla no tiene esas columnas). Se lee con el
+dueño desde `oip-db`:
+
+```bash
+cd ~/oip-pruebas
+podman exec oip-db psql -U oip -d oip -Atc \
+  "SELECT update_id, received_at, allowed, kind, action FROM bot_event ORDER BY update_id DESC LIMIT 5"
+```
+
+La salida (sin datos de terceros) va al PR de T62.
+
+**4. Apagar.** `systemctl --user stop oip-bot` lo detiene hasta el siguiente arranque; lo que
+llegue mientras tanto se recibe al volver (hasta 24 h). Para que no vuelva a arrancar:
+
+```bash
+cd ~/oip-pruebas
+systemctl --user stop oip-bot
+rm -f ~/.config/containers/systemd/oip-bot.container
+systemctl --user daemon-reload
+systemctl --user is-active oip-bot   # inactive
+```
+
+**5. Vuelta atrás.** Después de apagarlo, bajar a `0007_avisos_y_viajes` borra `bot_event` y
+quita los permisos del bot (y regresa el límite a 3); solo con respaldo probado (§1.10):
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade 0007_avisos_y_viajes
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0007_avisos_y_viajes
+```
+
+**6. Evidencia de que no hay secretos de `oip-bot` en la imagen ni en los logs** (como §1.13,
+paso 12): cada `grep` tiene que dar `0` sobre un conteo mayor que 0:
+
+```bash
+cd ~/oip-pruebas
+podman inspect --format '{{json .Config.Env}} {{json .Mounts}}' oip-bot | wc -c   # > 0
+journalctl --user -q -u oip-bot --no-pager | wc -l                                # > 0
+for s in oip_avisos_password oip_telegram_token; do
+  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
+    <(podman inspect oip-bot)                                           # 0 (dos veces)
+  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
+    <(journalctl --user -q -u oip-bot --no-pager)                       # 0 (dos veces)
 done
 ```
 

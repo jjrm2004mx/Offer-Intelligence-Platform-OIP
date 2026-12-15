@@ -413,9 +413,12 @@ class RepositorioAvisosPostgres:
 
         def tx(c: Connection) -> bool:
             consulta = (
-                pg_insert(_B).values(**fila).on_conflict_do_nothing(index_elements=[_B.c.update_id])
+                pg_insert(_B)
+                .values(**fila)
+                .on_conflict_do_nothing(index_elements=[_B.c.update_id])
+                .returning(_B.c.update_id)
             )
-            return c.execute(consulta).rowcount == 1
+            return c.execute(consulta).first() is not None
 
         return self._correr(tx)
 

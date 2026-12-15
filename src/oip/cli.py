@@ -43,6 +43,13 @@
   hizo en JSON. Con el servicio activo sale con 1 sin tocar nada (el candado).
 - ``oip avisos prueba``: manda un mensaje de prueba con el prefijo 🧪 (no usa la base); sale con
   0 si se entregó y con 1 y el código corto si no.
+- ``oip bot correr``: el bot ``oip-bot`` (CMP-57; DEC-343; T62): pide a Telegram las
+  actualizaciones con sondeo largo (``getUpdates``, 50 s; sin webhook ni puertos), registra cada
+  una en TAB-20 y solo atiende el ``alerts.telegram.chat_id``. Lee ``OIP_CONFIG`` (como ``oip
+  avisos correr``: esquema "2" y ``chat_id`` distinto de 0, si no sale con 2), conecta como
+  ``oip_avisos`` con ``OIP_DATABASE_URL`` y el secreto ``oip_avisos_password``, y recibe con el
+  token del secreto ``oip_telegram_token``. Una falla de Telegram espera y reintenta sin
+  avanzar; una falla de la base sale con 1 (systemd lo reinicia y retoma desde TAB-20).
 - ``oip viaje reconsultar --tienda <código>``: re-consulta las publicaciones vigentes de esa
   tienda con viaje "ir" (C8; sin parte A, siempre falla) y guarda el resultado (TAB-18); el
   siguiente ``tick`` lo toma.
@@ -198,6 +205,10 @@ def _analizador() -> argparse.ArgumentParser:
     tick = acciones_avisos.add_parser("tick", help="una sola vuelta del servicio (runbook)")
     tick.add_argument("--ahora", type=_instante, default=None)
     acciones_avisos.add_parser("prueba", help="mandar un mensaje de prueba con 🧪")
+
+    bot = comandos.add_parser("bot", help="bot de Telegram: sondeo largo y filtro (CMP-57)")
+    acciones_bot = bot.add_subparsers(dest="accion", required=True)
+    acciones_bot.add_parser("correr", help="recibir y registrar los mensajes (getUpdates)")
 
     viaje = comandos.add_parser("viaje", help="viajes a tienda (RN-008)")
     acciones_viaje = viaje.add_subparsers(dest="accion", required=True)
@@ -464,6 +475,44 @@ def _avisos(
             cerrar()
 
 
+def _bot(
+    entorno: Mapping[str, str],
+    reloj: Reloj,
+    errores: TextIO,
+    secretos: Path,
+    fabrica_avisos: FabricaAvisos,
+    fabrica_emisor: FabricaEmisor,
+    dormir: Callable[[float], None],
+    vueltas: int | None,
+) -> int:
+    """``oip bot correr`` (CMP-57; T62)."""
+    from oip.avisos.bot import Bot
+    from oip.avisos.telegram import ErrorTelegram
+    from oip.persistencia.repositorios import ErrorDeConexion
+
+    try:
+        configuracion = _configuracion_de_avisos(entorno)
+        emisor = fabrica_emisor(configuracion, secretos)
+        repo = fabrica_avisos(entorno, secretos)
+    except _ErrorDeArranque as error:
+        print(f"oip: {error}", file=errores)
+        return error.codigo
+    except (ErrorTelegram, ErrorDeConexion) as error:
+        print(f"oip: {error}", file=errores)  # sin el token, la URL ni la contraseña
+        return 1
+    try:
+        bot = Bot(emisor, repo, configuracion)  # type: ignore[arg-type]
+        bot.correr(reloj, dormir=dormir, vueltas=vueltas)
+        return 0
+    except ErrorRepositorio as error:
+        print(f"oip: {error}; se sale para que systemd lo reinicie", file=errores)
+        return 1
+    finally:
+        cerrar = getattr(repo, "cerrar", None)
+        if callable(cerrar):
+            cerrar()
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
@@ -492,6 +541,17 @@ def main(
         return _web(os.environ if entorno is None else entorno, reloj, servir, errores, secretos)
     if argumentos.comando == "acceso":
         return _acceso(argumentos, salida, errores, leer_contrasena)
+    if argumentos.comando == "bot":
+        return _bot(
+            os.environ if entorno is None else entorno,
+            reloj,
+            errores,
+            secretos,
+            repositorio_avisos,
+            emisor,
+            dormir,
+            vueltas,
+        )
     if argumentos.comando in ("avisos", "viaje"):
         return _avisos(
             argumentos,

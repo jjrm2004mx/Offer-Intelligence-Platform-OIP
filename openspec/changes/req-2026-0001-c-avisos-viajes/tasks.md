@@ -264,8 +264,8 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T58, T61. **Estimación:** 6 h.
 - **DoD:** común; revisión independiente (seguridad).
 
-- [ ] 62.1 Escribir MIG-0008 y la recepción con filtro y verificar sus pruebas
-- [ ] 62.2 Agregar `oip bot correr`, el Quadlet y el runbook y verificar sus pruebas estáticas
+- [x] 62.1 Escribir MIG-0008 y la recepción con filtro y verificar sus pruebas
+- [x] 62.2 Agregar `oip bot correr`, el Quadlet y el runbook y verificar sus pruebas estáticas
 
 ## 63. T63 — Botones: registrar visita, confirmar llamada y re-consultar (DEC-343)
 

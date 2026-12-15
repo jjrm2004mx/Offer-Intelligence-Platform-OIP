@@ -17,8 +17,8 @@ texto, sin ``callback_data`` y sin el ``chat_id`` ajeno.
 - Las acciones de los botones son de T63: ``_atender_boton`` es su punto de extensión; aquí
   solo registra el botón con ``kind = BOTON`` y sin acción.
 
-Este módulo no tiene red ni reloj propios (el reloj y la espera se inyectan) y no importa
-``oip.avisos.telegram``: recibe un ``Receptor``.
+Este módulo no tiene red ni reloj propios (el reloj y la espera se inyectan) y no importa el
+cliente de Telegram: recibe un ``Receptor``.
 """
 
 from __future__ import annotations
@@ -259,9 +259,10 @@ class Bot:
         falla, el error sube sin avanzar: ``correr`` sale y, al volver, Telegram entrega de
         nuevo lo no confirmado."""
         _exigir_instante(instante, "instante")
-        lista = sorted(actualizaciones, key=lambda a: a.id)
-        if not all(isinstance(a, Actualizacion) for a in lista):
+        recibidas = list(actualizaciones)
+        if not all(isinstance(a, Actualizacion) for a in recibidas):
             raise TypeError("actualizaciones: se esperaban Actualizacion")
+        lista = sorted(recibidas, key=lambda a: a.id)
         siguiente = desplazamiento
         for actualizacion in lista:
             if desplazamiento is not None and actualizacion.id < desplazamiento:

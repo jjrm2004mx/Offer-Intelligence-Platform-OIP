@@ -1,0 +1,47 @@
+# Bot de Telegram de la parte C (CMP-57; DEC-343; design.md §16 "Bot", CTR-21; RNF-8).
+# docs/operacion/runbook.md §1.14.
+#
+# - Imagen del Core (localhost/oip-core:latest, Pull=never): Exec=oip bot correr pide a Telegram
+#   las actualizaciones con sondeo largo (getUpdates, 50 s). Sin webhook: no recibe conexiones.
+# - SIN puertos publicados: solo sale, y solo a oip-db, al DNS de la red y a Telegram. La misma
+#   regla de salida que oip-avisos, puesta en el espacio de red de ESTE contenedor en cada
+#   arranque (ExecStartPost); si no se puede poner, systemd detiene el servicio.
+# - Solo atiende alerts.telegram.chat_id; lo de otros chats se ignora y queda en TAB-20 sin
+#   texto ni chat_id. Telegram admite un solo lector de getUpdates por bot: no se corre otro
+#   getUpdates (ni el del runbook §1.13 paso 5) con este servicio activo.
+# - RunInit: con un init como PID 1, `systemctl --user stop` llega al proceso con SIGTERM. Sin
+#   capacidades (DropCapability=all) y como el usuario oip.
+# - Se conecta a la base como oip_avisos (MIG-0008: INSERT en bot_event, store_visit y load_run),
+#   nunca como el dueño. La contraseña y el token llegan como podman secret montado; ningún valor
+#   secreto va en este archivo.
+# - Una configuración que no sirve (chat_id 0, esquema "1") sale con 2:
+#   RestartPreventExitStatus=2 evita reiniciarlo en bucle; el journal dice qué falta.
+[Unit]
+Description=OIP: bot de Telegram (oip-bot)
+Wants=oip-db.service
+After=oip-db.service
+
+[Container]
+ContainerName=oip-bot
+Image=localhost/oip-core:latest
+Pull=never
+Network=oip-core.network
+Exec=oip bot correr
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+RunInit=true
+Volume=%h/oip/config:/app/config:ro,z
+Secret=oip_avisos_password,type=mount,target=/run/secrets/oip_avisos_password
+Secret=oip_telegram_token,type=mount,target=/run/secrets/oip_telegram_token
+Environment=OIP_DATABASE_URL=postgresql://oip_avisos@oip-db:5432/oip
+Environment=OIP_CONFIG=/app/config/oip-config.yaml
+
+[Service]
+ExecStartPost=%h/oip/bin/oip-salida.sh aplicar oip-bot
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=default.target

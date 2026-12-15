@@ -39,7 +39,8 @@ _VARIABLE = "OIP_TEST_DATABASE_URL"
 _INSTANTE = dt.datetime(2026, 11, 16, 18, 0, tzinfo=dt.UTC)
 _HUELLA = "0" * 64
 #: Revisión vigente (``head``).
-_HEAD = "0007_avisos_y_viajes"
+_HEAD = "0008_bitacora_bot"
+_0007 = "0007_avisos_y_viajes"
 
 
 def _url():
@@ -826,7 +827,7 @@ def test_0007_sube_y_baja_y_coincide_con_el_modelo(motor):
     from alembic.autogenerate import compare_metadata
 
     _con_timescale(motor)
-    _alembic(motor, command.upgrade, "head")
+    _alembic(motor, command.upgrade, _0007)
     assert _revision(motor) == "0007_avisos_y_viajes"
     assert set(_PROPIAS) <= _tablas(motor)
     with motor.connect() as conexion:
@@ -856,7 +857,7 @@ def test_0007_sube_y_baja_y_coincide_con_el_modelo(motor):
 
 def test_0007_crea_oip_avisos_acotado(motor):
     _con_timescale(motor)
-    _alembic(motor, command.upgrade, "head")
+    _alembic(motor, command.upgrade, _0007)
     with motor.connect() as conexion:
         fila = conexion.execute(
             text(
@@ -878,7 +879,7 @@ def test_0007_crea_oip_avisos_acotado(motor):
 
 def test_0007_oip_avisos_lee_y_escribe_solo_lo_suyo(motor):
     _con_timescale(motor)
-    _alembic(motor, command.upgrade, "head")
+    _alembic(motor, command.upgrade, _0007)  # 0008 le suma lo del bot (su prueba, abajo)
 
     for tabla in (*_WEB, *_CAPTURAS, *_PROPIAS):
         assert isinstance(_como(motor, "oip_avisos", f"SELECT * FROM {tabla} LIMIT 1"), list)  # noqa: S608
@@ -925,3 +926,101 @@ def test_0007_el_lector_lee_avisos_visitas_y_resultados_y_no_escribe(motor):
     for tabla in ("client_request", "ingest_receipt"):
         with pytest.raises(DBAPIError, match=_SIN_PERMISO):
             _como(motor, "oip_lector", f"SELECT * FROM {tabla}")  # noqa: S608
+
+
+# --- 62.1: 0008_bitacora_bot (MIG-0008; TAB-20, CTR-21) ---------------------------------------
+
+
+def test_0008_sube_y_baja_y_coincide_con_el_modelo(motor):
+    from alembic.autogenerate import compare_metadata
+
+    _con_timescale(motor)
+    _alembic(motor, command.upgrade, "head")
+    assert _revision(motor) == _HEAD
+    assert "bot_event" in _tablas(motor)
+    with motor.connect() as conexion:
+        diferencias = compare_metadata(MigrationContext.configure(conexion), avisos.metadata)
+    diferencias = [
+        d
+        for d in diferencias
+        if "bot_event" in str(getattr(getattr(d[1], "table", d[1]), "name", ""))
+        or (isinstance(d, list) and "bot_event" in str(d))
+    ]
+    assert diferencias == []
+    assert _limite(motor) == 5
+
+    _alembic(motor, command.downgrade, _0007)
+    assert _revision(motor) == _0007
+    assert "bot_event" not in _tablas(motor)
+    assert set(_PROPIAS) <= _tablas(motor)  # TAB-13 a TAB-19 quedan
+    assert _limite(motor) == 3
+    for tabla in ("store_visit", "load_run"):
+        assert not _privilegio(motor, "oip_avisos", tabla, "INSERT"), tabla
+        assert _privilegio(motor, "oip_avisos", tabla, "SELECT"), tabla
+
+    _alembic(motor, command.upgrade, "head")
+    assert _revision(motor) == _HEAD
+
+
+def _limite(motor) -> int:
+    with motor.connect() as conexion:
+        return conexion.execute(
+            text("SELECT rolconnlimit FROM pg_roles WHERE rolname = 'oip_avisos'")
+        ).scalar_one()
+
+
+def test_0008_oip_avisos_inserta_en_la_bitacora_y_las_visitas_y_nada_mas(motor):
+    _con_timescale(motor)
+    _alembic(motor, command.upgrade, "head")
+    assert _privilegio(motor, "oip_avisos", "bot_event", "SELECT")
+    assert _privilegio(motor, "oip_avisos", "bot_event", "INSERT")
+    for privilegio in ("UPDATE", "DELETE", "TRUNCATE"):
+        assert not _privilegio(motor, "oip_avisos", "bot_event", privilegio), privilegio
+    for tabla in ("store_visit", "load_run"):
+        assert _privilegio(motor, "oip_avisos", tabla, "INSERT"), tabla
+        for privilegio in ("UPDATE", "DELETE", "TRUNCATE"):
+            assert not _privilegio(motor, "oip_avisos", tabla, privilegio), (tabla, privilegio)
+    for tabla in tablas.metadata.tables:
+        if tabla in ("store_visit", "load_run"):
+            continue
+        for privilegio in ("INSERT", "UPDATE", "DELETE", "TRUNCATE"):
+            assert not _privilegio(motor, "oip_avisos", tabla, privilegio), (tabla, privilegio)
+    assert _privilegio(motor, "oip_lector", "bot_event", "SELECT")
+    for privilegio in ("INSERT", "UPDATE", "DELETE"):
+        assert not _privilegio(motor, "oip_lector", "bot_event", privilegio), privilegio
+
+    insertar = (
+        "INSERT INTO bot_event (update_id, received_at, allowed, kind)"
+        " VALUES (1, :t, false, 'MENSAJE') ON CONFLICT (update_id) DO NOTHING RETURNING update_id"
+    )
+    assert _como(motor, "oip_avisos", insertar, {"t": _INSTANTE}) == [(1,)]
+    with pytest.raises(DBAPIError, match=_SIN_PERMISO):
+        _como(motor, "oip_avisos", "DELETE FROM bot_event")
+    with pytest.raises(DBAPIError, match=_SIN_PERMISO):
+        _como(motor, "oip_avisos", "UPDATE bot_event SET allowed = true")
+
+
+_INSERTAR_BOT_EVENT = (
+    "INSERT INTO bot_event (update_id, received_at, allowed, kind, action, store_code)"
+)
+
+
+@pytest.mark.parametrize(
+    ("valores", "restriccion"),
+    [
+        ("false, 'BOTON', 'RECONSULTAR', NULL", "ck_bot_event_ajeno_sin_datos"),
+        ("false, 'MENSAJE', NULL, 'tp-cv'", "ck_bot_event_ajeno_sin_datos"),
+        ("true, 'MENSAJE', 'RECONSULTAR', NULL", "ck_bot_event_accion_solo_boton"),
+        ("true, 'TEXTO', NULL, NULL", "ck_bot_event_kind_catalogo"),
+        ("true, 'BOTON', 'BORRAR', NULL", "ck_bot_event_action_catalogo"),
+        ("true, 'BOTON', NULL, ' '", "ck_bot_event_store_code_no_vacio"),
+    ],
+)
+def test_0008_los_check_de_bot_event(motor, valores, restriccion):
+    _con_timescale(motor)
+    _alembic(motor, command.upgrade, "head")
+    with pytest.raises(IntegrityError, match=restriccion), motor.begin() as conexion:
+        conexion.execute(
+            text(_INSERTAR_BOT_EVENT + f" VALUES (1, :t, {valores})"),  # noqa: S608
+            {"t": _INSTANTE},
+        )
