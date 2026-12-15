@@ -11,6 +11,9 @@ mensajes de las excepciones ni en los logs; tampoco se registra el texto del men
 
 ``EmisorFalso`` entrega o falla según un guion, sin red: lo usan todas las pruebas.
 
+La entrega es "al menos una vez": si el tiempo se agota después de que Telegram aceptó el
+mensaje, el envío queda como ``TIEMPO`` y el reintento (T59) lo duplica.
+
 El bot (``getUpdates``, T62) no es de esta tarea.
 """
 
@@ -46,9 +49,10 @@ RUTA_TOKEN = Path("/run/secrets/oip_telegram_token")
 TIEMPO_LIMITE_S = 10
 _LIMITE_RESPUESTA = 1_000_000
 _LIMITE_DATO_BOTON = 64
-# Formato de los tokens de BotFather: "<id del bot>:<35 o más de [A-Za-z0-9_-]>". Validarlo
-# impide que el token cambie la ruta de la URL.
-_FORMATO_TOKEN = re.compile(r"\d{1,20}:[A-Za-z0-9_-]{30,100}")
+# Formato de los tokens de BotFather: "<id del bot>:<secreto de [A-Za-z0-9_-]>" (hoy el secreto
+# trae 35; se aceptan de 30 a 100). Solo ASCII. Validarlo impide que el token cambie la ruta
+# de la URL.
+_FORMATO_TOKEN = re.compile(r"[0-9]{1,20}:[A-Za-z0-9_-]{30,100}", re.ASCII)
 
 _log = logging.getLogger(__name__)
 
@@ -318,7 +322,7 @@ class EmisorTelegram:
 
 
 def _codigo_red(error: BaseException) -> CodigoFalla:
-    if isinstance(error, (ValueError, UnicodeDecodeError)):  # JSON mal formado
+    if isinstance(error, (ValueError, RecursionError)):  # JSON mal formado o muy anidado
         return CodigoFalla.RESPUESTA
     return CodigoFalla.RED
 

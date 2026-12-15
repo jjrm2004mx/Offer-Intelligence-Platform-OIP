@@ -184,6 +184,7 @@ def test_ok_true_sin_message_id_tambien_es_entregado():
         (Respuesta([1, 2]), CodigoFalla.RESPUESTA),
         (Respuesta(b"<html>no es json</html>"), CodigoFalla.RESPUESTA),
         (Respuesta(b"\xff\xfe"), CodigoFalla.RESPUESTA),
+        (Respuesta(b"[" * 100_000 + b"]" * 100_000), CodigoFalla.RESPUESTA),
         (Respuesta(OK, status=204), CodigoFalla.RESPUESTA),
         (Respuesta(OK, status=503), CodigoFalla.HTTP_5XX),
         (Respuesta(OK, status=429), CodigoFalla.HTTP_429),
@@ -271,7 +272,19 @@ def test_el_token_y_el_texto_no_aparecen_en_los_logs_ni_en_el_envio(resultado, c
     assert TOKEN not in repr(envio)
 
 
-@pytest.mark.parametrize("malo", ["", "sin-dos-puntos", "123:corto", f"{TOKEN}/../x", 123, None])
+@pytest.mark.parametrize(
+    "malo",
+    [
+        "",
+        "sin-dos-puntos",
+        "123:corto",
+        f"{TOKEN}/../x",
+        "\u0661\u0662\u0663:" + "A" * 35,
+        "123:" + "\u00e1" * 35,
+        123,
+        None,
+    ],
+)
 def test_un_token_mal_formado_falla_sin_mostrarlo(malo):
     with pytest.raises(ErrorTelegram) as info:
         EmisorTelegram(malo, CHAT)

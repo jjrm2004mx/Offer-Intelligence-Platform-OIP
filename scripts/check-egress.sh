@@ -27,20 +27,32 @@ if grep -rEnI --include='*.py' "$librerias" "$src"; then
   fail=1
 fi
 
-# Red solo en el cliente de Telegram (CMP-52). Se buscan las formas de importar en una línea
-# (import a.b, import x, a.b as c, from a.b import, from a import b, from a import (b)) y la
-# importación dinámica (__import__, importlib.import_module). Comentarios excluidos.
+# Red solo en el cliente de Telegram (CMP-52). Fuera de oip/avisos/telegram.py se rechaza:
+# - importar una librería de red, en cualquier forma de una línea (import a.b, import x, y,
+#   a.b as c, from a.b import, from a import b, from a import ( ), también después de ";" o
+#   ":" (x = 1; import socket, if True: import ssl), y la importación dinámica
+#   (__import__, importlib.import_module);
+# - una línea de import que sigue en la siguiente con "\";
+# - usar por atributo lo que otro módulo ya cargó (import urllib y luego urllib.request...,
+#   telegram.urllib..., telegram._abrir_por_defecto) o lanzar procesos (os.system, os.popen...).
+# Es un gate por líneas, no un análisis completo: el firewall de oip-avisos sigue siendo la
+# barrera real (design.md §16). Las líneas que son solo comentario no cuentan.
 telegram="$src/oip/avisos/telegram.py"
-red='urllib\.request|urllib\.error|http\.client|http\.server|socket|socketserver|ssl|ftplib|smtplib|poplib|imaplib|telnetlib|xmlrpc|requests|httpx|aiohttp|urllib3|pycurl|websockets?'
-importa="^[[:space:]]*import[[:space:]]+([[:alnum:]_.]+([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?[[:space:]]*,[[:space:]]*)*($red)([[:space:]]|,|;|\.|$)"
-desde="^[[:space:]]*from[[:space:]]+($red)([[:space:]]|\.)"
-desde_paquete='^[[:space:]]*from[[:space:]]+(urllib|http|xmlrpc)[[:space:]]+import[[:space:]]+(.*[^[:alnum:]_])?(request|error|client|server|\()([^[:alnum:]_]|$)'
-dinamica="(__import__|import_module)[[:space:]]*\([[:space:]]*['\"]($red|urllib|http)['\"]"
-red_fuera=$(grep -rEnI --include='*.py' -e "$importa" -e "$desde" -e "$desde_paquete" -e "$dinamica" "$src" \
-  | grep -v -F "$telegram:" || true)
+red='urllib\.request|urllib\.error|http\.client|http\.server|socket|socketserver|ssl|asyncio|subprocess|multiprocessing|logging\.handlers|pty|ftplib|smtplib|poplib|imaplib|telnetlib|xmlrpc|requests|httpx|aiohttp|urllib3|pycurl|websockets?'
+inicio='(^|[;:])[[:space:]]*'
+importa="${inicio}import[[:space:]]+([[:alnum:]_.]+([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?[[:space:]]*,[[:space:]]*)*($red)([[:space:]]|,|;|\.|$)"
+desde="${inicio}from[[:space:]]+($red)([[:space:]]|\.)"
+desde_paquete="${inicio}from[[:space:]]+(urllib|http|xmlrpc|logging|multiprocessing)[[:space:]]+import[[:space:]]+(.*[^[:alnum:]_])?(request|error|client|server|handlers|connection|\()([^[:alnum:]_]|$)"
+desde_os="${inicio}from[[:space:]]+os[[:space:]]+import[[:space:]]+(.*[^[:alnum:]_])?(system|popen|exec[a-z]*|spawn[a-z]*|posix_spawnp?|fork[a-z]*|\()([^[:alnum:]_]|$)"
+continua="${inicio}(import|from)[[:space:]].*\\\\[[:space:]]*$"
+dinamica="(__import__|import_module)[[:space:]]*\([[:space:]]*['\"]($red|urllib|http|logging|multiprocessing)['\"]"
+atributo='(^|[^[:alnum:]_.])(urllib\.(request|error)|http\.(client|server)|telegram\.(urllib|ssl|http|_[[:alnum:]_]*)|os\.(system|popen|exec[a-z]*|spawn[a-z]*|posix_spawnp?|fork[a-z]*))([^[:alnum:]_]|$)'
+red_fuera=$(grep -rEnI --include='*.py' -e "$importa" -e "$desde" -e "$desde_paquete" \
+  -e "$desde_os" -e "$continua" -e "$dinamica" -e "$atributo" "$src" \
+  | grep -v -F "$telegram:" | grep -v -E '^[^:]+:[0-9]+:[[:space:]]*#' || true)
 if [ -n "$red_fuera" ]; then
   echo "$red_fuera"
-  echo "ERROR: solo oip/avisos/telegram.py puede importar librerías de red (design.md §16)." >&2
+  echo "ERROR: solo oip/avisos/telegram.py puede importar o usar librerías de red (design.md §16)." >&2
   fail=1
 fi
 
