@@ -169,7 +169,7 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T54. **Estimación:** 6 h.
 - **DoD:** común.
 
-- [ ] 56.1 Escribir `mensajes.py` y verificar cada tipo de mensaje con su texto exacto
+- [x] 56.1 Escribir `mensajes.py` y verificar cada tipo de mensaje con su texto exacto
 
 ## 57. T57 — Tablas de avisos y viajes y su repositorio
 
