@@ -198,14 +198,22 @@ class RepositorioAvisosPostgres:
 
     # --- TAB-13 y TAB-17 --------------------------------------------------------------
 
-    def guardar_aviso(self, aviso: Aviso, decisiones: Iterable[DecisionGuardada] = ()) -> None:
+    def guardar_aviso(
+        self,
+        aviso: Aviso,
+        decisiones: Iterable[DecisionGuardada] = (),
+        aviso_de_tienda: AvisoDeTienda | None = None,
+    ) -> None:
         fila = _filas.fila_aviso(aviso)
         otras = [_filas.fila_decision(d) for d in decisiones]
+        tienda = None if aviso_de_tienda is None else _filas.fila_aviso_de_tienda(aviso_de_tienda)
 
         def tx(c: Connection) -> None:
             _guardar(c, _A, fila)
             for f in otras:
                 _guardar(c, _DE, f)
+            if tienda is not None:
+                _guardar(c, _N, tienda)
 
         self._correr(tx)
 

@@ -649,3 +649,19 @@ def test_los_avisos_pendientes_a_un_instante_y_por_clase(repo):
         repo.avisos_pendientes(instante=al, clases="TIENDA")
     with pytest.raises(TypeError):
         repo.avisos_pendientes(instante=al.replace(tzinfo=None))
+
+
+def test_el_aviso_y_su_aviso_de_tienda_van_en_una_transaccion(repo):
+    """T59: un mensaje de tienda se guarda con su TAB-19 o no se guarda."""
+    mensaje = _aviso(1, clase=ClaseAviso.TIENDA)
+    abierto = AvisoDeTienda("tp-02", TipoAvisoDeTienda.PRECIOS_DISTINTOS, T0, aviso=U(1))
+    repo.guardar_aviso(mensaje, aviso_de_tienda=abierto)
+    assert repo.leer_aviso(U(1)) == mensaje
+    assert repo.avisos_de_tienda() == (abierto,)
+    # Otro abierto de la misma tienda y tipo choca: tampoco queda el segundo mensaje.
+    otro = AvisoDeTienda("tp-02", TipoAvisoDeTienda.PRECIOS_DISTINTOS, T0 + MIN, aviso=U(2))
+    error = _error(
+        repo, repo.guardar_aviso, _aviso(2, clase=ClaseAviso.TIENDA), aviso_de_tienda=otro
+    )
+    assert error == "ux_store_notice_abierto"
+    assert repo.leer_aviso(U(2)) is None

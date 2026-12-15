@@ -86,6 +86,7 @@ from oip.viajes.rutas import Candidata, Recomendacion, Viaje, armar_viajes, llam
 
 __all__ = [
     "ErrorArranque",
+    "ErrorDeVuelta",
     "ResultadoTick",
     "Servicio",
     "exigir_configuracion_de_avisos",
@@ -100,6 +101,15 @@ _EN_MENSAJE = frozenset({TipoDecision.INMEDIATO, TipoDecision.RESUMEN})
 _AL_RESUMEN = frozenset({TipoDecision.RESUMEN, TipoDecision.YA_NO_RECOMENDADO})
 _FUERA_DE_VENTANA = (ClaseAviso.RESUMEN, ClaseAviso.TIENDA)
 _ORDEN_NIVEL = {nivel: posicion for posicion, nivel in enumerate(Nivel)}  # 0 = el más alto
+
+
+class ErrorDeVuelta(Exception):
+    """Uno o más pasos de una vuelta fallaron (ya se registraron, sin datos); los demás
+    corrieron."""
+
+    def __init__(self, pasos: tuple[str, ...]) -> None:
+        super().__init__("fallaron los pasos: " + ", ".join(pasos))
+        self.pasos = pasos
 
 
 class ErrorArranque(Exception):
@@ -237,12 +247,26 @@ class Servicio:
         """Una vuelta del ciclo a ``ahora`` (con zona): los seis pasos de design.md §2."""
         _exigir_instante(ahora, "ahora")
         cuenta = _Cuenta()
-        pasaron_a_ir = self._viajes(ahora, cuenta)
-        self._decisiones(ahora, pasaron_a_ir, cuenta)
-        self._envios(ahora, cuenta)
-        self._acumulados(ahora, cuenta)
-        self._resumen(ahora, cuenta)
-        self._tiendas(ahora, cuenta)
+        fallidos = []
+        pasaron_a_ir: set[UUID] = set()
+        pasos: tuple[tuple[str, Callable[[], object]], ...] = (
+            ("viajes", lambda: pasaron_a_ir.update(self._viajes(ahora, cuenta))),
+            ("decisiones", lambda: self._decisiones(ahora, pasaron_a_ir, cuenta)),
+            ("envios", lambda: self._envios(ahora, cuenta)),
+            ("acumulados", lambda: self._acumulados(ahora, cuenta)),
+            ("resumen", lambda: self._resumen(ahora, cuenta)),
+            ("tiendas", lambda: self._tiendas(ahora, cuenta)),
+        )
+        # Un paso que falla no detiene a los demás (los reintentos y el resumen siguen); se
+        # registra sin datos y la vuelta termina con ErrorDeVuelta.
+        for nombre, paso in pasos:
+            try:
+                paso()
+            except Exception as error:  # noqa: BLE001
+                _log.error("oip-avisos: falló el paso %s (%s)", nombre, type(error).__name__)
+                fallidos.append(nombre)
+        if fallidos:
+            raise ErrorDeVuelta(tuple(fallidos))
         return ResultadoTick(**dataclasses.asdict(cuenta))
 
     def correr(
@@ -447,11 +471,17 @@ class Servicio:
                 for id_, otra in oportunidades.items()
                 if id_ not in hechas and id_ != r.id and otra.clave == o.clave
             ]
-            decision = decidir_aviso(
-                o, self._previo(o, ahora), self._config, ahora=ahora, misma_clave=misma_clave
-            )
-            hechas.update(decision.evaluaciones)  # type: ignore[arg-type]
-            self._guardar_decision(decision, previas, registros, estados, ahora, cuenta)
+            try:
+                decision = decidir_aviso(
+                    o, self._previo(o, ahora), self._config, ahora=ahora, misma_clave=misma_clave
+                )
+                hechas.update(decision.evaluaciones)  # type: ignore[arg-type]
+                self._guardar_decision(decision, previas, registros, estados, ahora, cuenta)
+            except Exception as error:  # noqa: BLE001 - una evaluación rara no detiene a las demás
+                hechas.add(r.id)
+                _log.error(
+                    "oip-avisos: no se pudo decidir una evaluación (%s)", type(error).__name__
+                )
 
     def _oportunidad(
         self,
@@ -872,9 +902,11 @@ class Servicio:
                 AvisoTienda(tienda, distintas, ultimas), desarrollo=self._desarrollo
             )
             aviso = Aviso(id_, ClaseAviso.TIENDA, ahora, cuerpo=cuerpo)
-            self._avisos.guardar_aviso(aviso)
-            self._avisos.guardar_aviso_de_tienda(
-                AvisoDeTienda(tienda, TipoAvisoDeTienda.PRECIOS_DISTINTOS, ahora, aviso=id_)
+            self._avisos.guardar_aviso(
+                aviso,
+                aviso_de_tienda=AvisoDeTienda(
+                    tienda, TipoAvisoDeTienda.PRECIOS_DISTINTOS, ahora, aviso=id_
+                ),
             )
             self._enviar_fuera_de_ventana(aviso, ahora, cuenta, solo_si_toca=False)
         elif abierto is not None:

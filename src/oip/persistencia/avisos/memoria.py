@@ -228,11 +228,19 @@ class RepositorioAvisosMemoria:
 
     # --- TAB-13 y TAB-17 --------------------------------------------------------------
 
-    def guardar_aviso(self, aviso: Aviso, decisiones: Iterable[DecisionGuardada] = ()) -> None:
+    def guardar_aviso(
+        self,
+        aviso: Aviso,
+        decisiones: Iterable[DecisionGuardada] = (),
+        aviso_de_tienda: AvisoDeTienda | None = None,
+    ) -> None:
         fila = _filas.fila_aviso(aviso)
         otras = [_filas.fila_decision(d) for d in decisiones]
+        tienda = [] if aviso_de_tienda is None else [_filas.fila_aviso_de_tienda(aviso_de_tienda)]
         self._escribir(
-            (tablas.alert, fila, True), *((tablas.alert_decision, f, True) for f in otras)
+            (tablas.alert, fila, True),
+            *((tablas.alert_decision, f, True) for f in otras),
+            *((tablas.store_notice, f, True) for f in tienda),
         )
 
     def leer_aviso(self, id_: UUID) -> Aviso | None:

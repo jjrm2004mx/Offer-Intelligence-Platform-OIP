@@ -369,7 +369,7 @@ def _avisos(
     vueltas: int | None,
 ) -> int:
     """``oip avisos correr|tick|prueba`` y ``oip viaje reconsultar`` (CTR-22)."""
-    from oip.avisos.servicio import Servicio, mensaje_de_prueba
+    from oip.avisos.servicio import ErrorDeVuelta, Servicio, mensaje_de_prueba
     from oip.avisos.telegram import ErrorTelegram
     from oip.persistencia.repositorios import ErrorDeConexion
     from oip.viajes.reconsulta import ReConsultaSinParteA
@@ -430,6 +430,9 @@ def _avisos(
             return 0
         servicio.correr(reloj, float(ajustes["pausa"]), dormir=dormir, vueltas=vueltas)  # type: ignore[arg-type]
         return 0
+    except ErrorDeVuelta as error:
+        print(f"oip: {error}", file=errores)  # solo los nombres de los pasos
+        return 1
     except ErrorRepositorio as error:
         print(f"oip: {error}", file=errores)
         return 1

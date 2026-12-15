@@ -499,8 +499,43 @@ def test_un_tick_fallido_se_registra_sin_datos_y_correr_sigue(caplog):
     servicio.correr(reloj, 30, dormir=pausas.append, vueltas=3)
     assert pausas == [30, 30]
     mensajes = [r.getMessage() for r in caplog.records]
-    assert mensajes == ["oip-avisos: falló una vuelta (RuntimeError)"] * 3
+    assert (
+        mensajes
+        == [
+            "oip-avisos: falló el paso envios (RuntimeError)",
+            "oip-avisos: falló una vuelta (ErrorDeVuelta)",
+        ]
+        * 3
+    )
     assert all("secreto" not in m for m in mensajes)
+    # Los demás pasos sí corrieron: el viaje y la decisión quedaron guardados.
+    assert avisos.estados_de_viaje()[0].recomendacion is Recomendacion.IR
+    assert avisos.decision(UUID(int=0x59_5001)).decision is TipoDecision.INMEDIATO
+
+
+def test_una_evaluacion_que_no_se_puede_decidir_no_detiene_a_las_demas(caplog):
+    d = Datos()
+    rara = d.evaluar(T - 6 * MIN, producto=TALADRO, publicacion=PUB_TALADRO, modelo="T-59B")
+    b1 = d.evaluar(T - 5 * MIN)
+    avisos = RepositorioAvisosMemoria(d.repo)
+    reloj = Reloj(T)
+    emisor = EmisorFalso([True], reloj=reloj)
+    servicio = _servicio(d, avisos, emisor)
+    original = servicio._cuerpo_inmediato
+
+    def cuerpo(decision, *args):
+        if decision.oportunidades[0].evaluacion == rara:
+            raise ValueError("dato raro")
+        return original(decision, *args)
+
+    servicio._cuerpo_inmediato = cuerpo
+    servicio.tick(T)
+    assert avisos.decision(rara) is None  # se reintenta en la siguiente vuelta
+    assert avisos.decision(b1).decision is TipoDecision.INMEDIATO
+    assert len(emisor.enviados) == 1
+    assert [r.getMessage() for r in caplog.records] == [
+        "oip-avisos: no se pudo decidir una evaluación (ValueError)"
+    ]
 
 
 # --- C7: resumen ---------------------------------------------------------------------------

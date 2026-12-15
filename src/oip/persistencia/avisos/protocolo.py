@@ -230,8 +230,15 @@ class RepositorioAvisos(Protocol):
 
     # --- TAB-13 y TAB-17 avisos e intentos ------------------------------------------------
 
-    def guardar_aviso(self, aviso: Aviso, decisiones: Iterable[DecisionGuardada] = ()) -> None:
-        """Inserta o reemplaza el aviso y, en la misma transacción, las decisiones que lleva."""
+    def guardar_aviso(
+        self,
+        aviso: Aviso,
+        decisiones: Iterable[DecisionGuardada] = (),
+        aviso_de_tienda: AvisoDeTienda | None = None,
+    ) -> None:
+        """Inserta o reemplaza el aviso y, en la misma transacción, las decisiones que lleva y
+        el aviso de tienda que lo envía (T59: así un reinicio no deja un mensaje de tienda sin
+        su TAB-19 y no se manda dos veces)."""
         ...
 
     def leer_aviso(self, id_: UUID) -> Aviso | None: ...
