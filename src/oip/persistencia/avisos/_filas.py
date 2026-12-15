@@ -40,6 +40,7 @@ __all__ = [
     "armar_ventana",
     "aviso_de_fila",
     "aviso_de_tienda_de_fila",
+    "codigos_de_clase",
     "decision_de_fila",
     "estado_de_fila",
     "exigir",
@@ -66,6 +67,21 @@ def exigir(valor: Any, tipo: type, nombre: str) -> None:
     """``TypeError`` sin el valor si ``valor`` no es una instancia de ``tipo``."""
     if not isinstance(valor, tipo):
         raise TypeError(f"{nombre}: se esperaba {tipo.__name__}")
+
+
+def codigos_de_clase(clases: Iterable[ClaseAviso] | None) -> frozenset[str] | None:
+    """Los valores de ``alert.kind`` de ``clases`` (``None``: todas); ``TypeError`` si una no es
+    ``ClaseAviso``."""
+    if clases is None:
+        return None
+    if isinstance(clases, str):
+        raise TypeError("clases: se esperaba un conjunto de ClaseAviso")
+    codigos = []
+    for clase in clases:
+        if not isinstance(clase, ClaseAviso):
+            raise TypeError("clases: se esperaba un conjunto de ClaseAviso")
+        codigos.append(clase.value)
+    return frozenset(codigos)
 
 
 # --- TAB-13 alert ----------------------------------------------------------------------

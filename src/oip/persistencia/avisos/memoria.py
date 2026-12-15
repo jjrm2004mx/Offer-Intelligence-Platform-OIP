@@ -37,6 +37,7 @@ from oip.persistencia.avisos.protocolo import (
 from oip.persistencia.repositorios import ErrorDeIntegridad, RepositorioMemoria
 from oip.persistencia.repositorios._checks import _compilar
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
+from oip.persistencia.vigente import vigentes_en_memoria
 from oip.registros.historial import Visita
 
 __all__ = ["RepositorioAvisosMemoria"]
@@ -159,6 +160,16 @@ class RepositorioAvisosMemoria:
     def vigentes_para_avisos(self, ahora: dt.datetime) -> tuple[RegistroEvaluacion, ...]:
         return self._base.oportunidades_abiertas(instante=instante_utc(ahora, "ahora"))
 
+    def vigentes_ya_no_recomendadas(self, ahora: dt.datetime) -> tuple[RegistroEvaluacion, ...]:
+        evaluaciones = self._base.filas(tablas_b.evaluation)
+        ids = vigentes_en_memoria(
+            evaluaciones,
+            self._base.filas(tablas_b.price_observation),
+            instante_utc(ahora, "ahora"),
+        )
+        ya_no = {f["id"] for f in evaluaciones if f["no_longer_recommended"]}
+        return tuple(self._base.leer_evaluacion(i) for i in ids if i in ya_no)  # type: ignore[misc]
+
     def visitas(self, tienda: str, *, instante: dt.datetime) -> tuple[Visita, ...]:
         exigir_tipo(tienda, str, "tienda")
         limite = instante_utc(instante)
@@ -217,11 +228,19 @@ class RepositorioAvisosMemoria:
 
     # --- TAB-13 y TAB-17 --------------------------------------------------------------
 
-    def guardar_aviso(self, aviso: Aviso, decisiones: Iterable[DecisionGuardada] = ()) -> None:
+    def guardar_aviso(
+        self,
+        aviso: Aviso,
+        decisiones: Iterable[DecisionGuardada] = (),
+        aviso_de_tienda: AvisoDeTienda | None = None,
+    ) -> None:
         fila = _filas.fila_aviso(aviso)
         otras = [_filas.fila_decision(d) for d in decisiones]
+        tienda = [] if aviso_de_tienda is None else [_filas.fila_aviso_de_tienda(aviso_de_tienda)]
         self._escribir(
-            (tablas.alert, fila, True), *((tablas.alert_decision, f, True) for f in otras)
+            (tablas.alert, fila, True),
+            *((tablas.alert_decision, f, True) for f in otras),
+            *((tablas.store_notice, f, True) for f in tienda),
         )
 
     def leer_aviso(self, id_: UUID) -> Aviso | None:
@@ -253,6 +272,24 @@ class RepositorioAvisosMemoria:
             self._de(tablas.alert_decision),
             self._de(tablas.alert_attempt),
         )
+
+    def avisos_pendientes(
+        self, *, instante: dt.datetime, clases: Iterable[ClaseAviso] | None = None
+    ) -> tuple[Aviso, ...]:
+        limite = instante_utc(instante)
+        codigos = _filas.codigos_de_clase(clases)
+        filas = sorted(
+            (
+                f
+                for f in self._de(tablas.alert)
+                if f["decided_at"] <= limite
+                and f["delivered_at"] is None
+                and f["undelivered_at"] is None
+                and (codigos is None or f["kind"] in codigos)
+            ),
+            key=lambda f: (f["decided_at"], f["id"]),
+        )
+        return tuple(_filas.aviso_de_fila(f) for f in filas)
 
     def resumen_enviado(self, ranura: dt.datetime) -> bool:
         ranura = instante_utc(ranura, "ranura")

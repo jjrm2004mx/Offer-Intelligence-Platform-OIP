@@ -16,6 +16,7 @@ __all__ = [
     "Visita",
     "ajustar_por_historial",
     "confirmada_por_llamada",
+    "conteo_precios_distintos",
     "historial_efectivo",
     "precios_distintos",
 ]
@@ -97,10 +98,19 @@ def precios_distintos(
 ) -> bool:
     """Aviso de precios distintos (RN-007 §11; C14 a): al menos ``price_mismatch_to_alert``
     ``different_price`` entre las últimas ``last_n`` visitas del historial **completo**."""
-    parametros = records.store_history
-    ultimas = _de_anaquel(visitas, tienda)[-parametros.last_n :]
+    distintos, _ = conteo_precios_distintos(visitas, records, tienda)
+    return distintos >= records.store_history.price_mismatch_to_alert
+
+
+def conteo_precios_distintos(
+    visitas: Iterable[Visita], records: Registros, tienda: str | None = None
+) -> tuple[int, int]:
+    """``(distintas, ultimas)``: cuántas ``different_price`` hay entre las últimas ``last_n``
+    visitas del historial completo y cuántas visitas son esas (el texto del aviso de tienda,
+    "2 de las últimas 5", T59)."""
+    ultimas = _de_anaquel(visitas, tienda)[-records.store_history.last_n :]
     distintos = sum(1 for v in ultimas if v.resultado is ResultadoVisita.DIFFERENT_PRICE)
-    return distintos >= parametros.price_mismatch_to_alert
+    return distintos, len(ultimas)
 
 
 def confirmada_por_llamada(

@@ -196,6 +196,12 @@ class RepositorioAvisos(Protocol):
         ``NIVEL_ASIGNADO`` (CMP-25), en orden de ``listing_id``."""
         ...
 
+    def vigentes_ya_no_recomendadas(self, ahora: dt.datetime) -> tuple[RegistroEvaluacion, ...]:
+        """Las evaluaciones vigentes a ``ahora`` (CMP-25, de cualquier resultado) que son una
+        reevaluación ``no_longer_recommended``, en orden de ``listing_id`` (la fila 1 de
+        design.md §6; T59)."""
+        ...
+
     def visitas(self, tienda: str, *, instante: dt.datetime) -> tuple[Visita, ...]:
         """Las visitas de ``store_visit`` de la tienda con ``captured_at`` y ``visited_at`` ≤
         ``instante``, en orden de ``visited_at`` e ``id`` (como la lectura de T53)."""
@@ -224,8 +230,15 @@ class RepositorioAvisos(Protocol):
 
     # --- TAB-13 y TAB-17 avisos e intentos ------------------------------------------------
 
-    def guardar_aviso(self, aviso: Aviso, decisiones: Iterable[DecisionGuardada] = ()) -> None:
-        """Inserta o reemplaza el aviso y, en la misma transacción, las decisiones que lleva."""
+    def guardar_aviso(
+        self,
+        aviso: Aviso,
+        decisiones: Iterable[DecisionGuardada] = (),
+        aviso_de_tienda: AvisoDeTienda | None = None,
+    ) -> None:
+        """Inserta o reemplaza el aviso y, en la misma transacción, las decisiones que lleva y
+        el aviso de tienda que lo envía (T59: así un reinicio no deja un mensaje de tienda sin
+        su TAB-19 y no se manda dos veces)."""
         ...
 
     def leer_aviso(self, id_: UUID) -> Aviso | None: ...
@@ -250,6 +263,15 @@ class RepositorioAvisos(Protocol):
         - cada decisión acumulada decidida a ``ahora`` cuyo agrupado todavía no existía a
           ``ahora`` es una ``Acumulada``, en orden de decisión.
         """
+        ...
+
+    def avisos_pendientes(
+        self, *, instante: dt.datetime, clases: Iterable[ClaseAviso] | None = None
+    ) -> tuple[Aviso, ...]:
+        """Los avisos decididos a ``instante`` que todavía no se entregaron ni quedaron no
+        entregados (de las ``clases`` dadas; ``None``: todas), en orden de ``decided_at`` e
+        ``id``. El servicio reintenta con ella el resumen y los avisos de tienda, que no están
+        en la ventana (T59)."""
         ...
 
     def resumen_enviado(self, ranura: dt.datetime) -> bool:
