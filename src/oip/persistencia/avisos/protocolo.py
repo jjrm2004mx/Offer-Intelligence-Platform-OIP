@@ -35,8 +35,11 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from uuid import UUID
 
+from oip.persistencia.repositorios._tipos import ErrorRepositorio
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from contextlib import AbstractContextManager
 
     from oip.avisos.decision import TipoDecision
     from oip.avisos.ventana import Ventana
@@ -49,6 +52,9 @@ if TYPE_CHECKING:
 __all__ = [
     "Aviso",
     "AvisoDeTienda",
+    "Candado",
+    "CandadoOcupado",
+    "CandadoPerdido",
     "ClaseAviso",
     "DecisionGuardada",
     "EstadoDeViajeGuardado",
@@ -58,6 +64,28 @@ __all__ = [
     "TipoAvisoDeTienda",
     "ViajeGuardado",
 ]
+
+
+class CandadoOcupado(ErrorRepositorio):
+    """Otra vuelta de ``oip-avisos`` (el servicio o un ``tick`` a mano) tiene el candado."""
+
+    def __init__(self) -> None:
+        super().__init__("otra vuelta de oip-avisos ya está corriendo")
+
+
+class CandadoPerdido(ErrorRepositorio):
+    """El candado se perdió mientras corría el servicio (por ejemplo, se cayó su conexión)."""
+
+    def __init__(self) -> None:
+        super().__init__("se perdió el candado de oip-avisos")
+
+
+class Candado(Protocol):
+    """El candado que tiene una vuelta de ``oip-avisos`` mientras corre (T61)."""
+
+    def comprobar(self) -> None:
+        """Levanta ``CandadoPerdido`` si el candado ya no es de esta vuelta."""
+        ...
 
 
 class ClaseAviso(StrEnum):
@@ -188,6 +216,15 @@ class AvisoDeTienda:
 @runtime_checkable
 class RepositorioAvisos(Protocol):
     """Lo que el servicio de avisos pide a la base (CTR-18). Ver el docstring del módulo."""
+
+    # --- Candado (T61) ------------------------------------------------------------------
+
+    def candado(self) -> AbstractContextManager[Candado]:
+        """Una sola vuelta a la vez sobre la misma base: ``oip avisos correr`` y ``oip avisos
+        tick`` lo toman antes de su primera vuelta y lo sueltan al salir. Si ya lo tiene otro,
+        levanta ``CandadoOcupado`` sin esperar. ``oip viaje reconsultar`` y el bot no lo toman:
+        solo agregan filas que la siguiente vuelta lee."""
+        ...
 
     # --- Parte B (solo lectura) -------------------------------------------------------
 

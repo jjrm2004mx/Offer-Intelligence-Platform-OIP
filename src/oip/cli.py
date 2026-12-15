@@ -36,9 +36,11 @@
   ``OIP_AVISOS_DESDE`` (ISO con desfase; las evaluaciones anteriores no se avisan); conecta con
   ``OIP_DATABASE_URL`` (rol ``oip_avisos``) y el secreto ``oip_avisos_password``, y envía con el
   token del secreto ``oip_telegram_token``. Una variable inválida sale con 2; un secreto o la
-  base que no se pueden usar, con 1 (sin su contenido).
+  base que no se pueden usar, con 1 (sin su contenido). Toma el candado de la base (T61) antes
+  de la primera vuelta y lo comprueba antes de cada una: si otro lo tiene o se pierde, sale con 1
+  (systemd lo reinicia).
 - ``oip avisos tick [--ahora ISO]``: una sola vuelta a ese instante (runbook); imprime lo que
-  hizo en JSON.
+  hizo en JSON. Con el servicio activo sale con 1 sin tocar nada (el candado).
 - ``oip avisos prueba``: manda un mensaje de prueba con el prefijo 🧪 (no usa la base); sale con
   0 si se entregó y con 1 y el código corto si no.
 - ``oip viaje reconsultar --tienda <código>``: re-consulta las publicaciones vigentes de esa
@@ -371,6 +373,7 @@ def _avisos(
     """``oip avisos correr|tick|prueba`` y ``oip viaje reconsultar`` (CTR-22)."""
     from oip.avisos.servicio import ErrorDeVuelta, Servicio, mensaje_de_prueba
     from oip.avisos.telegram import ErrorTelegram
+    from oip.persistencia.avisos import CandadoOcupado, CandadoPerdido
     from oip.persistencia.repositorios import ErrorDeConexion
     from oip.viajes.reconsulta import ReConsultaSinParteA
 
@@ -412,24 +415,43 @@ def _avisos(
             ]
             print(json.dumps({"store": argumentos.tienda, "checks": filas}), file=salida)
             return 0
-        if argumentos.accion == "tick":
-            ahora = argumentos.ahora if argumentos.ahora is not None else reloj()
-            resultado = servicio.tick(ahora)
-            print(
-                json.dumps(
-                    {
-                        "at": ahora.astimezone(dt.UTC).isoformat(),
-                        "decisions": resultado.decisiones,
-                        "attempts": resultado.envios,
-                        "delivered": resultado.entregados,
-                        "trips": resultado.viajes,
-                    }
-                ),
-                file=salida,
+        # Una sola vuelta a la vez sobre la base (T61): `tick` a mano con el servicio activo
+        # sale sin tocar nada. `viaje reconsultar` no lo toma: solo agrega una re-consulta.
+        with repo.candado() as candado:
+            if argumentos.accion == "tick":
+                ahora = argumentos.ahora if argumentos.ahora is not None else reloj()
+                resultado = servicio.tick(ahora)
+                print(
+                    json.dumps(
+                        {
+                            "at": ahora.astimezone(dt.UTC).isoformat(),
+                            "decisions": resultado.decisiones,
+                            "attempts": resultado.envios,
+                            "delivered": resultado.entregados,
+                            "trips": resultado.viajes,
+                        }
+                    ),
+                    file=salida,
+                )
+                return 0
+            servicio.correr(
+                reloj,
+                float(ajustes["pausa"]),  # type: ignore[arg-type]
+                dormir=dormir,
+                vueltas=vueltas,
+                comprobar=candado.comprobar,
             )
             return 0
-        servicio.correr(reloj, float(ajustes["pausa"]), dormir=dormir, vueltas=vueltas)  # type: ignore[arg-type]
-        return 0
+    except CandadoOcupado as error:
+        print(
+            f"oip: {error} (si el servicio está activo, se detiene con "
+            "systemctl --user stop oip-avisos antes de correr tick a mano)",
+            file=errores,
+        )
+        return 1
+    except CandadoPerdido as error:
+        print(f"oip: {error}; se sale para que systemd lo reinicie", file=errores)
+        return 1
     except ErrorDeVuelta as error:
         print(f"oip: {error}", file=errores)  # solo los nombres de los pasos
         return 1

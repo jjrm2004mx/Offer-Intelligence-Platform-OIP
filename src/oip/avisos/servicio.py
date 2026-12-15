@@ -276,12 +276,16 @@ class Servicio:
         *,
         dormir: Callable[[float], None] = time.sleep,
         vueltas: int | None = None,
+        comprobar: Callable[[], None] | None = None,
     ) -> None:
         """Llama a ``tick(reloj())`` cada ``pausa`` segundos (``OIP_AVISOS_PAUSA_S``). Un error
         de un ``tick`` se registra sin datos (solo su tipo) y el ciclo sigue. ``vueltas`` limita
-        las vueltas (pruebas); ``None``, sin fin."""
+        las vueltas (pruebas); ``None``, sin fin. ``comprobar`` se llama antes de cada vuelta
+        (el candado de T61): si levanta, el ciclo se detiene con ese error."""
         hechas = 0
         while vueltas is None or hechas < vueltas:
+            if comprobar is not None:
+                comprobar()
             try:
                 self.tick(reloj())
             except Exception as error:  # noqa: BLE001 - un tick fallido no detiene el servicio

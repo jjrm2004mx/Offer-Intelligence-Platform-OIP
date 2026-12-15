@@ -14,11 +14,12 @@ Las lecturas de la parte B usan lo de la parte B: las vigentes, ``RepositorioPos
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from typing import Any, TypeVar
 from uuid import UUID
 
-from sqlalchemy import Connection, Engine, Table, and_, literal, or_, select
+from sqlalchemy import Connection, Engine, Table, and_, func, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -30,6 +31,8 @@ from oip.persistencia.avisos import _filas, tablas
 from oip.persistencia.avisos.protocolo import (
     Aviso,
     AvisoDeTienda,
+    CandadoOcupado,
+    CandadoPerdido,
     ClaseAviso,
     DecisionGuardada,
     EstadoDeViajeGuardado,
@@ -43,7 +46,19 @@ from oip.persistencia.repositorios.conexion import traducir_error
 from oip.persistencia.vigente import consulta_vigentes
 from oip.registros.historial import Visita
 
-__all__ = ["RepositorioAvisosPostgres"]
+__all__ = ["CLAVE_CANDADO", "RepositorioAvisosPostgres"]
+
+#: Clave del candado consultivo de sesión (``pg_try_advisory_lock``) de ``oip-avisos`` (T61):
+#: "OIP_AVIS" en ASCII. Vale por base: ``oip_test`` y ``oip`` no se estorban.
+CLAVE_CANDADO = 0x4F49505F41564953
+
+#: El candado sigue siendo de esta sesión (una clave ``bigint`` se guarda en ``classid`` y
+#: ``objid`` con ``objsubid`` = 1).
+_SIGUE_EL_CANDADO = text(
+    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted"
+    " AND pid = pg_backend_pid() AND objsubid = 1"
+    " AND ((classid::bigint << 32) | objid::bigint) = :clave"
+)
 
 T = TypeVar("T")
 
@@ -76,6 +91,24 @@ def _leer(
     return [dict(r._mapping) for r in c.execute(consulta)]
 
 
+class _CandadoPostgres:
+    """El candado tomado en la conexión ``conexion``, que queda abierta mientras dura."""
+
+    def __init__(self, conexion: Connection) -> None:
+        self._conexion = conexion
+
+    def comprobar(self) -> None:
+        perdido = False
+        try:
+            cuenta = self._conexion.execute(_SIGUE_EL_CANDADO, {"clave": CLAVE_CANDADO}).scalar()
+            self._conexion.commit()
+            perdido = cuenta != 1
+        except SQLAlchemyError:
+            perdido = True
+        if perdido:
+            raise CandadoPerdido
+
+
 class RepositorioAvisosPostgres:
     """Implementación de ``RepositorioAvisos`` sobre un ``Engine`` de PostgreSQL."""
 
@@ -96,6 +129,43 @@ class RepositorioAvisosPostgres:
     def cerrar(self) -> None:
         """Cierra las conexiones del motor."""
         self._motor.dispose()
+
+    @contextmanager
+    def candado(self) -> Iterator[_CandadoPostgres]:
+        """``pg_try_advisory_lock`` de sesión en una conexión propia que queda abierta (sin
+        transacción) mientras dura; al salir se suelta y, si no se pudo soltar, la conexión se
+        descarta para que el candado no se quede en el pool. Si el proceso muere, PostgreSQL lo
+        suelta al cerrarse la conexión."""
+        traducido: ErrorRepositorio | None = None
+        try:
+            conexion = self._motor.connect()
+        except SQLAlchemyError as error:
+            traducido = traducir_error(error)
+        if traducido is not None:
+            raise traducido
+        try:
+            tomado = False
+            try:
+                tomado = bool(
+                    conexion.execute(select(func.pg_try_advisory_lock(CLAVE_CANDADO))).scalar()
+                )
+                conexion.commit()
+            except SQLAlchemyError as error:
+                traducido = traducir_error(error)
+            if traducido is not None:
+                raise traducido
+            if not tomado:
+                raise CandadoOcupado
+            try:
+                yield _CandadoPostgres(conexion)
+            finally:
+                try:
+                    conexion.execute(select(func.pg_advisory_unlock(CLAVE_CANDADO)))
+                    conexion.commit()
+                except SQLAlchemyError:
+                    conexion.invalidate()
+        finally:
+            conexion.close()
 
     def _correr(self, funcion: Callable[[Connection], T]) -> T:
         traducido: ErrorRepositorio | None = None

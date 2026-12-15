@@ -37,7 +37,9 @@ def _valores(clave: str) -> list[str]:
 def _seccion_1_12() -> str:
     texto = RUNBOOK.read_text(encoding="utf-8")
     inicio = texto.index("### 1.12 Tablero y API (parte C; T45)")
-    return texto[inicio : texto.index("\n## 2. ", inicio)]
+    # Hasta la sección siguiente: §1.13 (avisos, T61) o, si no estuviera, las trampas.
+    fin = min(texto.index(m, inicio) for m in ("\n### 1.13 ", "\n## 2. ") if m in texto[inicio:])
+    return texto[inicio:fin]
 
 
 def test_publica_solo_en_127_0_0_1():
@@ -75,7 +77,9 @@ def test_arranque_red_y_reinicio():
     assert _valores("Restart") == ["on-failure"]
     assert _valores("ReadOnly") == ["true"]
     assert _valores("NoNewPrivileges") == ["true"]
-    assert _valores("Volume") == ["%h/oip/config:/app/config:ro,Z"]
+    assert _valores("Volume") == [
+        "%h/oip/config:/app/config:ro,z"
+    ]  # compartida con oip-avisos (T61)
     assert _valores("Wants") == ["oip-db.service"] and _valores("After") == ["oip-db.service"]
     assert not any("oip-migraciones" in v for v in _valores("Requires") + _valores("After"))
 

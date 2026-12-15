@@ -248,7 +248,7 @@ En Windows, `pytest` completo tiene **66 fallos conocidos** del equipo (bash de 
 - **Depende de:** T59. **Estimación:** 6 h.
 - **DoD:** común; revisión independiente (seguridad); evidencia del primer aviso real en el PR (Jesús).
 
-- [ ] 61.1 Escribir el Quadlet y el runbook y verificar sus pruebas estáticas
+- [x] 61.1 Escribir el Quadlet y el runbook y verificar sus pruebas estáticas
 - [ ] 61.2 Instalar en el servidor y recibir el aviso de prueba, con la evidencia en el PR (Jesús)
 
 ## 62. T62 — Bot: sondeo largo y filtro de chat (DEC-343)

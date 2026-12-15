@@ -25,6 +25,7 @@ from alembic import command
 from alembic.config import Config
 
 from oip.cli import main
+from oip.persistencia.avisos.tablas import metadata as metadata_avisos
 from oip.persistencia.repositorios import RepositorioMemoria
 from oip.persistencia.repositorios.conexion import (
     ARCHIVO_SECRETO,
@@ -79,6 +80,7 @@ QUADLETS = sorted(p.name for p in QUADLET.iterdir())
 
 def test_estan_los_quadlets_de_t23():
     assert QUADLETS == [
+        "oip-avisos.container",
         "oip-core.network",
         "oip-db-datos.volume",
         "oip-db.container",
@@ -289,7 +291,8 @@ def test_el_runbook_no_consulta_comercios():
     ):
         assert dominio not in texto
     # Ningún bloque de comandos usa un cliente HTTP (la tabla de trampas sí nombra curl). La
-    # §1.12 (T45) sí: sus curl van solo al propio servidor, a la VPN o a la IP pública (C13).
+    # §1.12 (T45) sí: sus curl van solo al propio servidor, a la VPN o a la IP pública (C13); y
+    # la §1.13 (T61) habla con Telegram (sus destinos los revisa test_t61_despliegue).
     sin_1_12 = texto.split("### 1.12 ")[0] + "## 2. " + texto.split("\n## 2. ", 1)[1]
     bloques = re.findall(r"```bash\n(.*?)```", sin_1_12, re.DOTALL)
     assert bloques
@@ -558,8 +561,19 @@ def test_la_comparacion_cuenta_cada_tabla_de_metadata():
     funcion = _bloque_con("### 1.10", "restaurar() {")
     (consulta,) = re.findall(r'^V="(.*?)"$', funcion, re.M | re.S)
     contadas = re.findall(r"count\(\*\) FROM (\w+)\) AS (\w+)", consulta)
+    # Las de los avisos (T61) valen -1 en una base que todavía no llega a 0007.
+    opcionales = re.findall(
+        r"to_regclass\('(\w+)'\) IS NULL THEN -1 ELSE \(xpath\('/row/n/text\(\)', query_to_xml"
+        r"\('SELECT count\(\*\) AS n FROM (\w+)', false, true, ''\)\)\)\[1\]::text::bigint END\)"
+        r" AS (\w+)",
+        consulta,
+    )
+    assert opcionales and all(a == b == c for a, b, c in opcionales)
+    assert sorted(a for a, _, _ in opcionales) == sorted(metadata_avisos.tables)
+    contadas += [(a, c) for a, _, c in opcionales]
     assert [t for t, _ in contadas] == [a for _, a in contadas]
-    assert sorted(t for t, _ in contadas) == sorted(metadata.tables)
+    # Las de la parte B y las de los avisos (TAB-13 a TAB-19, MIG-0007; T61).
+    assert sorted(t for t, _ in contadas) == sorted([*metadata.tables, *metadata_avisos.tables])
     assert len(contadas) == len(set(contadas))
     assert "version_num FROM alembic_version" in consulta and "num_chunks" in consulta
     for b in ("oip_poc oip_restaurada", "oip oip_respaldo"):
