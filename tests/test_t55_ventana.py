@@ -399,3 +399,24 @@ def test_errores_de_orden_y_de_estado():
         v.fallo("A", hora(10, 7))
     with pytest.raises(KeyError):
         v.aviso("Z")
+
+
+def test_la_ventana_no_importa_base_red_ni_reloj():
+    import ast
+
+    import oip.avisos.ventana as modulo
+
+    arbol = ast.parse(Path(modulo.__file__).read_text(encoding="utf-8"))
+    importados = set()
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.Import):
+            importados.update(a.name.split(".")[0] for a in nodo.names)
+        elif isinstance(nodo, ast.ImportFrom) and nodo.module:
+            importados.add(nodo.module.split(".")[0])
+    assert importados.isdisjoint({"sqlalchemy", "urllib", "fastapi", "http", "socket"})
+    llamadas = {
+        nodo.func.attr
+        for nodo in ast.walk(arbol)
+        if isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute)
+    }
+    assert llamadas.isdisjoint({"now", "utcnow", "today"})
