@@ -248,6 +248,14 @@ class RepositorioAvisosMemoria:
         )
         return _filas.aviso_de_fila(ultimo), tuple(_filas.decision_de_fila(f) for f in suyas)
 
+    def decisiones_del_aviso(self, aviso: UUID) -> tuple[DecisionGuardada, ...]:
+        exigir_tipo(aviso, UUID, "aviso")
+        suyas = sorted(
+            (f for f in self._de(tablas.alert_decision) if f["alert_id"] == aviso),
+            key=lambda f: (f["decided_at"], f["evaluation_id"]),
+        )
+        return tuple(_filas.decision_de_fila(f) for f in suyas)
+
     # --- TAB-13 y TAB-17 --------------------------------------------------------------
 
     def guardar_aviso(

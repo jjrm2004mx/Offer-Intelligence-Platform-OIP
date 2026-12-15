@@ -90,6 +90,7 @@ from oip.persistencia.repositorios import ErrorRepositorio, Repositorio
 from oip.persistencia.repositorios.conexion import fijar_log_de_psycopg
 
 if TYPE_CHECKING:
+    from oip.avisos.botones import FirmaBotones
     from oip.avisos.telegram import Emisor
     from oip.persistencia.avisos import RepositorioAvisos
 
@@ -149,6 +150,18 @@ def _emisor_telegram(configuracion: Configuracion, secretos: Path) -> Emisor:
         raise ValueError("la configuración no trae alerts")
     token = leer_token(secretos / "oip_telegram_token")
     return EmisorTelegram(token, alertas.telegram.chat_id)
+
+
+def _firma_de_botones(secretos: Path) -> FirmaBotones | None:
+    """La firma de los botones del bot (T63), derivada del mismo token que usa el emisor. Sin
+    el secreto (pruebas con un emisor falso), los avisos van sin teclado."""
+    from oip.avisos.botones import FirmaBotones
+    from oip.avisos.telegram import leer_token
+
+    ruta = secretos / "oip_telegram_token"
+    if not ruta.is_file():
+        return None
+    return FirmaBotones(leer_token(ruta))
 
 
 class _SinEmisor:
@@ -399,6 +412,7 @@ def _avisos(
             return 0 if envio.entregado else 1
         ajustes = _ajustes_de_avisos(entorno, con_tablero=envia)
         emisor = fabrica_emisor(configuracion, secretos) if envia else _SinEmisor()
+        firma = _firma_de_botones(secretos) if envia else None
         repo = fabrica_avisos(entorno, secretos)
     except _ErrorDeArranque as error:
         print(f"oip: {error}", file=errores)
@@ -416,6 +430,7 @@ def _avisos(
         url_tablero=str(ajustes["url"]),
         desarrollo=bool(ajustes["desarrollo"]),
         desde=ajustes["desde"],  # type: ignore[arg-type]
+        firma=firma,
     )
     try:
         if argumentos.comando == "viaje":

@@ -282,6 +282,11 @@ class RepositorioAvisos(Protocol):
 
     def leer_aviso(self, id_: UUID) -> Aviso | None: ...
 
+    def decisiones_del_aviso(self, aviso: UUID) -> tuple[DecisionGuardada, ...]:
+        """Las decisiones que lleva el aviso, en orden de ``decided_at`` y evaluación (T63: el
+        teclado de los avisos de tienda se arma con sus evaluaciones al enviar)."""
+        ...
+
     def guardar_intento(self, intento: Intento, aviso: Aviso | None = None) -> None:
         """Inserta el intento y, si se da, reemplaza el aviso en la misma transacción (así un
         reinicio a mitad de los reintentos no deja el intento sin su aviso al día)."""

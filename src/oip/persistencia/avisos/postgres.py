@@ -268,6 +268,15 @@ class RepositorioAvisosPostgres:
         aviso, suyas = resultado
         return _filas.aviso_de_fila(aviso), tuple(_filas.decision_de_fila(f) for f in suyas)
 
+    def decisiones_del_aviso(self, aviso: UUID) -> tuple[DecisionGuardada, ...]:
+        exigir_tipo(aviso, UUID, "aviso")
+        filas = self._correr(
+            lambda c: _leer(
+                c, _DE, _DE.c.alert_id == aviso, orden=(_DE.c.decided_at, _DE.c.evaluation_id)
+            )
+        )
+        return tuple(_filas.decision_de_fila(f) for f in filas)
+
     # --- TAB-13 y TAB-17 --------------------------------------------------------------
 
     def guardar_aviso(

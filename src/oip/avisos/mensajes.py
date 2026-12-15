@@ -8,7 +8,9 @@ antigüedades de ``oip.lectura.formato.Momento``.
 
 Ningún mensaje lleva ``chat_id``, token, IP, datos de clientes ni URL de comercios: el único
 enlace es "Abrir en OIP" (o "Ver todas en OIP"), hacia el tablero (CTR-20), dentro de un
-``href``. Los botones son del bot (T63), no de este módulo.
+``href``. Los teclados en línea de los avisos de tienda física y recoger en tienda (T63) salen
+de ``teclado_tienda`` y ``teclado_visita`` como filas de ``(texto, callback_data)`` firmadas con
+``oip.avisos.botones``; el servicio y el bot las pasan a ``telegram.Boton``.
 
 Puro: sin reloj, sin I/O y sin red. ``desarrollo=True`` antepone la línea de modo desarrollo
 (``OIP_AVISOS_MODO=desarrollo``; la lectura de la variable es del servicio, T59).
@@ -20,7 +22,9 @@ from datetime import time
 from decimal import Decimal
 from html import escape
 from urllib.parse import quote, urlsplit
+from uuid import UUID
 
+from oip.avisos.botones import AccionBoton, DatoBoton, FirmaBotones
 from oip.catalogos import Canal, Confianza, Nivel, Zona
 from oip.dinero import formatear_monto, formatear_porcentaje
 from oip.lectura import textos
@@ -28,7 +32,11 @@ from oip.lectura.formato import Momento
 from oip.viajes.rutas import Recomendacion
 
 __all__ = [
+    "BOTONES_VISITA",
+    "BOTON_RECONSULTAR",
+    "BOTON_REGISTRAR",
     "AvisoTienda",
+    "FilaTeclado",
     "LineaAgrupado",
     "LineaResumen",
     "MensajeInmediato",
@@ -39,7 +47,13 @@ __all__ = [
     "mensaje_agrupado",
     "mensaje_inmediato",
     "mensaje_resumen",
+    "mensaje_boton_invalido",
+    "mensaje_pedir_visita",
+    "mensaje_reconsulta",
     "mensaje_tienda",
+    "mensaje_visita_registrada",
+    "teclado_tienda",
+    "teclado_visita",
 ]
 
 #: Primera línea de todo mensaje en modo desarrollo (guía §10.3; DEC-121).
@@ -334,3 +348,100 @@ def mensaje_tienda(aviso: AvisoTienda, *, desarrollo: bool = False) -> str:
         "con precio distinto al de la página"
     )
     return _con_prefijo([linea], desarrollo)
+
+
+# --- Botones del bot (T63; guía §10.2; DEC-343) ------------------------------------------
+
+#: Textos de los botones del aviso de tienda física y recoger en tienda (guía §10.2).
+BOTON_RECONSULTAR = "Re-consultar tienda"
+BOTON_REGISTRAR = "Registrar visita"
+#: Las cuatro respuestas de "Registrar visita", en el orden de ``store_visit.result``.
+BOTONES_VISITA: tuple[tuple[AccionBoton, str], ...] = (
+    (AccionBoton.FOUND, "Encontrado"),
+    (AccionBoton.NOT_FOUND, "No encontrado"),
+    (AccionBoton.DIFFERENT_PRICE, "Precio distinto"),
+    (AccionBoton.CONFIRMED_BY_CALL, "Confirmado por llamada"),
+)
+_RESULTADO_VISITA = dict(BOTONES_VISITA)
+
+#: Una fila de un teclado en línea: ``(texto, callback_data)`` por botón.
+FilaTeclado = tuple[tuple[str, str], ...]
+
+
+def _exigir_firma(firma: object) -> None:
+    if not isinstance(firma, FirmaBotones):
+        raise TypeError("firma: se esperaba un FirmaBotones")
+
+
+def teclado_tienda(
+    sucursales: Sequence[tuple[str, UUID]], firma: FirmaBotones
+) -> tuple[FilaTeclado, ...]:
+    """Teclado del aviso de tienda física o recoger en tienda: por cada sucursal (código de la
+    tienda y su evaluación, en el orden del aviso), "Re-consultar tienda" (obligatorio,
+    arquitectura §6.3.1) y "Registrar visita". Con más de una sucursal, cada botón nombra la
+    suya. Sin sucursales, sin teclado (``()``)."""
+    _exigir_firma(firma)
+    filas: list[FilaTeclado] = []
+    varias = len(sucursales) > 1
+    for tienda, evaluacion in sucursales:
+        if not isinstance(tienda, str) or not tienda.strip():
+            raise ValueError("sucursales: cada una lleva el código de su tienda")
+        reconsultar = f"Re-consultar {tienda}" if varias else BOTON_RECONSULTAR
+        registrar = f"{BOTON_REGISTRAR} {tienda}" if varias else BOTON_REGISTRAR
+        filas.append(
+            (
+                (reconsultar, firma.firmar(DatoBoton(AccionBoton.RECONSULTAR, evaluacion))),
+                (registrar, firma.firmar(DatoBoton(AccionBoton.REGISTRAR_VISITA, evaluacion))),
+            )
+        )
+    return tuple(filas)
+
+
+def teclado_visita(evaluacion: UUID, firma: FirmaBotones) -> tuple[FilaTeclado, ...]:
+    """Las cuatro respuestas de "Registrar visita", en dos filas."""
+    _exigir_firma(firma)
+    botones = [(texto, firma.firmar(DatoBoton(a, evaluacion))) for a, texto in BOTONES_VISITA]
+    return (tuple(botones[:2]), tuple(botones[2:]))
+
+
+def mensaje_pedir_visita(tienda: str, *, desarrollo: bool = False) -> str:
+    """Respuesta a "Registrar visita": pide el resultado con ``teclado_visita``."""
+    return _con_prefijo(
+        [f"📝 <b>{BOTON_REGISTRAR}</b>{_SEP}{escape(tienda)}", "¿Qué pasó en la tienda?"],
+        desarrollo,
+    )
+
+
+def mensaje_visita_registrada(tienda: str, accion: AccionBoton, *, desarrollo: bool = False) -> str:
+    """Confirmación corta de una visita guardada (``store_visit`` con origen telegram)."""
+    if accion not in _RESULTADO_VISITA:
+        raise ValueError("accion: se esperaba un resultado de visita")
+    return _con_prefijo(
+        [f"✅ Visita registrada{_SEP}{escape(tienda)}: {_RESULTADO_VISITA[accion]}"], desarrollo
+    )
+
+
+def mensaje_reconsulta(
+    tienda: str, confirmadas: int, fallidas: int, *, desarrollo: bool = False
+) -> str:
+    """Resultado de "Re-consultar tienda" (C8). Una falla dice "No se pudo confirmar la
+    disponibilidad" (RN-007 §11); sin viaje "ir" en la tienda no hay nada que re-consultar."""
+    encabezado = f"🔄 <b>Re-consulta</b>{_SEP}{escape(tienda)}"
+    if confirmadas == 0 and fallidas == 0:
+        linea = "No hay publicaciones con viaje recomendado en esta tienda"
+    elif fallidas:
+        linea = NO_CONFIRMADO
+        if confirmadas:
+            linea += f" de {fallidas} de {confirmadas + fallidas} publicaciones"
+    else:
+        linea = (
+            "Disponibilidad confirmada"
+            + ("" if confirmadas == 1 else f" en {confirmadas} publicaciones")
+            + "; el viaje se recalcula en la siguiente vuelta"
+        )
+    return _con_prefijo([encabezado, linea], desarrollo)
+
+
+def mensaje_boton_invalido() -> str:
+    """Texto de ``answerCallbackQuery`` cuando el botón no se reconoce (dato alterado)."""
+    return "No se reconoce este botón"
