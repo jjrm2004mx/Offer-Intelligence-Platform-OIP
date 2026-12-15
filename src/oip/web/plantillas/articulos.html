@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import chips %}
+{% block titulo %}{{ titulos["articulos"] }}{% endblock %}
+{% block contenido %}
+<div class="cabecera-pantalla">
+<h1>{{ titulos["articulos"] }}</h1>
+</div>
+<form class="filtros" method="get" action="/articulos" hx-get="/articulos" hx-target="#resultados" hx-push-url="true">
+<input type="hidden" name="al" value="{{ al }}">
+<div class="campos">
+<label class="campo">Buscar
+<input type="search" name="q" value="{{ q }}" placeholder="Marca, modelo o código">
+</label>
+</div>
+{% for grupo in grupos %}
+{{ chips(grupo) }}
+{% endfor %}
+<fieldset>
+<legend class="eyebrow">Evaluación vigente</legend>
+<div class="chips">
+{% for c in casillas %}
+<label class="chip"><input type="checkbox" name="{{ c.parametro }}" value="true"{% if c.marcada %} checked{% endif %}>{{ c.texto }}</label>
+{% endfor %}
+</div>
+</fieldset>
+<div class="campos">
+<label class="campo">Orden
+<select name="orden">
+{% for o in ordenes %}
+<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
+{% endfor %}
+</select>
+</label>
+<button class="boton-primario" type="submit">Aplicar</button>
+</div>
+</form>
+<div id="resultados">
+{% include "_articulos_resultados.html" %}
+</div>
+{% endblock %}

@@ -261,7 +261,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - **DoD:** común; capturas en el PR.
 
 - [x] 48.1 Implementar `grafica.py` y verificar sus pruebas
-- [ ] 48.2 Escribir la lista y la ficha de Artículos y verificar sus pruebas de vista
+- [x] 48.2 Escribir la lista y la ficha de Artículos y verificar sus pruebas de vista
 
 ## Matriz de cobertura
 

@@ -681,6 +681,127 @@ dl.desglose .desglose-total {
   margin: 0 auto;
 }
 
+/* --- Gráfica de precio de Artículos (CMP-39; T48): colores solo con los tokens, así hereda el
+   modo oscuro. Cada serie se distingue también por su trazo y su etiqueta (guía E-3). --- */
+.grafica-marco {
+  margin: 1rem 0 0.5rem;
+}
+
+.grafica {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.grafica text {
+  fill: var(--text-secondary);
+}
+
+.grafica .eje {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.grafica .marca-y {
+  text-anchor: end;
+}
+
+.grafica .marca-x-fin {
+  text-anchor: end;
+}
+
+.grafica .serie polyline {
+  fill: none;
+  stroke-width: 2;
+}
+
+.grafica .serie .punto {
+  stroke: none;
+}
+
+.grafica .serie .liquidacion {
+  fill: var(--background);
+  stroke-width: 2;
+}
+
+.grafica .serie .etiqueta-serie {
+  fill: var(--foreground);
+}
+
+.grafica .serie-1 polyline, .grafica .serie-1 .liquidacion { stroke: var(--info); }
+.grafica .serie-1 .punto { fill: var(--info); }
+.grafica .serie-1 polyline { stroke-dasharray: none; }
+.grafica .serie-2 polyline, .grafica .serie-2 .liquidacion { stroke: var(--success); }
+.grafica .serie-2 .punto { fill: var(--success); }
+.grafica .serie-2 polyline { stroke-dasharray: 8 3; }
+.grafica .serie-3 polyline, .grafica .serie-3 .liquidacion { stroke: var(--warning); }
+.grafica .serie-3 .punto { fill: var(--warning); }
+.grafica .serie-3 polyline { stroke-dasharray: 2 3; }
+.grafica .serie-4 polyline, .grafica .serie-4 .liquidacion { stroke: var(--danger); }
+.grafica .serie-4 .punto { fill: var(--danger); }
+.grafica .serie-4 polyline { stroke-dasharray: 10 3 2 3; }
+.grafica .serie-5 polyline, .grafica .serie-5 .liquidacion { stroke: var(--foreground); }
+.grafica .serie-5 .punto { fill: var(--foreground); }
+.grafica .serie-5 polyline { stroke-dasharray: 4 4; }
+.grafica .serie-6 polyline, .grafica .serie-6 .liquidacion { stroke: var(--text-secondary); }
+.grafica .serie-6 .punto { fill: var(--text-secondary); }
+.grafica .serie-6 polyline { stroke-dasharray: 12 4 2 4 2 4; }
+
+.grafica .referencia line {
+  stroke: var(--text-tertiary);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.grafica .referencia text {
+  fill: var(--text-tertiary);
+}
+
+.grafica .referencia text,
+.grafica .etiqueta-serie {
+  font-size: 10px;
+}
+
+.valores {
+  margin: 0.5rem 0 1rem;
+}
+
+.valores summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+/* Disponibilidad en el tiempo: una franja por publicación, el estado de cada fecha con texto. */
+.franjas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.franjas > li {
+  margin-bottom: 0.75rem;
+}
+
+.franja {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.franja li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
 /* --- Móvil (guía §8): la tabla se ve como tarjetas, sin scroll horizontal --- */
 @media (max-width: 767px) {
   .tabla {

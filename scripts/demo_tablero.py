@@ -1,10 +1,10 @@
 """Tablero de demostración para tomar capturas (T43). No entra en ``src/``.
 
-Arma la app con ``ConsultasLecturaMemoria`` sobre los datos sintéticos de ``tests/lectura_datos``
-(sin base ni red), zona ``America/Tijuana``, reloj fijo en ``lectura_datos.AL`` y la barra de
-aviso en modo desarrollo. Crea el usuario ``demo`` con una contraseña generada al azar en un
-directorio temporal: se muestra UNA vez en la consola y no se escribe en ningún archivo del
-repositorio.
+Arma la app con ``ConsultasLecturaMemoria`` sobre los datos sintéticos de
+``tests/lectura_datos_articulos`` (sin base ni red), zona ``America/Tijuana``, reloj fijo en
+``lectura_datos.AL`` y la barra de aviso en modo desarrollo. Crea el usuario ``demo`` con una
+contraseña generada al azar en un directorio temporal: se muestra UNA vez en la consola y no se
+escribe en ningún archivo del repositorio.
 
 Uso (desde la raíz del repositorio, con el entorno del proyecto)::
 
@@ -27,6 +27,7 @@ os.environ.setdefault("OIP_WEB_AVISO", "desarrollo")
 import uvicorn  # noqa: E402
 
 import lectura_datos  # noqa: E402
+import lectura_datos_articulos  # noqa: E402
 from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria  # noqa: E402
 from oip.web.acceso import Acceso, generar_token, linea_usuario  # noqa: E402
 from oip.web.ajustes import AjustesWeb  # noqa: E402
@@ -55,7 +56,8 @@ def _ajustes() -> AjustesWeb:
 
 
 def main() -> None:
-    datos = lectura_datos.sembrar()
+    # T48: con los Artículos (dos tiendas en la configuración: la sierra tiene varias series).
+    datos = lectura_datos_articulos.sembrar_articulos()
     consultas = ConsultasLecturaMemoria(datos.repo, datos.config, ZONA)
     contrasena = secrets.token_urlsafe(12)
     _, linea_token = generar_token("demo")
