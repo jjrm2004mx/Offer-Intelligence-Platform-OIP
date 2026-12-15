@@ -166,6 +166,10 @@ class Doble:
     def evaluacion(self, id_, *, al=None):
         return self.detalles.get(id_)
 
+    def entrada(self, id_):
+        # T46: sin input_snapshot no hay desglose (DEC-340).
+        return None
+
 
 @pytest.fixture(scope="module")
 def credenciales():

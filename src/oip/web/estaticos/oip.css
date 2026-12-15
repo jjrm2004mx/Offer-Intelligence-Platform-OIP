@@ -629,6 +629,31 @@ dl.datos dd {
   font-variant-numeric: tabular-nums;
 }
 
+/* Desglose de cifras (guía §6; DEC-340): concepto a la izquierda, monto a la derecha y el
+   total con un divisor arriba. */
+dl.desglose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1rem;
+}
+
+dl.desglose dt {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+dl.desglose dd {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+dl.desglose .desglose-total {
+  border-top: 1px solid var(--border);
+  padding-top: 0.25rem;
+  color: var(--foreground);
+}
+
 .rejilla {
   display: grid;
   gap: 1.5rem;

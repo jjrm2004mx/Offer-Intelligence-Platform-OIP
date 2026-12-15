@@ -42,6 +42,7 @@ from oip.lectura.columnas import (
     iso_utc,
 )
 from oip.lectura.csv import TIPO_CSV, a_csv
+from oip.lectura.desglose import desglose
 from oip.lectura.filtros import (
     CLAVES_ARTICULOS,
     CLAVES_EVALUACIONES,
@@ -328,7 +329,16 @@ def evaluaciones(solicitud: Request) -> Response:
 @router.get("/evaluaciones/{id_texto}")
 def evaluacion(solicitud: Request, id_texto: str) -> Response:
     _Parametros(solicitud, _NINGUNO)
-    return _json(a_json(_existe(_consultas(solicitud).evaluacion(_uuid(id_texto)))))
+    id_ = _uuid(id_texto)
+    consultas = _consultas(solicitud)
+    detalle = _existe(consultas.evaluacion(id_))
+    cuerpo = a_json(detalle)
+    # DEC-340: el desglose va solo en el detalle, fuera de DetalleEvaluacion y del puerto.
+    cifras = None
+    if detalle.resultado.codigo != Resultado.RECHAZADA_VALIDACION.value:
+        cifras = desglose(consultas.entrada(id_), detalle)
+    cuerpo["desglose"] = a_json(cifras)
+    return _json(cuerpo)
 
 
 @router.get("/evaluaciones/{id_texto}/entrada")
