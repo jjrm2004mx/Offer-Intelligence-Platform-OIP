@@ -91,7 +91,7 @@ def test_la_configuracion_real_trae_las_secciones_de_c_con_stores_vacio():
     assert trips.call.min_profit == Decimal("100.00")
     assert alerts.digest_times == ("08:00", "18:00")
     assert alerts.retry_minutes == (1, 5, 15)
-    assert alerts.telegram.chat_id == 0
+    assert alerts.telegram.chat_id == 6592946278
     assert records.local_recalibration.medium_max_days == 21
 
 
