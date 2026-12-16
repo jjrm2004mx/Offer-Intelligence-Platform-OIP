@@ -24,6 +24,7 @@ from sqlalchemy import Index, Table, UniqueConstraint
 from oip.avisos.bot import EventoBot
 from oip.avisos.ventana import Ventana
 from oip.configuracion import Configuracion
+from oip.entradas.capturas import VisitaTienda
 from oip.evaluacion.contexto import RegistroEvaluacion
 from oip.persistencia import tablas as tablas_b
 from oip.persistencia.avisos import _filas, tablas
@@ -38,7 +39,13 @@ from oip.persistencia.avisos.protocolo import (
     ReConsultaGuardada,
     ViajeGuardado,
 )
-from oip.persistencia.repositorios import ErrorDeIntegridad, RepositorioMemoria
+from oip.persistencia.repositorios import (
+    CapturaNueva,
+    Carga,
+    ErrorDeIntegridad,
+    ReporteCarga,
+    RepositorioMemoria,
+)
 from oip.persistencia.repositorios._checks import _compilar
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
 from oip.persistencia.vigente import vigentes_en_memoria
@@ -248,6 +255,14 @@ class RepositorioAvisosMemoria:
         )
         return _filas.aviso_de_fila(ultimo), tuple(_filas.decision_de_fila(f) for f in suyas)
 
+    def decisiones_del_aviso(self, aviso: UUID) -> tuple[DecisionGuardada, ...]:
+        exigir_tipo(aviso, UUID, "aviso")
+        suyas = sorted(
+            (f for f in self._de(tablas.alert_decision) if f["alert_id"] == aviso),
+            key=lambda f: (f["decided_at"], f["evaluation_id"]),
+        )
+        return tuple(_filas.decision_de_fila(f) for f in suyas)
+
     # --- TAB-13 y TAB-17 --------------------------------------------------------------
 
     def guardar_aviso(
@@ -381,3 +396,28 @@ class RepositorioAvisosMemoria:
     def eventos_bot(self) -> tuple[EventoBot, ...]:
         filas = sorted(self._de(tablas.bot_event), key=lambda f: f["update_id"])
         return tuple(_filas.evento_bot_de_fila(f) for f in filas)
+
+    def guardar_visita_del_bot(self, evento: EventoBot, carga: Carga, visita: CapturaNueva) -> bool:
+        fila = _filas.fila_evento_bot(evento)
+        exigir_tipo(carga, Carga, "carga")
+        exigir_tipo(visita, CapturaNueva, "visita")
+        if visita.id_carga != carga.id or visita.producto is not None or visita.identificadores:
+            raise ValueError("visita: de la carga que se guarda, sin producto nuevo")
+        if not isinstance(visita.captura, VisitaTienda):
+            raise ValueError("visita: se esperaba una captura store_visit")
+        if (fila["update_id"],) in self._filas[tablas.bot_event.name]:
+            return False
+        self._base.iniciar_carga(carga)
+        nueva = self._base.guardar_captura(visita)
+        self._base.terminar_carga(
+            carga.id,
+            ReporteCarga(
+                terminada_en=carga.iniciada_en,
+                cargados=int(nueva),
+                rechazados=0,
+                duplicados=int(not nueva),
+                rechazados_por_motivo={},
+            ),
+        )
+        self._escribir((tablas.bot_event, fila, False))
+        return True

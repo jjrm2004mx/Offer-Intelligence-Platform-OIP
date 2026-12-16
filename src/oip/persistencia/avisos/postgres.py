@@ -41,9 +41,18 @@ from oip.persistencia.avisos.protocolo import (
     ReConsultaGuardada,
     ViajeGuardado,
 )
-from oip.persistencia.repositorios import ErrorRepositorio, RepositorioPostgres
+from oip.persistencia.repositorios import (
+    CapturaNueva,
+    Carga,
+    ErrorRepositorio,
+    ReporteCarga,
+    RepositorioPostgres,
+)
+from oip.persistencia.repositorios import _filas as _filas_b
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
 from oip.persistencia.repositorios.conexion import traducir_error
+from oip.persistencia.repositorios.postgres import _bind as _bind_b
+from oip.persistencia.repositorios.postgres import _insertar as _insertar_b
 from oip.persistencia.vigente import consulta_vigentes
 from oip.registros.historial import Visita
 
@@ -268,6 +277,15 @@ class RepositorioAvisosPostgres:
         aviso, suyas = resultado
         return _filas.aviso_de_fila(aviso), tuple(_filas.decision_de_fila(f) for f in suyas)
 
+    def decisiones_del_aviso(self, aviso: UUID) -> tuple[DecisionGuardada, ...]:
+        exigir_tipo(aviso, UUID, "aviso")
+        filas = self._correr(
+            lambda c: _leer(
+                c, _DE, _DE.c.alert_id == aviso, orden=(_DE.c.decided_at, _DE.c.evaluation_id)
+            )
+        )
+        return tuple(_filas.decision_de_fila(f) for f in filas)
+
     # --- TAB-13 y TAB-17 --------------------------------------------------------------
 
     def guardar_aviso(
@@ -428,3 +446,54 @@ class RepositorioAvisosPostgres:
     def eventos_bot(self) -> tuple[EventoBot, ...]:
         filas = self._correr(lambda c: _leer(c, _B, orden=(_B.c.update_id,)))
         return tuple(_filas.evento_bot_de_fila(f) for f in filas)
+
+    def guardar_visita_del_bot(self, evento: EventoBot, carga: Carga, visita: CapturaNueva) -> bool:
+        """Solo ``INSERT`` (MIG-0008: ``oip_avisos`` no tiene ``UPDATE`` en ``load_run`` ni en
+        ``store_visit``): la carga se inserta ya terminada."""
+        fila_evento = _filas.fila_evento_bot(evento)
+        exigir_tipo(carga, Carga, "carga")
+        exigir_tipo(visita, CapturaNueva, "visita")
+        if visita.id_carga != carga.id or visita.producto is not None or visita.identificadores:
+            raise ValueError("visita: de la carga que se guarda, sin producto nuevo")
+        tabla, fila_visita = _filas_b.fila_captura(visita)
+        if tabla is not _SV:
+            raise ValueError("visita: se esperaba una captura store_visit")
+        inicio = _filas_b.fila_carga(carga)
+
+        def tx(c: Connection) -> bool:
+            consulta = (
+                pg_insert(_B)
+                .values(**fila_evento)
+                .on_conflict_do_nothing(index_elements=[_B.c.update_id])
+                .returning(_B.c.update_id)
+            )
+            if c.execute(consulta).first() is None:
+                return False
+            duplicada = (
+                c.execute(
+                    select(_SV.c.id).where(_SV.c.idempotency_key == fila_visita["idempotency_key"])
+                ).first()
+                is not None
+            )
+            reporte = ReporteCarga(
+                terminada_en=carga.iniciada_en,
+                cargados=int(not duplicada),
+                rechazados=0,
+                duplicados=int(duplicada),
+                rechazados_por_motivo={},
+            )
+            # Con el ``_insertar`` de la parte B: ``rejected_by_reason`` es jsonb.
+            fila_carga = {**inicio, **_filas_b.cambios_reporte(inicio, reporte)}
+            _insertar_b(c, tablas_b.load_run, fila_carga)
+            if not duplicada:
+                # Si un archivo guardó la misma huella entre el SELECT y aquí, no se cae: queda
+                # como la del archivo (el conteo de esta carga dice 1 cargada).
+                valores = {n: _bind_b(_SV, n, v) for n, v in fila_visita.items()}
+                c.execute(
+                    pg_insert(_SV)
+                    .values(**valores)
+                    .on_conflict_do_nothing(index_elements=[_SV.c.idempotency_key])
+                )
+            return True
+
+        return self._correr(tx)

@@ -39,6 +39,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
+from oip.avisos.botones import FirmaBotones
 from oip.avisos.decision import (
     AvisoPrevio,
     DecisionAviso,
@@ -59,8 +60,9 @@ from oip.avisos.mensajes import (
     mensaje_inmediato,
     mensaje_resumen,
     mensaje_tienda,
+    teclado_tienda,
 )
-from oip.avisos.telegram import Emisor
+from oip.avisos.telegram import Boton, Botones, Emisor
 from oip.avisos.ventana import AvisoEnVentana, Lugar, Ventana
 from oip.catalogos import Confianza, ModoCompra, Nivel
 from oip.configuracion import Configuracion, ConfiguracionVersionada
@@ -190,7 +192,10 @@ class Servicio:
     ``repositorio_avisos``, el de TAB-13 a TAB-19 (CTR-18). ``configuracion`` debe ser del
     esquema "2" (``ErrorArranque`` si no). ``zona`` es la de PAR-01 (``general.timezone``).
     ``url_tablero`` es ``OIP_AVISOS_URL_TABLERO``; ``desarrollo``, ``OIP_AVISOS_MODO=desarrollo``;
-    ``desde``, ``OIP_AVISOS_DESDE`` (las evaluaciones anteriores no se avisan)."""
+    ``desde``, ``OIP_AVISOS_DESDE`` (las evaluaciones anteriores no se avisan). Con ``firma``
+    (derivada del token del bot, T63), los avisos inmediatos de tienda física y recoger en
+    tienda llevan los botones "Re-consultar tienda" y "Registrar visita" (guía §10.2); sin
+    ella, van sin teclado."""
 
     def __init__(
         self,
@@ -205,6 +210,7 @@ class Servicio:
         desarrollo: bool = False,
         desde: dt.datetime | None = None,
         nuevo_id: Callable[[], UUID] = uuid4,
+        firma: FirmaBotones | None = None,
     ) -> None:
         contenido = (
             configuracion.contenido
@@ -218,6 +224,9 @@ class Servicio:
             _exigir_instante(desde, "desde")
         if not isinstance(desarrollo, bool):
             raise TypeError("desarrollo: se esperaba un bool")
+        if firma is not None and not isinstance(firma, FirmaBotones):
+            raise TypeError("firma: se esperaba un FirmaBotones")
+        self._firma = firma
         self._b = repositorio_b
         self._avisos = repositorio_avisos
         self._config = contenido
@@ -673,7 +682,7 @@ class Servicio:
         estado = ventana.aviso(aviso.id)
         if estado.primer_intento is None:
             ventana = ventana.primer_intento(aviso.id, ahora)
-        envio = self._emisor.enviar(aviso.cuerpo or "")
+        envio = self._emisor.enviar(aviso.cuerpo or "", self._botones(aviso))
         if envio.entregado:
             ventana = ventana.entregado(aviso.id, ahora)
         else:
@@ -692,6 +701,32 @@ class Servicio:
         cuenta.envios += 1
         cuenta.entregados += int(envio.entregado)
         return ventana
+
+    def _botones(self, aviso: Aviso) -> Botones | None:
+        """El teclado del aviso inmediato de tienda física o recoger en tienda (T63): una fila
+        por sucursal, en el orden del aviso (cercanía a la garita, sin distancia al final y
+        luego el código). Se arma al enviar, con las evaluaciones que lleva el aviso, así un
+        reintento lleva el mismo teclado. Sin ``firma`` o en otro aviso, ``None``."""
+        if self._firma is None or aviso.clase is not ClaseAviso.INMEDIATO:
+            return None
+        sucursales: list[tuple[str, UUID]] = []
+        for d in self._avisos.decisiones_del_aviso(aviso.id):
+            r = self._b.leer_evaluacion(d.evaluacion)  # type: ignore[attr-defined]
+            if not isinstance(r, RegistroEvaluacion):
+                continue
+            observacion = r.entrada.oferta.observacion
+            if observacion.purchase_mode in _CON_VIAJE and observacion.store_code:
+                sucursales.append((observacion.store_code, r.id))
+        sucursales.sort(key=self._orden_sucursal)
+        filas = teclado_tienda(sucursales, self._firma)
+        if not filas:
+            return None
+        return tuple(tuple(Boton(texto, dato) for texto, dato in fila) for fila in filas)
+
+    def _orden_sucursal(self, sucursal: tuple[str, UUID]) -> tuple[bool, Decimal, str]:
+        datos = self._sucursales.get(sucursal[0])
+        km = datos.garita_km if datos is not None else None
+        return (km is None, km if km is not None else Decimal(0), sucursal[0])
 
     def _envios(self, ahora: dt.datetime, cuenta: _Cuenta) -> None:
         ventana = self._avisos.ventana(ahora, self._config)
