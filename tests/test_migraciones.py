@@ -76,10 +76,11 @@ def _create_tables(sql: str) -> dict[str, frozenset[str]]:
     return tablas_sql
 
 
-def test_revisiones_0001_a_0008_en_cadena():
+def test_revisiones_0001_a_0009_en_cadena():
     config, _ = _config()
     guion = ScriptDirectory.from_config(config)
-    assert guion.get_heads() == ["0008_bitacora_bot"]
+    assert guion.get_heads() == ["0009_adquisicion"]
+    assert guion.get_revision("0009_adquisicion").down_revision == "0008_bitacora_bot"
     assert guion.get_revision("0008_bitacora_bot").down_revision == "0007_avisos_y_viajes"
     assert guion.get_revision("0007_avisos_y_viajes").down_revision == "0006_rol_lector"
     assert guion.get_revision("0006_rol_lector").down_revision == "0005_tab12_por_observacion"
@@ -296,6 +297,7 @@ def test_0004_no_se_edita_0001_ni_0003():
     guion = ScriptDirectory.from_config(config)
     revisiones = [r.revision for r in guion.walk_revisions("base", "heads")]
     assert revisiones == [
+        "0009_adquisicion",
         "0008_bitacora_bot",
         "0007_avisos_y_viajes",
         "0006_rol_lector",
@@ -337,6 +339,9 @@ def test_0007_crea_las_mismas_tablas_e_indices_que_el_modelo_de_avisos(sql_0007)
     assert set(avisos.metadata.tables) == {*avisos.TABLAS, *avisos.TABLAS_0008}
     for tabla in de_0007:
         _, esperado = _cuerpo(str(CreateTable(tabla).compile(dialect=DIALECTO)))
+        if tabla.name == "alert":
+            # 0009_adquisicion amplía el catálogo de alert.kind con OPERATIVO (T65).
+            esperado = frozenset(r.replace(", 'OPERATIVO'", "") for r in esperado)
         assert generadas[tabla.name] == esperado, tabla.name
     generados = {s for s in _sentencias(sql_0007) if s.startswith("CREATE ") and "INDEX" in s}
     esperados = {

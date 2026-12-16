@@ -76,6 +76,8 @@ class Trabajo:
     sucursal: str | None = None
     intentos: int = 0
     siguiente_intento_en: datetime | None = None
+    tomado_en: datetime | None = None  # solo TOMADO (T65)
+    plazo: datetime | None = None  # solo TOMADO: después, el barrido lo re-encola (T65)
 
     @property
     def prioridad(self) -> int:

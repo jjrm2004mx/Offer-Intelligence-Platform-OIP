@@ -61,6 +61,7 @@ from oip.evaluacion.contexto import (
     RegistroEvaluacion,
 )
 from oip.persistencia import tablas
+from oip.persistencia.adquisicion import tablas as tablas_adquisicion
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.repositorios import (
     CapturaNueva,
@@ -112,7 +113,12 @@ def _url():
 
 def _limpiar(motor) -> None:
     nombres = ", ".join(
-        [*tablas.metadata.tables, *tablas_avisos.metadata.tables, "alembic_version"]
+        [
+            *tablas.metadata.tables,
+            *tablas_avisos.metadata.tables,
+            *tablas_adquisicion.metadata.tables,
+            "alembic_version",
+        ]
     )
     with motor.begin() as conexion:
         conexion.execute(text("DROP VIEW IF EXISTS open_opportunity"))

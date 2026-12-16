@@ -98,6 +98,7 @@ class ClaseAviso(StrEnum):
     AGRUPADO = "AGRUPADO"
     RESUMEN = "RESUMEN"
     TIENDA = "TIENDA"
+    OPERATIVO = "OPERATIVO"  # 🛑 de la parte A (TAB-24; MIG-0009; guía §10.1)
 
 
 class TipoAvisoDeTienda(StrEnum):

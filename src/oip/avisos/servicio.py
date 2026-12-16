@@ -16,6 +16,10 @@ propia función:
    sola vez por ranura, con lo decidido hasta esa hora; si no lleva nada, no se manda.
 6. **Tiendas**: levanta, envía o limpia los avisos de precios distintos y levanta o limpia los
    de "sin distancia" (TAB-19; DEC-345 10).
+7. **Operativos** (parte A, T65): por cada aviso 🛑 pendiente de TAB-24 (comercio en pausa,
+   Worker caído, identidad no autorizada) arma un mensaje ``OPERATIVO`` (TAB-13) con el mismo
+   ``id`` que el aviso, lo liga y lo envía; los reintentos van con los del paso 3. Sin
+   ``operativos`` (la fuente de TAB-24) el paso no hace nada.
 
 Sin reglas propias: cada regla sale de ``oip.viajes``, ``oip.registros`` y ``oip.avisos``; aquí
 solo se arman sus entradas y se guarda lo que devuelven. El instante de la vuelta es ``ahora``
@@ -36,6 +40,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Protocol
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
@@ -49,6 +54,7 @@ from oip.avisos.decision import (
 )
 from oip.avisos.mensajes import (
     PREFIJO_DESARROLLO,
+    AvisoOperativo,
     AvisoTienda,
     LineaAgrupado,
     LineaResumen,
@@ -58,6 +64,7 @@ from oip.avisos.mensajes import (
     ViajeMensaje,
     mensaje_agrupado,
     mensaje_inmediato,
+    mensaje_operativo,
     mensaje_resumen,
     mensaje_tienda,
     teclado_tienda,
@@ -68,6 +75,7 @@ from oip.catalogos import Confianza, ModoCompra, Nivel
 from oip.configuracion import Configuracion, ConfiguracionVersionada
 from oip.evaluacion.contexto import EvaluacionCanal, RegistroEvaluacion
 from oip.lectura.formato import Momento
+from oip.persistencia.adquisicion.protocolo import AvisoAdquisicion
 from oip.persistencia.avisos.protocolo import (
     Aviso,
     AvisoDeTienda,
@@ -101,7 +109,7 @@ _CON_VIAJE = frozenset({ModoCompra.TIENDA, ModoCompra.RECOLECCION})
 _DESDE_ESPERA = frozenset({TipoDecision.EN_ESPERA, TipoDecision.NO_IR})
 _EN_MENSAJE = frozenset({TipoDecision.INMEDIATO, TipoDecision.RESUMEN})
 _AL_RESUMEN = frozenset({TipoDecision.RESUMEN, TipoDecision.YA_NO_RECOMENDADO})
-_FUERA_DE_VENTANA = (ClaseAviso.RESUMEN, ClaseAviso.TIENDA)
+_FUERA_DE_VENTANA = (ClaseAviso.RESUMEN, ClaseAviso.TIENDA, ClaseAviso.OPERATIVO)
 _ORDEN_NIVEL = {nivel: posicion for posicion, nivel in enumerate(Nivel)}  # 0 = el más alto
 
 
@@ -155,6 +163,14 @@ class ResultadoTick:
     viajes: int = 0
 
 
+class FuenteAvisosOperativos(Protocol):
+    """Lo que ``oip-avisos`` lee y marca de TAB-24 (``RepositorioAdquisicion``, CTR-25)."""
+
+    def avisos(self, *, pendientes: bool = False) -> tuple[AvisoAdquisicion, ...]: ...
+
+    def marcar_aviso(self, id_: UUID, aviso: UUID) -> bool: ...
+
+
 @dataclass
 class _Cuenta:
     decisiones: int = 0
@@ -195,7 +211,8 @@ class Servicio:
     ``desde``, ``OIP_AVISOS_DESDE`` (las evaluaciones anteriores no se avisan). Con ``firma``
     (derivada del token del bot, T63), los avisos inmediatos de tienda física y recoger en
     tienda llevan los botones "Re-consultar tienda" y "Registrar visita" (guía §10.2); sin
-    ella, van sin teclado."""
+    ella, van sin teclado. ``operativos`` es la fuente de los avisos 🛑 de la parte A (TAB-24;
+    T65); sin ella, el paso 7 no hace nada."""
 
     def __init__(
         self,
@@ -211,6 +228,7 @@ class Servicio:
         desde: dt.datetime | None = None,
         nuevo_id: Callable[[], UUID] = uuid4,
         firma: FirmaBotones | None = None,
+        operativos: FuenteAvisosOperativos | None = None,
     ) -> None:
         contenido = (
             configuracion.contenido
@@ -227,6 +245,7 @@ class Servicio:
         if firma is not None and not isinstance(firma, FirmaBotones):
             raise TypeError("firma: se esperaba un FirmaBotones")
         self._firma = firma
+        self._operativos = operativos
         self._b = repositorio_b
         self._avisos = repositorio_avisos
         self._config = contenido
@@ -253,7 +272,8 @@ class Servicio:
     # --- El ciclo ---------------------------------------------------------------------
 
     def tick(self, ahora: dt.datetime) -> ResultadoTick:
-        """Una vuelta del ciclo a ``ahora`` (con zona): los seis pasos de design.md §2."""
+        """Una vuelta del ciclo a ``ahora`` (con zona): los seis pasos de design.md §2 y el de
+        los avisos operativos (T65)."""
         _exigir_instante(ahora, "ahora")
         cuenta = _Cuenta()
         fallidos = []
@@ -265,6 +285,7 @@ class Servicio:
             ("acumulados", lambda: self._acumulados(ahora, cuenta)),
             ("resumen", lambda: self._resumen(ahora, cuenta)),
             ("tiendas", lambda: self._tiendas(ahora, cuenta)),
+            ("operativos", lambda: self._avisos_operativos(ahora, cuenta)),
         )
         # Un paso que falla no detiene a los demás (los reintentos y el resumen siguen); se
         # registra sin datos y la vuelta termina con ErrorDeVuelta.
@@ -953,6 +974,42 @@ class Servicio:
             self._enviar_fuera_de_ventana(aviso, ahora, cuenta, solo_si_toca=False)
         elif abierto is not None:
             self._avisos.guardar_aviso_de_tienda(dataclasses.replace(abierto, limpiado_en=ahora))
+
+    # --- Paso 7: avisos operativos 🛑 (parte A, T65) ----------------------------------------
+
+    def _avisos_operativos(self, ahora: dt.datetime, cuenta: _Cuenta) -> None:
+        """Cada aviso pendiente de TAB-24 levantado hasta ``ahora`` se vuelve un mensaje
+        ``OPERATIVO`` con su mismo ``id``: si una vuelta se cae entre guardar el mensaje y
+        marcar el aviso, la siguiente encuentra el mensaje y solo lo marca (no lo duplica)."""
+        if self._operativos is None:
+            return
+        for pendiente in self._operativos.avisos(pendientes=True):
+            if pendiente.levantado_en > ahora:
+                continue
+            if self._avisos.leer_aviso(pendiente.id) is not None:
+                self._operativos.marcar_aviso(pendiente.id, pendiente.id)
+                continue
+            cuerpo = mensaje_operativo(
+                self._texto_operativo(pendiente), desarrollo=self._desarrollo
+            )
+            aviso = Aviso(pendiente.id, ClaseAviso.OPERATIVO, ahora, cuerpo=cuerpo)
+            self._avisos.guardar_aviso(aviso)
+            self._operativos.marcar_aviso(pendiente.id, pendiente.id)
+            self._enviar_fuera_de_ventana(aviso, ahora, cuenta, solo_si_toca=False)
+
+    def _texto_operativo(self, aviso: AvisoAdquisicion) -> AvisoOperativo:
+        hasta = None
+        if aviso.hasta is not None:
+            hasta = Momento.desde(aviso.hasta, self._zona, aviso.hasta).texto
+        acquisition = self._config.acquisition
+        return AvisoOperativo(
+            clase=aviso.clase.value,
+            comercio=aviso.comercio,
+            bloqueadas=aviso.bloqueadas,
+            total=aviso.total,
+            hasta=hasta,
+            silencio_min=None if acquisition is None else acquisition.worker_silence_minutes,
+        )
 
     # --- Re-consulta antes de salir (CTR-22) --------------------------------------------
 

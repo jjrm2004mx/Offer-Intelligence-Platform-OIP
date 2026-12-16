@@ -194,7 +194,7 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
      migraciones se lanzan a mano, **después del respaldo** del paso 3.
 
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
-   (debe decir `0008_bitacora_bot (head)` con las migraciones de hoy).
+   (debe decir `0009_adquisicion (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
 
 Ninguna migración se edita ni se reemplaza por un `ALTER` manual (DEC-179). Desde el primer
@@ -228,7 +228,7 @@ cd ~/oip-pruebas
   $A current                                                      # 0001_esquema
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 0
   $A upgrade head
-  $A current                                                      # 0008_bitacora_bot (head)
+  $A current                                                      # 0009_adquisicion (head)
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 3
   podman exec oip-db dropdb -U oip oip_poc_migraciones
 )
@@ -582,7 +582,7 @@ construir, respaldo y su prueba, `systemctl --user restart oip-migraciones`). De
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0008_bitacora_bot (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0009_adquisicion (head)
 mkdir -p ~/oip/config
 cp config/*.yaml ~/oip/config/
 ls -l ~/oip/config
@@ -868,7 +868,7 @@ su prueba, migración si hace falta) y se copia `config/` como en §1.12, paso 1
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0008_bitacora_bot (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0009_adquisicion (head)
 cp config/*.yaml ~/oip/config/
 ```
 
@@ -1176,7 +1176,7 @@ respaldo y su prueba, migración):
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0008_bitacora_bot (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0009_adquisicion (head)
 file deploy/quadlet/oip-bot.container deploy/oip-salida.sh      # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
 ```
@@ -1241,6 +1241,33 @@ for s in oip_avisos_password oip_telegram_token; do
     <(journalctl --user -q -u oip-bot --no-pager)                       # 0 (dos veces)
 done
 ```
+
+### 1.15 Esquema de la parte A (T65)
+
+T65 trae MIG-0009 (`0009_adquisicion`): la cola de trabajos, la bitácora de consultas, las
+pausas, los avisos 🛑, los recibos y el latido del Worker (TAB-21 a TAB-26), el rol
+`oip_ingesta` (`NOLOGIN`, `CONNECTION LIMIT 3`; su `LOGIN` y su contraseña los pone T66 con el
+secreto `oip_ingesta_password`) y la clase `OPERATIVO` de `alert.kind` (el mensaje 🛑 que manda
+`oip-avisos`). **No instala ningún servicio, contenedor ni puerto** y no consulta comercios: la
+cola queda vacía mientras los comercios sigan con `active: false`.
+
+**Migrar.** Se sigue §1.5 tal cual (etiqueta de vuelta atrás, construir, respaldo y su prueba,
+`systemctl --user restart oip-migraciones`) y se copia `config/` como en §1.12, paso 1:
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0009_adquisicion (head)
+podman exec oip-db psql -U oip -d oip -tAc \
+  "SELECT rolcanlogin, rolconnlimit FROM pg_roles WHERE rolname = 'oip_ingesta'"   # f|3
+```
+
+Con `oip-avisos` activo (§1.13) y la imagen nueva, cada aviso pendiente de TAB-24 sale por
+Telegram con 🛑 en el siguiente `tick`. `oip adquisicion estado` (con `OIP_CONFIG` y, desde
+T66, como `oip_ingesta`) dice la fase, los comercios y el último latido.
+
+**Vuelta atrás.** `deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade
+0008_bitacora_bot` borra TAB-21 a TAB-26 y los mensajes `OPERATIVO` de TAB-13 (con sus
+intentos) para regresar el catálogo de `alert.kind`; no borra el rol `oip_ingesta`.
 
 ## 2. Trampas conocidas
 

@@ -41,8 +41,8 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - **Pruebas:** batería del repositorio en memoria y PostgreSQL; servicio con reloj falso; migraciones (subida, bajada, permisos de roles).
 - **Depende de:** T64. **Estimación:** 14 h.
 
-- [ ] 65.1 MIG-0009 y el repositorio con su batería en memoria y PostgreSQL
-- [ ] 65.2 Servicio del planificador, CLI y avisos 🛑 por `oip-avisos`
+- [x] 65.1 MIG-0009 y el repositorio con su batería en memoria y PostgreSQL
+- [x] 65.2 Servicio del planificador, CLI y avisos 🛑 por `oip-avisos`
 
 ## 66. T66 — Servicio `oip-ingesta` en Rocky
 

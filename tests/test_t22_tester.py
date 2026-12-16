@@ -891,10 +891,16 @@ def _limpiar(motor_db) -> None:
     from sqlalchemy import text
 
     from oip.persistencia import tablas
+    from oip.persistencia.adquisicion import tablas as tablas_adquisicion
     from oip.persistencia.avisos import tablas as tablas_avisos
 
     nombres = ", ".join(
-        [*tablas.metadata.tables, *tablas_avisos.metadata.tables, "alembic_version"]
+        [
+            *tablas.metadata.tables,
+            *tablas_avisos.metadata.tables,
+            *tablas_adquisicion.metadata.tables,
+            "alembic_version",
+        ]
     )
     with motor_db.begin() as conexion:
         conexion.execute(text("DROP VIEW IF EXISTS open_opportunity"))
