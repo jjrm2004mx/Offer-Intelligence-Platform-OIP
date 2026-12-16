@@ -1,7 +1,7 @@
 # Guía de estilo — OIP
 
 **Qué es:** la guía de estilo que pide `flujo-general.md` §12.1. La citan `oip-analista` y `oip-disenador` en cada propuesta con interfaz, `oip-developer` al construir y `oip-tester` al verificar.
-**Versión:** 1.1 — 2026-12-06 (DEC-342) · **Estado:** VIGENTE (aprobada por Jesús en DEC-184 a DEC-190; las "Propuesta" de este documento quedaron decididas allí)
+**Versión:** 1.2 — 2026-12-16 (DEC-351: 🔎 de la búsqueda por artículo, §10.1) · 1.1 — 2026-12-06 (DEC-342) · **Estado:** VIGENTE (aprobada por Jesús en DEC-184 a DEC-190; las "Propuesta" de este documento quedaron decididas allí)
 **Origen:** el sistema visual de `prometheus-automation-shopper`. OIP es de la **misma familia**: misma base monocroma, misma tipografía y mismos componentes. Se tomó del **código** (`tailwind.config.js`, `src/index.css`, `src/components/ui.tsx`, `src/lib/theme.ts`), no de sus `.md`, que tienen errores.
 **Alcance por incremento:**
 
@@ -237,6 +237,7 @@ Es lo único de esta guía que aplica desde el Inc. 1. Telegram no tiene colores
 | Vigilar | (no se avisa) | Solo en el tablero |
 | Revisión manual | (no se avisa) | RN-009 |
 | Problema operativo (fuente pausada, Worker caído) | 🛑 | Lo único que usa una señal de alarma |
+| Búsqueda por artículo lista (parte D) | 🔎 | DEC-351 punto 21; sin el alias del cliente. Si pasa la hora sin terminar, 🛑 |
 | Modo desarrollo activo | 🧪 | DEC-121 |
 
 > Esto **reemplaza** los 🔴🟠🟡⚪ de la arquitectura v1.3 §2.4, que eran de los nombres anteriores de los niveles.
