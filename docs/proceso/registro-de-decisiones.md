@@ -600,13 +600,21 @@ Origen: implementación de T67 (repo `oip-worker`) en un hilo del proyecto. Jes�
 |---|---|---|---|---|
 | DEC-352 | **El Worker del primer cambio de la parte A no usa Scrapy**: `urllib` para el escalón `http` y Playwright síncrono para `browser`, con limitador, robots.txt, detector de bloqueo y bandeja propios (CMP-68, CMP-69). Scrapy, scrapy-playwright y Scrapyd quedan diferidos hasta que un comercio o el volumen los pidan, con un PR que lo diga; para los selectores de T69 basta `parsel`. Precisa ADR-002 (arquitectura v2.4, C-48) | VIGENTE (Jesús, 2026-12-16) | El diseño aprobado ya pide ritmo, robots.txt, reintentos y detector propios, así que Scrapy casi no aporta; su reactor (una vez por proceso) complica en Windows el ciclo "tomar un trabajo a la vez". Así quedó escrito y probado en T67 | `oip-worker` (T67 en adelante); arquitectura §0 C-48, §4.1 y ADR-002 |
 
+## 9.33 Parte A: mismo código de barras con contenido distinto (2026-12-16)
+
+Origen: hallazgo de T66 (pendiente de §10). Jesús eligió en una tarjeta del hilo el 2026-12-16 la opción recomendada.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-353 | **A9 (b): cuando llega una observación con un GTIN ya conocido y contenido distinto del producto guardado, no se junta con él**: queda como `COINCIDENCIA NO CONFIRMADA` (RN-013 §4.1, fila 3) y va a la revisión manual (RN-009) con un aviso; el producto nuevo lo da de alta Jesús al revisarla. El GTIN sigue único en TAB-03 (sin migración). Cómo se compara el contenido lo fija T69 con los datos reales del extractor | VIGENTE (Jesús, 2026-12-16) | Cumple A9 (b) sin tocar el esquema de producción; es un caso raro y es mejor que lo vea Jesús que crear productos que nadie revisa | Cargador de la parte B (`oip.entradas.cargador`), T69; escenario A9 (b) |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |
 |---|---|---|
 | Sesión con el experto. **Sesiones 1 y 2 hechas** (§9, §9.2). Pendiente sesión 3: validar las propuestas aceptadas por Jesús (DEC-159 a DEC-167), empaques y PO Box | Jesús | Cierre de observaciones del REQ |
 | Confirmar precios de VPS (DEC-119) y contratar | Jesús | Fase 2 de la parte A (DEC-348) |
-| A9 (b) (mismo código de barras y contenido distinto → productos distintos y aviso; RN-013 §4): el cargador de la parte B identifica por GTIN sin mirar el contenido, así que hoy los junta. Falta decidir cómo se separan (el GTIN es único por producto en TAB-03) y dónde va el aviso. Encontrado en T66 | Jesús (decisión) y Claude (implementación) | A9 (b) en verde; T69 |
+| ~~A9 (b) (mismo código de barras y contenido distinto)~~ **Decidido por DEC-353**: revisión manual, sin migración; se implementa en T69 | Claude (implementación) | A9 (b) en verde; T69 |
 | ~~Aplicar la parte D (búsqueda por artículo) en el requerimiento~~ **Hecho**: propuesta `req-2026-0001-d-busqueda-articulo` (DEC-350, DEC-351) | — | — |
 | Leer el REQ #2 v2 (G2) | Jesús | Reinspección |
 | Instalar WireGuard en Rocky y en los equipos de Jesús; después, *drop-in*, firewalld y C13 (b) y (c) por la VPN (runbook §1.12 paso 5, DEC-346) | Jesús | Ver el tablero desde el teléfono o fuera de casa |
