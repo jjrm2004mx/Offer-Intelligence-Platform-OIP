@@ -15,7 +15,7 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-16.1"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
+version: "2026-12-16.2"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
 schemaVersion: "3"                    # [a-adquisicion design.md §8] "3" = esquema "2" + acquisition y consulta responsable por comercio
 
 general:                              # PAR-01
@@ -316,7 +316,7 @@ alerts:                               # PAR-15 [RN-009 §4.4; S-29; S-32]
   price_drop_pct: 5                   # [RN-009 §4.4] baja de precio que vuelve a avisar
   grouping: {max_per_window: 10, window_minutes: 60}   # [S-29] agrupación de avisos
   retry_minutes: [1, 5, 15]           # [S-32] reintentos de entrega
-  telegram: {chat_id: 0}              # [DEC-211] 0 = oip-avisos no arranca; Jesús carga su chat_id real
+  telegram: {chat_id: 6592946278}     # [DEC-211] chat privado de Jesús (0 = oip-avisos no arranca)
 
 records:                              # PAR-16 [RN-007 §4.1, §11; RN-017 §4; S-26]
   store_history: {min_visits: 3, last_n: 5, failures_to_downgrade: 2, hits_to_recover: 3, price_mismatch_to_alert: 2}
