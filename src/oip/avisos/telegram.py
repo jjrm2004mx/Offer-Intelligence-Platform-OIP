@@ -387,10 +387,10 @@ class EmisorTelegram:
             or not isinstance(cuerpo.get("result"), list)
         ):
             codigo = CodigoFalla.RESPUESTA
-        if codigo is not None:
+        if codigo is not None or not isinstance(cuerpo, dict):
+            codigo = CodigoFalla.RESPUESTA if codigo is None else codigo
             _log.warning("getUpdates fallido: %s", codigo.value)
             return Recepcion(ok=False, codigo_error=codigo.value)
-        assert isinstance(cuerpo, dict)  # noqa: S101 - lo comprobó el if de arriba
         leidas = [_actualizacion(u) for u in cuerpo["result"]]
         actualizaciones = tuple(a for a in leidas if a is not None)
         if len(actualizaciones) < len(leidas):
@@ -429,10 +429,11 @@ def _id_de(objeto: object, clave: str) -> int | None:
 
 def _actualizacion(crudo: object) -> Actualizacion | None:
     """Lee solo lo que usa el bot. Sin ``update_id`` entero ≥ 0, ``None`` (se descarta)."""
-    ident = _entero(crudo.get("update_id")) if isinstance(crudo, dict) else None
+    if not isinstance(crudo, dict):
+        return None
+    ident = _entero(crudo.get("update_id"))
     if ident is None or not 0 <= ident <= _MAX_UPDATE_ID:
         return None
-    assert isinstance(crudo, dict)  # noqa: S101 - lo comprobó _entero
     mensaje = crudo.get("message")
     if isinstance(mensaje, dict):
         return Actualizacion(
