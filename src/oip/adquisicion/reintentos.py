@@ -6,6 +6,8 @@
 - ``BLOQUEADA``: **no** se reintenta; el trabajo queda ``FALLIDO`` y la consulta cuenta para la
   pausa (``pausas``).
 - ``OK``: ``HECHO``.
+- Un ``ERROR`` **sin consulta** (``hubo_consulta=False``: robots.txt lo prohíbe, no hay
+  extractor…; ``tipos.CODIGOS_SIN_CONSULTA``) no se reintenta: ``FALLIDO`` (precisión de T66).
 
 Puro: los instantes llegan como parámetros (con zona); sin reloj, sin I/O.
 """
@@ -30,17 +32,22 @@ class SiguienteIntento:
 
 
 def siguiente_intento(
-    intentos: int, resultado: Resultado, ahora: datetime, cfg: Adquisicion
+    intentos: int,
+    resultado: Resultado,
+    ahora: datetime,
+    cfg: Adquisicion,
+    *,
+    hubo_consulta: bool = True,
 ) -> SiguienteIntento:
     """Qué sigue tras el intento número ``intentos`` (1 = el primero), terminado a ``ahora``
-    con ``resultado``."""
+    con ``resultado``; ``hubo_consulta=False`` si el Worker no llegó a consultar."""
     if isinstance(intentos, bool) or not isinstance(intentos, int) or intentos < 1:
         raise ValueError("intentos debe ser un entero de 1 en adelante")
     ahora = a_utc(ahora, "ahora")
     resultado = Resultado(resultado)
     if resultado is Resultado.OK:
         return SiguienteIntento(EstadoTrabajo.HECHO)
-    if resultado is Resultado.BLOQUEADA:
+    if resultado is Resultado.BLOQUEADA or not hubo_consulta:
         return SiguienteIntento(EstadoTrabajo.FALLIDO)
     esperas = cfg.retry_minutes
     if intentos > len(esperas):

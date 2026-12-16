@@ -133,8 +133,12 @@ def fijar_log_de_psycopg() -> None:
     logging.getLogger(LOGGER_PSYCOPG).setLevel(logging.WARNING)
 
 
-def crear_motor(url: URL) -> Engine:
+def crear_motor(url: URL, *, conexiones: int | None = None) -> Engine:
     """Motor de SQLAlchemy sin parámetros en los mensajes ni en los logs (RNF-8).
+
+    ``conexiones`` fija el tope de conexiones abiertas del motor (sin desborde): lo usa
+    ``oip-ingesta`` para no pasar del ``CONNECTION LIMIT`` de su rol (T66). Sin él, el pool por
+    omisión de SQLAlchemy.
 
     ``hide_parameters`` quita los valores de los mensajes de error y del log del SQL; además
     los loggers de **este** motor quedan en WARNING aunque la aplicación suba a DEBUG los de
@@ -143,12 +147,18 @@ def crear_motor(url: URL) -> Engine:
     """
     if not isinstance(url, URL):
         raise TypeError("url: se esperaba un sqlalchemy.engine.URL")
+    extra: dict[str, int] = {}
+    if conexiones is not None:
+        if isinstance(conexiones, bool) or not isinstance(conexiones, int) or conexiones < 1:
+            raise ValueError("conexiones: un entero de 1 en adelante")
+        extra = {"pool_size": conexiones, "max_overflow": 0}
     motor = create_engine(
         url,
         hide_parameters=True,
         pool_pre_ping=True,
         logging_name=_NOMBRE_LOG,
         pool_logging_name=_NOMBRE_LOG,
+        **extra,
     )
     for nombre in (motor.logger.name, motor.pool.logger.name):
         logging.getLogger(nombre).setLevel(logging.WARNING)

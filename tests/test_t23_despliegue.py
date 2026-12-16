@@ -85,6 +85,7 @@ def test_estan_los_quadlets_de_t23():
         "oip-core.network",
         "oip-db-datos.volume",
         "oip-db.container",
+        "oip-ingesta.container",
         "oip-migraciones.container",
         "oip-web.container",
     ]
@@ -104,7 +105,9 @@ def test_ningun_puerto_sale_de_127_0_0_1(nombre):
         assert re.fullmatch(r"127\.0\.0\.1:\d+:\d+(/tcp)?", puerto), puerto
     # La única mención de todas las interfaces es la de dentro del contenedor (T45, CTR-13).
     texto = (QUADLET / nombre).read_text(encoding="utf-8")
-    assert _TODAS not in texto.replace(f"OIP_WEB_HOST={_TODAS}", "")
+    for variable in ("OIP_WEB_HOST", "OIP_INGESTA_HOST"):  # T45 y T66
+        texto = texto.replace(f"{variable}={_TODAS}", "")
+    assert _TODAS not in texto
 
 
 def test_oip_db_fija_la_imagen_por_digest_y_no_hace_pull():

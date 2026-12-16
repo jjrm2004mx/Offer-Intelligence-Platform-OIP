@@ -48,7 +48,7 @@ from oip.adquisicion.planificador import (
     puede_consultar,
 )
 from oip.adquisicion.reintentos import siguiente_intento
-from oip.adquisicion.tipos import EstadoTrabajo, Resultado, a_utc
+from oip.adquisicion.tipos import EstadoTrabajo, Resultado, a_utc, hubo_consulta
 from oip.configuracion import Adquisicion, Configuracion, ConfiguracionVersionada, ModoAcceso
 from oip.persistencia.adquisicion.protocolo import (
     AvisoAdquisicion,
@@ -331,7 +331,9 @@ class ServicioAdquisicion:
     ) -> bool:
         """El resultado de una consulta: bitácora, siguiente estado del trabajo (CMP-61) y
         revisión de la pausa (CMP-60). ``False`` si el trabajo no existe o ya estaba cerrado
-        (un resultado repetido no se cuenta dos veces)."""
+        (un resultado repetido no se cuenta dos veces). Un ``codigo_error`` sin consulta
+        (``tipos.CODIGOS_SIN_CONSULTA``) deja el trabajo ``FALLIDO`` sin reintento y queda en
+        la bitácora sin contar en la tasa ni en el tope diario (T66)."""
         ahora = a_utc(ahora, "ahora")
         actual = self._repo.leer_trabajo(trabajo)
         if actual is None or actual.estado not in (
@@ -341,7 +343,13 @@ class ServicioAdquisicion:
         ):
             return False
         resultado = Resultado(resultado)
-        siguiente = siguiente_intento(actual.intentos + 1, resultado, ahora, self._acq)
+        siguiente = siguiente_intento(
+            actual.intentos + 1,
+            resultado,
+            ahora,
+            self._acq,
+            hubo_consulta=hubo_consulta(codigo_error),
+        )
         consulta = ConsultaRegistrada(
             id=self._nuevo_id(),
             trabajo=actual.id,

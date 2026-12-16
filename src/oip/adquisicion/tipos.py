@@ -5,7 +5,15 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from enum import StrEnum
 
-__all__ = ["EstadoTrabajo", "Resultado", "TipoTrabajo", "a_utc", "exigir_instante"]
+__all__ = [
+    "CODIGOS_SIN_CONSULTA",
+    "EstadoTrabajo",
+    "Resultado",
+    "TipoTrabajo",
+    "a_utc",
+    "exigir_instante",
+    "hubo_consulta",
+]
 
 
 class Resultado(StrEnum):
@@ -34,6 +42,28 @@ class EstadoTrabajo(StrEnum):
     HECHO = "HECHO"
     REINTENTO = "REINTENTO"
     FALLIDO = "FALLIDO"
+
+
+#: ``errorCode`` del Worker que **no** son una consulta al comercio (CTR-24; precisión de T66
+#: para G4): el Worker se detuvo antes de pedir la página (robots.txt la prohíbe, el comercio o
+#: el escalón no se permiten, no hay extractor, falta la URL o no es del comercio). Quedan en la
+#: bitácora para saber por qué falló el trabajo, pero no cuentan en la tasa de bloqueo ni en el
+#: tope diario (``consultas`` del repositorio) y no se reintentan (``siguiente_intento``).
+CODIGOS_SIN_CONSULTA = frozenset(
+    {
+        "ROBOTS_PROHIBE",
+        "COMERCIO_DESCONOCIDO",
+        "ACCESO_NO_PERMITIDO",
+        "SIN_EXTRACTOR",
+        "SIN_URL",
+        "URL_FUERA_DE_DOMINIO",
+    }
+)
+
+
+def hubo_consulta(codigo_error: str | None) -> bool:
+    """``False`` si ``codigo_error`` dice que el Worker no llegó a consultar al comercio."""
+    return codigo_error not in CODIGOS_SIN_CONSULTA
 
 
 def exigir_instante(valor: object, nombre: str) -> datetime:

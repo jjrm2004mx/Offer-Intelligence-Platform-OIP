@@ -2,8 +2,8 @@
 
 ## Arquitectura técnica
 
-**Versión:** 2.3 — texto **consolidado** (DEC-191). La v2.3 agrega la **fase 1** de la adquisición (DEC-348, DEC-349): el Worker corre en la PC de Jesús y consulta con la IP de casa mientras no hay VPS; el Worker **toma** trabajos del Core en lugar de recibirlos por Scrapyd. Lo demás, igual que la v2.2.
-**Fecha:** 15 de diciembre de 2026
+**Versión:** 2.4 — texto **consolidado** (DEC-191). La v2.4 precisa ADR-002: el Worker del primer cambio de la parte A **no usa Scrapy** (`urllib` + Playwright síncrono, DEC-352). La v2.3 agrega la **fase 1** de la adquisición (DEC-348, DEC-349): el Worker corre en la PC de Jesús y consulta con la IP de casa mientras no hay VPS; el Worker **toma** trabajos del Core en lugar de recibirlos por Scrapyd. Lo demás, igual que la v2.2.
+**Fecha:** 16 de diciembre de 2026
 **Estado:** Línea base aprobada para construir por incrementos; las decisiones marcadas "PoC" se cierran con datos
 **Tipo de producto:** Herramienta interna, uso propio, operación todo el año
 **Idioma:** Español
@@ -12,7 +12,8 @@
 >
 > | Versión | Fecha | Dónde |
 > |---|---|---|
-> | **v2.3** (vigente) | 2026-12-15 | Este archivo (fase 1 de la adquisición desde la PC de Jesús; el Worker toma trabajos) |
+> | **v2.4** (vigente) | 2026-12-16 | Este archivo (Worker sin Scrapy en el primer cambio de A, DEC-352) |
+> | v2.3 | 2026-12-15 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/de1b13b/docs/arquitectura/arquitectura-tecnica.md) — fase 1 de la adquisición desde la PC de Jesús; el Worker toma trabajos |
 > | v2.2 | 2026-11-17 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/ef22939/docs/arquitectura/arquitectura-tecnica.md) — (redondeo de DEC-207; nivel del aviso; contrato de ingesta 3.1 con `listed`, `pickupLocation` y capturas por `recordType`) |
 > | v2.1 | 2026-11-17 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/da87f9d08b291db35d25f8be5c760884ca7c7660/docs/arquitectura/arquitectura-tecnica.md) — contrato de ingesta 3.0 con `taxLocation` y códigos cerrados; funcionalidades F1 y F2 |
 > | v2.0 | 2026-11-16 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/f5f10c3631a3d14b33faa6772eff670d03152385/docs/arquitectura/arquitectura-tecnica.md) — consolidación de la v1.4, sin decisiones nuevas |
@@ -82,6 +83,7 @@ Historial de cambios desde la v1.0. Los ID se conservan; la sección donde qued�
 | C-45 | *(v2.2)* **Alineación con el REQ-2026-0001 v2.7** (reinspección v8): el redondeo sigue la lista cerrada de DEC-207, una vez por fórmula (§2.1); el aviso usa el nivel más alto entre los canales (§2.7, S-33 del REQ); **contrato de ingesta 3.1** (§8): código `listed` en `availability.state` y campo opcional `pickupLocation` para la publicación de un particular; las demás capturas de Jesús tienen su propio esquema, con `recordType` (§5.4). | DEC-221, DEC-222, DEC-223; D-039, D-040, D-041 de la inspección v8. |
 | C-46 | *(v2.3)* **Fase 1 de la adquisición:** mientras no hay VPS, el Worker corre en la PC autorizada de Jesús y consulta con la IP de casa, con controles extra (1.ª pausa hasta autorizar, tope diario, horario); la versión final sale del VPS. El Core en Rocky y Claude nunca consultan comercios (nueva §3.4.2). | DEC-348, DEC-349; precisa ADR-017, ADR-022 y ADR-024. |
 | C-47 | *(v2.3)* **El Worker toma trabajos** del Core (`oip-ingesta`, solo `127.0.0.1` o la interfaz WireGuard) y entrega resultados; el Core nunca abre conexiones hacia el Worker. Scrapyd no se usa en la fase 1 (§8). | DEC-349; precisa ADR-010 y ADR-027. |
+| C-48 | *(v2.4)* **El Worker no usa Scrapy** en el primer cambio de la parte A: cliente `urllib` (escalón `http`) y Playwright síncrono (escalón `browser`), con su propio limitador, robots.txt y detector de bloqueo (`oip-worker`, T67). Scrapy, scrapy-playwright y Scrapyd quedan para cuando un comercio o el volumen lo pidan (con un PR que lo diga). | DEC-352 (Jesús, 2026-12-16, en T67): el diseño ya pide limitador, robots.txt, reintentos y detector propios, así que Scrapy casi no aporta, y su reactor (una vez por proceso) complica en Windows el ciclo de un trabajo a la vez. Precisa ADR-002. |
 
 ---
 
@@ -104,7 +106,7 @@ Los nombres **F1** y **F2** son de la arquitectura; las **partes A a D** son del
 
 **Topología:** **OIP Core** en el servidor de Jesús y **Scraper Worker** en un VPS, en **dos repositorios** (§3.4.1). La casa nunca consulta comercios.
 
-**Stack del Inc. 1:** Python (FastAPI + Scrapy + scrapy-playwright), PostgreSQL + TimescaleDB, Telegram y Metabase, desplegado con Podman rootless y Quadlets en Rocky Linux, en el Core y en el VPS. **Keepa está diferido** (§4.3).
+**Stack del Inc. 1:** Python (FastAPI en el Core; en el Worker `urllib` + Playwright, sin Scrapy por DEC-352), PostgreSQL + TimescaleDB, Telegram y Metabase, desplegado con Podman rootless y Quadlets en Rocky Linux, en el Core y en el VPS. **Keepa está diferido** (§4.3).
 
 ---
 
@@ -371,8 +373,8 @@ Postura (DEC-116): OIP no pretende ocultarse ni evadir restricciones.
 
 | Proyecto | Licencia | Rol en OIP | Decisión |
 |---|---|---|---|
-| **Scrapy** | BSD-3-Clause | Descubrimiento y seguimiento | **Adoptar** (núcleo del Worker) |
-| **scrapy-playwright** | BSD-3-Clause | Renderizado de páginas dinámicas | **Adoptar** selectivo |
+| **Scrapy** | BSD-3-Clause | Descubrimiento y seguimiento | **Diferido** *(v2.4, DEC-352)*: el primer Worker usa `urllib` + Playwright |
+| **scrapy-playwright** | BSD-3-Clause | Renderizado de páginas dinámicas | **Diferido** con Scrapy (DEC-352); Playwright directo |
 | **Scrapyd** | BSD-3-Clause (verificar) | Ejecutar spiders por API HTTP | **Adoptar** |
 | **extruct** | BSD (verificar) | Leer JSON-LD / microdata (GTIN, precio, disponibilidad) | **Adoptar** |
 | **price-parser** | BSD (verificar) | Parsear precios en texto | **Adoptar** |
@@ -881,7 +883,7 @@ En casa solo se prueba en `modo_red: desarrollo` contra la lista permitida.
 | ID | Decisión | Estado |
 |---|---|---|
 | ADR-001 | Núcleo en Python/FastAPI (no Java/Spring Boot) | Aprobada |
-| ADR-002 | Scrapy para descubrimiento **y** seguimiento | Aprobada |
+| ADR-002 | Scrapy para descubrimiento **y** seguimiento | Aprobada (precisada por DEC-352: el Worker del primer cambio de A no usa Scrapy) |
 | ADR-003 | Playwright como motor por defecto; stealth disponible, apagado por defecto | Aprobada |
 | ADR-004 | PriceStalker opcional detrás de `TrackingProvider`, fijado en v2.0.0 | PoC-D |
 | ADR-005 | OIP mantiene el catálogo maestro; producto ≠ publicación | Aprobada |
