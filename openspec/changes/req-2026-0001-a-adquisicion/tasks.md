@@ -53,7 +53,7 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - **Pruebas:** `TestClient` de FastAPI con repositorios en memoria y en PostgreSQL; gate de egress sin cambios; instalación en Rocky por Remote Control (sin basura, puerto libre).
 - **Depende de:** T65. **Estimación:** 14 h.
 
-- [ ] 66.1 API v1 con sus pruebas de contrato y de escenarios
+- [x] 66.1 API v1 con sus pruebas de contrato y de escenarios
 - [ ] 66.2 Quadlet, secreto, rol, regla de salida y runbook; `oip-ingesta` activo en Rocky
 
 ## 67. T67 — Repo `oip-worker`: núcleo, limitador y verificador

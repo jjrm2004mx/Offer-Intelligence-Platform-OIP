@@ -22,7 +22,7 @@ from sqlalchemy import Table
 from oip.adquisicion.pausas import Consulta, Pausa
 from oip.adquisicion.planificador import Catalogo, Trabajo
 from oip.adquisicion.reintentos import SiguienteIntento
-from oip.adquisicion.tipos import EstadoTrabajo
+from oip.adquisicion.tipos import EstadoTrabajo, hubo_consulta
 from oip.persistencia import tablas as tablas_b
 from oip.persistencia.adquisicion import _catalogo, _filas, tablas
 from oip.persistencia.adquisicion.protocolo import (
@@ -229,7 +229,9 @@ class RepositorioAdquisicionMemoria:
             (
                 f
                 for f in self._de(tablas.crawl_log)
-                if f["retailer"] == comercio and inicio <= f["at"] <= fin
+                if f["retailer"] == comercio
+                and inicio <= f["at"] <= fin
+                and hubo_consulta(f["error_code"])
             ),
             key=lambda f: (f["at"], f["id"]),
         )

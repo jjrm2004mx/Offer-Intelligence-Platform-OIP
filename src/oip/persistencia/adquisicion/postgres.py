@@ -26,7 +26,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from oip.adquisicion.pausas import Consulta, Pausa
 from oip.adquisicion.planificador import Catalogo, Trabajo
 from oip.adquisicion.reintentos import SiguienteIntento
-from oip.adquisicion.tipos import EstadoTrabajo
+from oip.adquisicion.tipos import CODIGOS_SIN_CONSULTA, EstadoTrabajo
 from oip.persistencia import tablas as tablas_b
 from oip.persistencia.adquisicion import _catalogo, _filas, tablas
 from oip.persistencia.adquisicion.protocolo import (
@@ -216,6 +216,7 @@ class RepositorioAdquisicionPostgres:
                 _L.c.retailer == comercio,
                 _L.c.at >= inicio,
                 _L.c.at <= fin,
+                _L.c.error_code.is_(None) | _L.c.error_code.not_in(sorted(CODIGOS_SIN_CONSULTA)),
                 orden=(_L.c.at, _L.c.id),
             )
         )

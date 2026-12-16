@@ -166,6 +166,7 @@ __all__ = [
     "ReporteDeCarga",
     "cargar",
     "cargar_archivo",
+    "cargar_renglones",
     "clave_idempotencia",
     "dia_de_carga",
     "huella_captura",
@@ -364,7 +365,7 @@ def cargar(
         raise TypeError("version: se esperaba la VersionConfiguracion guardada")
     _exigir_instante(instante)
     # El día de la carga, antes de empezarla: un instante sin día en la zona no la inicia.
-    dia = dia_de_carga(instante, version.configuracion.contenido)
+    dia_de_carga(instante, version.configuracion.contenido)
     nombre = Path(nombre).name
     formato = formato_de_nombre(nombre)
     tipo_csv = tipo_de_nombre_csv(nombre) if formato == "csv" else None
@@ -372,11 +373,67 @@ def cargar(
         renglones = list(leer_csv(contenido, tipo_csv))
     else:
         renglones = list(leer_json_lines(contenido))
+    return _cargar_renglones(
+        nombre,
+        hashlib.sha256(contenido).hexdigest(),
+        formato,
+        tipo_csv,
+        renglones,
+        repositorio,
+        version,
+        instante,
+        nuevo_id,
+    )
 
+
+def cargar_renglones(
+    nombre: str,
+    huella: str,
+    renglones: Iterable[Renglon],
+    repositorio: Repositorio,
+    version: VersionConfiguracion,
+    instante: dt.datetime,
+    *,
+    nuevo_id: Callable[[], UUID] = uuid4,
+) -> ReporteDeCarga:
+    """Carga renglones JSON Lines **ya leídos** (``Renglon`` con su número y sus campos, como
+    los da ``leer_json_lines``: montos como ``Decimal``) por el mismo camino que ``cargar``.
+    ``nombre`` (``.jsonl``) y ``huella`` (``sha256`` en hexadecimal del contenido recibido) van
+    al registro de la carga (TAB-02). Lo usa ``oip-ingesta`` (CMP-65, T66; DEC-349 10) con
+    las observaciones de un resultado del Worker: así no se vuelven a escribir como texto."""
+    if not isinstance(version, VersionConfiguracion):
+        raise TypeError("version: se esperaba la VersionConfiguracion guardada")
+    _exigir_instante(instante)
+    dia_de_carga(instante, version.configuracion.contenido)
+    nombre = Path(nombre).name
+    if formato_de_nombre(nombre) != "jsonl":
+        raise ErrorDeArchivo("cargar_renglones: el nombre debe terminar en .jsonl")
+    if not isinstance(huella, str) or not re.fullmatch(r"[0-9a-f]{64}", huella):
+        raise ValueError("huella: el sha256 en hexadecimal del contenido")
+    lista = list(renglones)
+    if not all(isinstance(r, Renglon) for r in lista):
+        raise TypeError("renglones: se esperaban Renglon")
+    return _cargar_renglones(
+        nombre, huella, "jsonl", None, lista, repositorio, version, instante, nuevo_id
+    )
+
+
+def _cargar_renglones(
+    nombre: str,
+    huella: str,
+    formato: Formato,
+    tipo_csv: TipoRegistro | None,
+    renglones: list[Renglon],
+    repositorio: Repositorio,
+    version: VersionConfiguracion,
+    instante: dt.datetime,
+    nuevo_id: Callable[[], UUID],
+) -> ReporteDeCarga:
+    dia = dia_de_carga(instante, version.configuracion.contenido)
     carga = Carga(
         id=nuevo_id(),
         archivo=nombre,
-        sha256_archivo=hashlib.sha256(contenido).hexdigest(),
+        sha256_archivo=huella,
         formato=formato,
         iniciada_en=instante,
         id_version_configuracion=version.id,

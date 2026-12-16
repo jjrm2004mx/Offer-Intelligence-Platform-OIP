@@ -158,7 +158,9 @@ class RepositorioAdquisicion(Protocol):
     def consultas(
         self, comercio: str, desde: dt.datetime, hasta: dt.datetime
     ) -> tuple[Consulta, ...]:
-        """Las consultas de ``comercio`` con ``desde ≤ instante ≤ hasta``, por instante."""
+        """Las consultas de ``comercio`` con ``desde ≤ instante ≤ hasta``, por instante. No
+        incluye las de un ``codigo_error`` sin consulta (``tipos.CODIGOS_SIN_CONSULTA``, T66):
+        el Worker no llegó a consultar, así que no cuentan en la tasa ni en el tope diario."""
         ...
 
     # --- Pausas (TAB-23) y avisos (TAB-24) ----------------------------------------------

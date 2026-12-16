@@ -153,7 +153,7 @@ acquisition:                                 # PAR-17 [RN-010 v3]
 | ID | Contrato | Forma |
 |---|---|---|
 | CTR-23 | Configuración "3" | §8 |
-| CTR-24 | API de `oip-ingesta` v1 (spec en los dos repos, DEC-174) | `Authorization: Bearer <token>`; `POST /v1/trabajos/tomar` → `200 {crawlJobId, kind, retailer, target, storeCode, prefilter, deadlineAt}` o `204`; `POST /v1/resultados` `{crawlJobId, outcome, durationMs, accessMode, errorCode?, observations: [contrato 3.1], candidates: [url]}` → `200 {accepted, rejected: [{idempotencyKey, reason}]}`; `POST /v1/latido {phase, host}` → `200` o `409 IDENTIDAD` (A6 b). Enteros JSON sin `.0` (DEC-248); montos como texto decimal |
+| CTR-24 | API de `oip-ingesta` v1 (spec en los dos repos, DEC-174) | `Authorization: Bearer <token>`; `POST /v1/trabajos/tomar` → `200 {crawlJobId, kind, retailer, target, storeCode, prefilter, deadlineAt, accessMode}` o `204` (`crawlJobId` es el UUID del trabajo como texto; `accessMode`, el escalón del comercio, o `null`); `POST /v1/resultados` `{crawlJobId, outcome, durationMs, accessMode, errorCode?, observations: [contrato 3.1], candidates: [url]}` → `200 {accepted, rejected: [{idempotencyKey, reason}]}`; `POST /v1/latido {phase, host}` → `200` o `409 IDENTIDAD` (A6 b). Enteros JSON sin `.0` (DEC-248); montos como texto decimal. *(T66)* Otros códigos: `401` sin cuerpo, `404` trabajo desconocido, `413` cuerpo de más de 4 MiB, `422 {error, field}` cuerpo fuera del contrato (campos de más incluidos), `503` sin configuración activa o sin base. Un resultado para un trabajo que ya no está `TOMADO` ni `PENDIENTE` es una repetición: responde lo mismo, con los recibos de TAB-25, sin contar otra consulta. Los `errorCode` sin consulta (`ROBOTS_PROHIBE`, `COMERCIO_DESCONOCIDO`, `ACCESO_NO_PERMITIDO`, `SIN_EXTRACTOR`, `SIN_URL`, `URL_FUERA_DE_DOMINIO`) van solo con `ERROR`, quedan en la bitácora y no cuentan en la tasa ni en el tope diario ni se reintentan |
 | CTR-25 | `RepositorioAdquisicion` (Protocol) | `tomar(retailer, ahora)`, `crear_trabajos`, `cerrar(job, outcome, ahora)`, `reintentar`, `barrer(ahora)`, `consultas_ultima_hora(retailer, ahora)`, `pausas(retailer)`, `guardar_pausa`, `autorizar`, `ultimo_dato(listing)`, `latido`, `avisos_pendientes`; misma batería para memoria y PostgreSQL |
 | CTR-26 | Tablas TAB-21 a TAB-25 | §7 |
 | CTR-27 | CLI | `oip ingesta servir`; `oip adquisicion tick --ahora <ISO>`; `oip adquisicion autorizar <comercio>`; `oip adquisicion estado` |
@@ -185,7 +185,7 @@ acquisition:                                 # PAR-17 [RN-010 v3]
 
 | ADR | Tema | Este diseño |
 |---|---|---|
-| ADR-002 | Scrapy | Respeta |
+| ADR-002 | Scrapy | **Precisada** por DEC-352 (T67): el Worker no usa Scrapy; arquitectura v2.4 |
 | ADR-003, ADR-016 | Playwright; escalera de acceso; stealth apagado | Respeta |
 | ADR-005 | Producto ≠ publicación | Respeta |
 | ADR-010 | Scrapyd + cola en Postgres | **Toca:** cola propia en Postgres (respeta); Scrapyd no se usa en la fase 1 (el Worker toma trabajos) |

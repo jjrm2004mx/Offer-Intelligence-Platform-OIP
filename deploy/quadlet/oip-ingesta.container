@@ -1,0 +1,60 @@
+# Servicio de ingesta del Worker de la parte A (CMP-65, CMP-73; design.md CTR-24, CTR-27; DEC-349
+# 4 y 5). docs/operacion/runbook.md §1.16.
+#
+# - Imagen del Core (localhost/oip-core:latest, Pull=never): Exec=oip ingesta servir arranca
+#   Uvicorn y da una vuelta del planificador cada OIP_INGESTA_TICK_S segundos.
+# - Publica SOLO en 127.0.0.1 (DEC-178), en el puerto 8481 del host (libre al revisarlo con ss;
+#   trampa T-16). En la fase 1 el Worker llega por el túnel SSH desde la PC de Jesús
+#   (ssh -N -L 8481:127.0.0.1:8481); en la fase 2, por WireGuard. Nunca en todas las interfaces.
+# - SIN salida a Internet: ~/oip/bin/oip-salida.sh aplicar oip-ingesta solo-base pone en el espacio
+#   de red del propio contenedor una regla que solo deja lo local, las respuestas, el DNS de la red
+#   y oip-db (ExecStartPost; si no se puede poner, systemd detiene el servicio). Rocky sigue sin
+#   consultar comercios (DEC-349 5): oip-ingesta solo responde.
+# - RunInit y sin capacidades, como oip-avisos. Se conecta a la base como oip_ingesta (MIG-0009;
+#   LOGIN y contraseña los pone el runbook), nunca como el dueño, con 2 conexiones a lo más (el rol
+#   tiene CONNECTION LIMIT 3). La contraseña y el token llegan como podman secret montado; ningún
+#   valor secreto va en este archivo (RNF-8).
+# - config/ se monta de ~/oip/config con :z, como oip-web y oip-avisos (la misma configuración
+#   "3" que lee el planificador).
+# - Una variable o una configuración que no sirve sale con 2: RestartPreventExitStatus=2 evita
+#   reiniciarlo en bucle; el journal dice qué falta.
+[Unit]
+Description=OIP: ingesta del Worker (oip-ingesta)
+Wants=oip-db.service
+After=oip-db.service
+
+[Container]
+ContainerName=oip-ingesta
+Image=localhost/oip-core:latest
+Pull=never
+Network=oip-core.network
+PublishPort=127.0.0.1:8481:8481
+Exec=oip ingesta servir
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+RunInit=true
+Volume=%h/oip/config:/app/config:ro,z
+Secret=oip_ingesta_password,type=mount,target=/run/secrets/oip_ingesta_password
+Secret=oip_ingesta_token,type=mount,target=/run/secrets/oip_ingesta_token
+# Variables de CTR-27 (valores iniciales). OIP_INGESTA_HOST=0.0.0.0 es la interfaz DENTRO del
+# contenedor: lo que sale al host lo decide PublishPort (127.0.0.1), no esta variable.
+Environment=OIP_INGESTA_HOST=0.0.0.0
+Environment=OIP_INGESTA_PUERTO=8481
+Environment=OIP_INGESTA_TICK_S=60
+Environment=OIP_DATABASE_URL=postgresql://oip_ingesta@oip-db:5432/oip
+Environment=OIP_CONFIG=/app/config/oip-config.yaml
+# Socket TCP de Python: la imagen no trae curl ni cliente HTTP (trampa T-10).
+HealthCmd=python -c "import socket; socket.create_connection(('127.0.0.1', 8481), 3).close()"
+HealthInterval=30s
+HealthRetries=3
+HealthStartPeriod=30s
+
+[Service]
+ExecStartPost=%h/oip/bin/oip-salida.sh aplicar oip-ingesta solo-base
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=default.target

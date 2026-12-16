@@ -5,7 +5,8 @@ nunca se borran, despliegue, migraciones y trampas conocidas. Hoy cubre **solo e
 Jesús (Rocky Linux 10.2 + Podman rootless) con la parte B** del REQ-2026-0001 (T23 y T29 de
 `req-2026-0001-b-evaluacion`). El VPS (`oip-worker`) tiene su propio runbook en su repo; el
 servicio HTTP de la parte C (`oip-web`) se despliega en §1.12, el servicio de avisos por Telegram
-(`oip-avisos`) en §1.13 y el bot (`oip-bot`) en §1.14.
+(`oip-avisos`) en §1.13, el bot (`oip-bot`) en §1.14 y la ingesta del Worker de la parte A
+(`oip-ingesta`) en §1.16.
 
 Reglas que valen para todos los comandos de este documento:
 
@@ -13,7 +14,8 @@ Reglas que valen para todos los comandos de este documento:
   sintéticos (`tests/fixtures/`).
 - **Todos los puertos en `127.0.0.1`** (DEC-178). Única excepción: `oip-web` también en la IP de
   la VPN, con su *drop-in* (§1.12, DEC-339); nunca en todas las interfaces. `oip-avisos` y
-  `oip-bot` no publican ninguno (§1.13 y §1.14).
+  `oip-bot` no publican ninguno (§1.13 y §1.14); `oip-ingesta` publica solo `127.0.0.1:8481`
+  (§1.16).
 - **La contraseña de la base nunca se escribe** en un comando, un archivo del repo, un log ni el
   historial del shell: vive solo en el `podman secret` `oip_db_password` (RNF-8).
 - Los comandos se corren como el usuario de Jesús (rootless), **desde la raíz del clon** del
@@ -1263,11 +1265,155 @@ podman exec oip-db psql -U oip -d oip -tAc \
 
 Con `oip-avisos` activo (§1.13) y la imagen nueva, cada aviso pendiente de TAB-24 sale por
 Telegram con 🛑 en el siguiente `tick`. `oip adquisicion estado` (con `OIP_CONFIG` y, desde
-T66, como `oip_ingesta`) dice la fase, los comercios y el último latido.
+T66, como `oip_ingesta`) dice la fase, los comercios y el último latido. El servicio que recibe al
+Worker es `oip-ingesta` (§1.16).
 
 **Vuelta atrás.** `deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade
 0008_bitacora_bot` borra TAB-21 a TAB-26 y los mensajes `OPERATIVO` de TAB-13 (con sus
 intentos) para regresar el catálogo de `alert.kind`; no borra el rol `oip_ingesta`.
+
+### 1.16 Ingesta del Worker (parte A; T66)
+
+`oip-ingesta` corre `oip ingesta servir` (CMP-65, CTR-24): recibe al Worker de la PC de Jesús
+por el túnel SSH (fase 1, DEC-349 4) en `127.0.0.1:8481`, le entrega trabajos de la cola,
+carga sus observaciones con el cargador de la parte B y da una vuelta del planificador cada
+60 s (`oip adquisicion tick`). Reglas de esta sección:
+
+- **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194) y **`oip-ingesta` no tiene
+  salida a Internet**: la regla `solo-base` de `deploy/oip-salida.sh` solo deja lo local, las
+  respuestas, el DNS de la red y `oip-db` (DEC-349 5). Para probar que rechaza se usa `1.1.1.1`
+  (un resolvedor de DNS público, no un comercio).
+- **Puerto 8481 solo en `127.0.0.1`** (DEC-178; trampa T-16): antes de instalar se revisa que
+  esté libre. Nunca se detiene ni se mueve un servicio que no es de OIP.
+- **Rol `oip_ingesta`** (MIG-0009, `CONNECTION LIMIT 3`): el servicio usa a lo más 2
+  conexiones; queda una para `oip adquisicion estado|autorizar` a mano.
+- **Secretos nuevos:** `oip_ingesta_password` y `oip_ingesta_token`, aleatorios y por tubería
+  (RNF-8). El token también lo necesita el Worker en la PC (archivo de solo el usuario).
+- Mientras los comercios sigan con `active: false` (hasta la PoC-A, T68), la cola queda vacía y
+  `tomar` responde 204.
+
+**1. Puerto libre, imagen y esquema.** La imagen tiene que traer T66 y la base estar en
+`0009_adquisicion` (§1.15). Se sigue §1.5 tal cual y se copia `config/` como en §1.12, paso 1:
+
+```bash
+cd ~/oip-pruebas
+ss -ltn | grep -c ':8481 '                                      # 0: libre
+podman ps --format '{{.Names}} {{.Ports}}' | grep -c 8481       # 0
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0009_adquisicion (head)
+cp config/*.yaml ~/oip/config/
+file deploy/quadlet/oip-ingesta.container deploy/oip-salida.sh  # sin "with CRLF line terminators"
+install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
+```
+
+**2. `LOGIN` y contraseña de `oip_ingesta`**, como `oip_avisos` en §1.13, paso 2, cambiando
+`oip_avisos` por `oip_ingesta` en el secreto, en `encrypt_password` y en `ALTER ROLE`:
+
+```bash
+cd ~/oip-pruebas
+openssl rand -base64 32 | tr -d '\n' | podman secret create oip_ingesta_password -
+podman secret ls --filter name=oip_ingesta_password   # solo nombre y fechas
+```
+
+Verificación (como §1.13, paso 2, con `oip_ingesta`): se espera `limite: 3`, `crawl_job:
+<número>` (con `SELECT count(*) FROM crawl_job`) e `INSERT negado: ...` al intentar
+`INSERT INTO client_request DEFAULT VALUES`.
+
+**3. Token del Worker.** Se genera una sola vez en un archivo de solo el usuario, se crea el
+secreto, Jesús lo copia a su PC y el archivo se borra:
+
+```bash
+cd ~/oip-pruebas
+( umask 077; openssl rand -base64 33 | tr -d '\n' > ~/oip-ingesta.token )
+podman secret create oip_ingesta_token ~/oip-ingesta.token
+podman secret ls --filter name=oip_ingesta_token      # solo nombre y fechas
+```
+
+En la PC (PowerShell), al lado de `worker.toml` y fuera del repo del Worker:
+
+```powershell
+scp Agente@<rocky>:oip-ingesta.token "$env:USERPROFILE\oip-worker\oip-ingesta.token"
+icacls "$env:USERPROFILE\oip-worker\oip-ingesta.token" /inheritance:r /grant:r "$($env:USERNAME):(R)"
+```
+
+Y de vuelta en Rocky: `shred -u ~/oip-ingesta.token`.
+
+**4. Instalar y arrancar.**
+
+```bash
+cd ~/oip-pruebas
+cp deploy/quadlet/oip-ingesta.container ~/.config/containers/systemd/
+systemctl --user daemon-reload
+systemctl --user start oip-ingesta
+systemctl --user is-active oip-ingesta                       # active
+journalctl --user -u oip-ingesta --no-pager -n 20            # "solo oip-db y DNS" y sin errores
+podman port oip-ingesta                                      # 8481/tcp -> 127.0.0.1:8481
+~/oip/bin/oip-salida.sh mostrar oip-ingesta                  # la tabla inet oip_salida
+```
+
+**5. Prueba sin el Worker.** Sin token responde 401 sin cuerpo; con el token, un latido con
+otro equipo responde 409 (y deja un aviso 🛑 `IDENTIDAD` que `oip-avisos` manda); desde
+dentro del contenedor no se puede salir a Internet:
+
+```bash
+cd ~/oip-pruebas
+podman exec oip-ingesta python -c '
+import urllib.request as u, json
+t = open("/run/secrets/oip_ingesta_token").read().strip()
+def post(ruta, cuerpo, token=None):
+    h = {"Content-Type": "application/json"}
+    if token: h["Authorization"] = "Bearer " + token
+    r = u.Request("http://127.0.0.1:8481" + ruta, json.dumps(cuerpo).encode(), h)
+    try:
+        return u.urlopen(r, timeout=5).status
+    except u.HTTPError as e:
+        return e.code
+print("sin token:", post("/v1/latido", {"phase": 1, "host": "x"}))         # 401
+print("otro equipo:", post("/v1/latido", {"phase": 1, "host": "PRUEBA-RUNBOOK"}, t))  # 409
+'
+podman exec oip-ingesta python -c '
+import socket
+try:
+    socket.create_connection(("1.1.1.1", 443), 5); print("ERROR: salió")
+except OSError as e:
+    print("salida negada:", type(e).__name__)
+'
+```
+
+(El cliente de la prueba vive solo en ese comando, no en la imagen del Core: el gate de egress
+sigue sin cliente de red fuera de `telegram.py`.)
+
+**6. Desde la PC (fase 1).** El túnel y el Worker los arranca Jesús (o Claude por Remote
+Control en T68) con la guía del repo `oip-worker`: `ssh -N -L 8481:127.0.0.1:8481
+Agente@<rocky>` y `oip-worker verificar`.
+
+**7. Evidencia de que no hay secretos de `oip-ingesta` en la imagen ni en los logs** (como
+§1.13, paso 12): cada `grep` tiene que dar `0` sobre un conteo mayor que 0:
+
+```bash
+cd ~/oip-pruebas
+podman inspect --format '{{json .Config.Env}} {{json .Mounts}}' oip-ingesta | wc -c   # > 0
+journalctl --user -q -u oip-ingesta --no-pager | wc -l                                # > 0
+for s in oip_ingesta_password oip_ingesta_token; do
+  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
+    <(podman inspect oip-ingesta)                                       # 0 (dos veces)
+  grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' "$s") \
+    <(journalctl --user -q -u oip-ingesta --no-pager)                   # 0 (dos veces)
+done
+```
+
+**8. Apagar y vuelta atrás.** `systemctl --user stop oip-ingesta` lo detiene (el Worker deja sus
+resultados en su bandeja y los entrega al volver). Para quitarlo:
+
+```bash
+cd ~/oip-pruebas
+systemctl --user stop oip-ingesta
+rm -f ~/.config/containers/systemd/oip-ingesta.container
+systemctl --user daemon-reload
+systemctl --user is-active oip-ingesta   # inactive
+```
+
+No borra nada de la base; para quitar el `LOGIN` del rol: `ALTER ROLE oip_ingesta NOLOGIN` con
+el dueño.
 
 ## 2. Trampas conocidas
 

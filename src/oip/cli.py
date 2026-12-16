@@ -65,6 +65,14 @@
   1 si no estaba en pausa.
 - ``oip adquisicion estado``: fase, comercios (activo, pausa, consultas de hoy, trabajos
   abiertos), último latido aceptado y avisos 🛑 pendientes, en JSON.
+- ``oip ingesta servir`` (parte A, CTR-27; T66): el servicio ``oip-ingesta`` (CMP-65, CTR-24)
+  con Uvicorn en ``OIP_INGESTA_HOST``:``OIP_INGESTA_PUERTO`` y una vuelta del planificador cada
+  ``OIP_INGESTA_TICK_S`` segundos. Lee ``OIP_CONFIG`` (esquema "3"; si no, sale con 2), el
+  token del secreto ``oip_ingesta_token`` y conecta como ``oip_ingesta`` con
+  ``OIP_DATABASE_URL`` y el secreto ``oip_ingesta_password``, con a lo más 2 conexiones (el rol
+  tiene ``CONNECTION LIMIT 3``: queda una para ``oip adquisicion`` a mano). Una variable inválida
+  sale con 2; un secreto o la base que no se pueden usar, con 1 (sin su contenido). No consulta
+  comercios: solo responde al Worker.
 
 Sin lógica propia: arma las dependencias y llama a la configuración (CMP-04), al cargador
 (CMP-08) y al repositorio (CMP-20). Es el **borde** que lee el reloj: sin ``--instante``, el
@@ -115,6 +123,7 @@ FabricaAvisos = Callable[[Mapping[str, str], Path], "RepositorioAvisos"]
 FabricaEmisor = Callable[[Configuracion, Path], "Emisor"]
 FabricaAdquisicion = Callable[[Mapping[str, str], Path], "RepositorioAdquisicion"]
 FabricaOperativos = Callable[["RepositorioAvisos"], object]
+FabricaIngesta = Callable[[Mapping[str, str], Path], tuple["RepositorioAdquisicion", Repositorio]]
 
 _PAUSA_S = 30.0
 _MODOS = ("real", "desarrollo")
@@ -165,6 +174,23 @@ def _repositorio_adquisicion_postgres(
 
     url = url_de_conexion(entorno, secretos / "oip_ingesta_password")
     return RepositorioAdquisicionPostgres(crear_motor(url))
+
+
+#: Conexiones del motor de ``oip-ingesta``: el rol ``oip_ingesta`` tiene ``CONNECTION LIMIT 3``.
+_CONEXIONES_INGESTA = 2
+
+
+def _repositorios_ingesta_postgres(
+    entorno: Mapping[str, str], secretos: Path
+) -> tuple[RepositorioAdquisicion, Repositorio]:
+    """Los repositorios de A y de B de ``oip-ingesta`` sobre **un** motor como ``oip_ingesta``
+    (``OIP_DATABASE_URL`` sin contraseña y el secreto ``oip_ingesta_password``)."""
+    from oip.persistencia.adquisicion import RepositorioAdquisicionPostgres
+    from oip.persistencia.repositorios import RepositorioPostgres, crear_motor, url_de_conexion
+
+    url = url_de_conexion(entorno, secretos / "oip_ingesta_password")
+    motor = crear_motor(url, conexiones=_CONEXIONES_INGESTA)
+    return RepositorioAdquisicionPostgres(motor), RepositorioPostgres(motor)
 
 
 def _operativos_postgres(repo: RepositorioAvisos) -> object:
@@ -279,6 +305,10 @@ def _analizador() -> argparse.ArgumentParser:
     autorizar.add_argument("comercio")
     autorizar.add_argument("--quien", default=None)
     acciones_adquisicion.add_parser("estado", help="fase, pausas, trabajos y último latido")
+
+    ingesta = comandos.add_parser("ingesta", help="servicio oip-ingesta del Worker (CMP-65)")
+    acciones_ingesta = ingesta.add_subparsers(dest="accion", required=True)
+    acciones_ingesta.add_parser("servir", help="arrancar oip-ingesta (CTR-24)")
     return analizador
 
 
@@ -623,6 +653,7 @@ def main(
     repositorio_adquisicion: FabricaAdquisicion = _repositorio_adquisicion_postgres,
     operativos: FabricaOperativos = _operativos_postgres,
     usuario: Callable[[], str] = getpass.getuser,
+    repositorios_ingesta: FabricaIngesta = _repositorios_ingesta_postgres,
 ) -> int:
     """Corre un comando de ``oip``. ``repositorio`` y ``reloj`` se pueden cambiar (pruebas)."""
     fijar_log_de_psycopg()
@@ -660,6 +691,15 @@ def main(
             dormir,
             vueltas,
             operativos,
+        )
+    if argumentos.comando == "ingesta":
+        return _ingesta(
+            os.environ if entorno is None else entorno,
+            reloj,
+            servir,
+            errores,
+            secretos,
+            repositorios_ingesta,
         )
     if argumentos.comando == "adquisicion":
         return _adquisicion(
@@ -800,6 +840,76 @@ def _adquisicion(
         cerrar = getattr(repo, "cerrar_conexiones", None)
         if callable(cerrar):
             cerrar()
+
+
+_VARIABLES_INGESTA = ("OIP_INGESTA_HOST", "OIP_INGESTA_PUERTO", "OIP_INGESTA_TICK_S")
+
+
+def _ingesta(
+    entorno: Mapping[str, str],
+    reloj: Reloj,
+    servir: Callable[[object, str, int], None],
+    errores: TextIO,
+    secretos: Path,
+    fabrica: FabricaIngesta,
+) -> int:
+    """``oip ingesta servir`` (CTR-27)."""
+    from oip.adquisicion.servicio import ServicioAdquisicion
+    from oip.ingesta import ErrorToken, leer_token
+    from oip.ingesta.app import crear_app
+    from oip.ingesta.recepcion import RecepcionIngesta
+    from oip.persistencia.repositorios import ErrorDeConexion
+
+    valores = {v: (entorno.get(v) or "").strip() for v in ("OIP_CONFIG", *_VARIABLES_INGESTA)}
+    malas = [v for v, t in valores.items() if not t]
+    host = valores["OIP_INGESTA_HOST"]
+    puerto_texto, tick_texto = valores["OIP_INGESTA_PUERTO"], valores["OIP_INGESTA_TICK_S"]
+    if puerto_texto and not (
+        puerto_texto.isascii() and puerto_texto.isdigit() and 1 <= int(puerto_texto) <= 65535
+    ):
+        malas.append("OIP_INGESTA_PUERTO")
+    if tick_texto and not (
+        tick_texto.isascii() and tick_texto.isdigit() and 1 <= int(tick_texto) <= 3600
+    ):
+        malas.append("OIP_INGESTA_TICK_S")
+    if malas:
+        # solo los nombres de las variables, nunca sus valores
+        print("oip: variables inválidas o ausentes: " + ", ".join(malas), file=errores)
+        return 2
+    ruta = Path(valores["OIP_CONFIG"])
+    try:
+        configuracion = cargar_configuracion(ruta).contenido
+    except ErrorConfiguracion:
+        print("oip: configuración inválida", file=errores)
+        return 1
+    except OSError:
+        print(f"oip: no se pudo leer la configuración ({ruta.name})", file=errores)
+        return 1
+    if configuracion.acquisition is None:
+        print("oip: la parte A necesita schemaVersion 3 (acquisition)", file=errores)
+        return 2
+    try:
+        token = leer_token(secretos / "oip_ingesta_token")
+    except ErrorToken as error:
+        print(f"oip: {error}", file=errores)  # nombre del archivo, nunca su contenido
+        return 1
+    try:
+        adquisicion, repo = fabrica(entorno, secretos)
+    except ErrorDeConexion as error:
+        print(f"oip: {error}", file=errores)  # sin la URL ni la contraseña
+        return 1
+    servicio = ServicioAdquisicion(adquisicion, configuracion)
+    recepcion = RecepcionIngesta(servicio, adquisicion, repo, configuracion)
+    app = crear_app(recepcion, token, reloj, tick=servicio.tick, cada_s=float(tick_texto))
+    del token
+    try:
+        servir(app, host, int(puerto_texto))
+    finally:
+        for r in (adquisicion, repo):
+            cerrar = getattr(r, "cerrar_conexiones", None)
+            if callable(cerrar):
+                cerrar()
+    return 0
 
 
 def _config_cargar(
