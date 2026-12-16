@@ -65,8 +65,8 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - **Pruebas:** sitio sintético en `127.0.0.1` con `http.server`; servidor falso de `oip-ingesta`.
 - **Depende de:** CTR-24 (T66 para la prueba de punta a punta). **Estimación:** 16 h.
 
-- [ ] 67.1 Repo, `CLAUDE.md`, gates y contratos
-- [ ] 67.2 Núcleo, limitador, detector de bloqueo y bandeja con A1 y A6 (b) en verde
+- [x] 67.1 Repo, `CLAUDE.md`, gates y contratos
+- [x] 67.2 Núcleo, limitador, detector de bloqueo y bandeja con A1 y A6 (b) en verde
 
 ## 68. T68 — PoC-A desde la PC de Jesús (7 días)
 
