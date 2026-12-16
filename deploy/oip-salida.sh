@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Regla de salida de oip-avisos (CMP-58; T61; arquitectura §3.6, ADR-024; design.md "Egress").
-# docs/operacion/runbook.md §1.13.
+# Regla de salida de oip-avisos y oip-bot (CMP-58, CMP-57; T61, T62; arquitectura §3.6,
+# ADR-024; design.md "Egress"). docs/operacion/runbook.md §1.13 y §1.14.
 #
 #   ~/oip/bin/oip-salida.sh aplicar oip-avisos   # la pone; lo hace ExecStartPost de oip-avisos
+#   ~/oip/bin/oip-salida.sh aplicar oip-bot      # lo mismo para oip-bot (ExecStartPost)
 #   ~/oip/bin/oip-salida.sh mostrar oip-avisos   # la tabla con sus contadores
 #
 # Por qué aquí y no en firewalld: con Podman rootless, lo que sale de un contenedor llega al host

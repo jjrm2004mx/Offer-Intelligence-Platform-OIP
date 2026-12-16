@@ -839,7 +839,7 @@ def test_la_0004_va_despues_de_la_0003_y_es_la_cabeza():
     revision = guion.get_revision(_0004)
     assert revision is not None
     assert revision.down_revision == _0003
-    assert guion.get_heads() == ["0007_avisos_y_viajes"]
+    assert guion.get_heads() == ["0008_bitacora_bot"]
 
 
 def _escala_price_usd(motor) -> tuple[Any, Any, str]:

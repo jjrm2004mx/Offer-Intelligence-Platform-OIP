@@ -2,7 +2,8 @@
 
 Lo que el servicio ``oip-avisos`` (CMP-54, T59) y el bot (CMP-57) pueden pedir a la base:
 decisiones (TAB-14), avisos e intentos (TAB-13 y TAB-17), estados de viaje y viajes (TAB-15 y
-TAB-16), re-consultas (TAB-18) y avisos de tienda (TAB-19), más dos lecturas de la parte B (las
+TAB-16), re-consultas (TAB-18), avisos de tienda (TAB-19) y la bitácora del bot (TAB-20,
+MIG-0008; T62), más dos lecturas de la parte B (las
 oportunidades vigentes y las visitas de una tienda). La implementan
 ``RepositorioAvisosMemoria`` y ``RepositorioAvisosPostgres`` con el mismo comportamiento: la
 batería de ``tests/test_avisos_repositorio.py`` corre sobre las dos.
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from contextlib import AbstractContextManager
 
+    from oip.avisos.bot import EventoBot
     from oip.avisos.decision import TipoDecision
     from oip.avisos.ventana import Ventana
     from oip.catalogos import Confianza, EstadoDisponibilidad, Nivel, Zona
@@ -346,3 +348,18 @@ class RepositorioAvisos(Protocol):
         ...
 
     def guardar_aviso_de_tienda(self, aviso: AvisoDeTienda) -> None: ...
+
+    # --- TAB-20 bitácora del bot (MIG-0008; T62) ------------------------------------------
+
+    def registrar_evento_bot(self, evento: EventoBot) -> bool:
+        """Inserta el evento. Devuelve ``False`` sin escribir nada si ese ``update_id`` ya
+        estaba (Telegram lo volvió a entregar tras un reinicio): la bitácora solo crece."""
+        ...
+
+    def ultima_actualizacion_bot(self) -> int | None:
+        """El mayor ``update_id`` registrado (o ``None``): el bot arranca en el siguiente."""
+        ...
+
+    def eventos_bot(self) -> tuple[EventoBot, ...]:
+        """Todos los eventos, en orden de ``update_id``."""
+        ...

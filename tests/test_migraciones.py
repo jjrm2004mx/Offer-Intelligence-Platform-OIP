@@ -76,10 +76,11 @@ def _create_tables(sql: str) -> dict[str, frozenset[str]]:
     return tablas_sql
 
 
-def test_revisiones_0001_a_0007_en_cadena():
+def test_revisiones_0001_a_0008_en_cadena():
     config, _ = _config()
     guion = ScriptDirectory.from_config(config)
-    assert guion.get_heads() == ["0007_avisos_y_viajes"]
+    assert guion.get_heads() == ["0008_bitacora_bot"]
+    assert guion.get_revision("0008_bitacora_bot").down_revision == "0007_avisos_y_viajes"
     assert guion.get_revision("0007_avisos_y_viajes").down_revision == "0006_rol_lector"
     assert guion.get_revision("0006_rol_lector").down_revision == "0005_tab12_por_observacion"
     assert (
@@ -295,6 +296,7 @@ def test_0004_no_se_edita_0001_ni_0003():
     guion = ScriptDirectory.from_config(config)
     revisiones = [r.revision for r in guion.walk_revisions("base", "heads")]
     assert revisiones == [
+        "0008_bitacora_bot",
         "0007_avisos_y_viajes",
         "0006_rol_lector",
         "0005_tab12_por_observacion",
@@ -330,14 +332,16 @@ def test_0007_crea_las_mismas_tablas_e_indices_que_el_modelo_de_avisos(sql_0007)
     from oip.persistencia.avisos import tablas as avisos
 
     generadas = _create_tables(sql_0007)
-    assert set(generadas) == set(avisos.metadata.tables) == set(avisos.TABLAS)
-    for tabla in avisos.metadata.tables.values():
+    de_0007 = [avisos.metadata.tables[n] for n in avisos.TABLAS]
+    assert set(generadas) == set(avisos.TABLAS)
+    assert set(avisos.metadata.tables) == {*avisos.TABLAS, *avisos.TABLAS_0008}
+    for tabla in de_0007:
         _, esperado = _cuerpo(str(CreateTable(tabla).compile(dialect=DIALECTO)))
         assert generadas[tabla.name] == esperado, tabla.name
     generados = {s for s in _sentencias(sql_0007) if s.startswith("CREATE ") and "INDEX" in s}
     esperados = {
         str(CreateIndex(indice).compile(dialect=DIALECTO)).strip()
-        for tabla in avisos.metadata.tables.values()
+        for tabla in de_0007
         for indice in tabla.indexes
     }
     assert generados == esperados
@@ -388,5 +392,80 @@ def test_0007_baja_quita_permisos_y_borra_sin_borrar_el_rol():
     assert "DROP ROLE" not in sql
     revocados = [s for s in sentencias if s.startswith(("REVOKE ", "DO $$"))]
     assert len(revocados) == 5
+    primer_drop = next(i for i, s in enumerate(sentencias) if s.startswith("DROP TABLE"))
+    assert all(sentencias.index(s) < primer_drop for s in revocados)
+
+
+# --- 0008_bitacora_bot (T62; MIG-0008, TAB-20, CTR-21) ---------------------------------------
+
+_0008 = "0007_avisos_y_viajes:0008_bitacora_bot"
+
+
+@pytest.fixture(scope="module")
+def sql_0008() -> str:
+    return _sql(command.upgrade, _0008)
+
+
+def test_0008_crea_bot_event_igual_que_el_modelo(sql_0008):
+    from oip.persistencia.avisos import tablas as avisos
+
+    generadas = _create_tables(sql_0008)
+    assert set(generadas) == set(avisos.TABLAS_0008) == {"bot_event"}
+    _, esperado = _cuerpo(str(CreateTable(avisos.bot_event).compile(dialect=DIALECTO)))
+    assert generadas["bot_event"] == esperado
+    generados = {s for s in _sentencias(sql_0008) if s.startswith("CREATE ") and "INDEX" in s}
+    assert generados == {
+        str(CreateIndex(i).compile(dialect=DIALECTO)).strip() for i in avisos.bot_event.indexes
+    }
+
+
+def test_0008_bot_event_no_guarda_texto_dato_ni_chat_id():
+    """design.md §16 "Bot": la bitácora no tiene dónde guardar el texto, el callback_data ni
+    el chat_id (de nadie)."""
+    from oip.persistencia.avisos import tablas as avisos
+
+    assert set(avisos.bot_event.c.keys()) == {
+        "update_id",
+        "received_at",
+        "allowed",
+        "kind",
+        "action",
+        "store_code",
+        "evaluation_id",
+    }
+
+
+def test_0008_no_toca_otras_tablas_y_da_solo_lo_del_bot(sql_0008):
+    """``oip_avisos``: ``SELECT, INSERT`` en TAB-20 (sin ``UPDATE`` ni ``DELETE``) e ``INSERT``
+    en ``store_visit`` y ``load_run`` (las visitas por botón de T63); ``oip_lector`` lee TAB-20.
+    El límite sube a 5; nada de contraseñas, ``LOGIN`` ni ``client_request``."""
+    sentencias = _sentencias(sql_0008)
+    assert not any(s.startswith(("DROP ", "ALTER TABLE")) for s in sentencias)
+    grants = [s for s in sentencias if s.startswith("GRANT ")]
+    assert grants == [
+        "GRANT SELECT, INSERT ON bot_event TO oip_avisos",
+        "GRANT INSERT ON store_visit, load_run TO oip_avisos",
+        "GRANT SELECT ON bot_event TO oip_lector",
+    ]
+    assert [s for s in sentencias if s.startswith("ALTER ROLE")] == [
+        "ALTER ROLE oip_avisos CONNECTION LIMIT 5"
+    ]
+    propio = "\n".join(s for s in sentencias if "alembic_version" not in s)
+    for prohibida in ("client_request", "ingest_receipt", "DELETE", "UPDATE", "PASSWORD", "LOGIN"):
+        assert prohibida not in propio
+
+
+def test_0008_baja_quita_permisos_regresa_el_limite_y_borra_bot_event():
+    sql = _sql(command.downgrade, "0008_bitacora_bot:0007_avisos_y_viajes")
+    sentencias = _sentencias(sql)
+    assert re.findall(r"^DROP TABLE (\w+)", sql, flags=re.MULTILINE) == ["bot_event"]
+    assert "DROP ROLE" not in sql
+    assert "ALTER ROLE oip_avisos CONNECTION LIMIT 3" in sentencias
+    revocados = [s for s in sentencias if s.startswith("REVOKE ")]
+    assert revocados == [
+        "REVOKE SELECT ON bot_event FROM oip_lector",
+        "REVOKE INSERT ON store_visit, load_run FROM oip_avisos",
+        "REVOKE ALL ON bot_event FROM oip_avisos",
+    ]
     primer_drop = next(i for i, s in enumerate(sentencias) if s.startswith("DROP TABLE"))
     assert all(sentencias.index(s) < primer_drop for s in revocados)

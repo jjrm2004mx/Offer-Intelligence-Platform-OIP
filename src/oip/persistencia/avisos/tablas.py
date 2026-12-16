@@ -1,6 +1,7 @@
 """Tablas de avisos y viajes en SQLAlchemy Core (CMP-53; CTR-17; design.md §10).
 
-TAB-13 a TAB-19 de la parte C, creadas por ``0007_avisos_y_viajes`` (MIG-0007). Van en su
+TAB-13 a TAB-19 de la parte C, creadas por ``0007_avisos_y_viajes`` (MIG-0007), y TAB-20
+(``bot_event``, la bitácora del bot), creada por ``0008_bitacora_bot`` (MIG-0008; T62). Van en su
 **propio** ``MetaData`` (``metadata``), separado de ``oip.persistencia.tablas.metadata`` de la
 parte B: los metadatos de B, su ``create_all``, sus copias congeladas y sus pruebas no cambian
 (tasks.md T57). Usan la misma convención de nombres y los mismos tipos (``MONTO``, ``TIEMPO``,
@@ -37,6 +38,7 @@ from sqlalchemy import (
     text,
 )
 
+from oip.avisos.bot import AccionBot, TipoActualizacion
 from oip.avisos.decision import TipoDecision
 from oip.catalogos import Confianza, EstadoDisponibilidad, Nivel, Zona
 from oip.persistencia.avisos.protocolo import ClaseAviso, TipoAvisoDeTienda
@@ -55,10 +57,12 @@ from oip.viajes.rutas import MotivoNoIr, Recomendacion
 
 __all__ = [
     "TABLAS",
+    "TABLAS_0008",
     "alert",
     "alert_attempt",
     "alert_decision",
     "availability_check",
+    "bot_event",
     "metadata",
     "store_notice",
     "trip",
@@ -266,3 +270,33 @@ TABLAS = (
     "availability_check",
     "store_notice",
 )
+
+# --- TAB-20 bot_event (MIG-0008; T62) --------------------------------------------------
+
+#: Bitácora del bot (design.md §10 y §16 "Bot"): una fila por actualización de Telegram.
+#: ``update_id`` es la clave (idempotencia tras un reinicio y ``offset`` inicial). Lo de otro
+#: chat (``allowed`` falso) no lleva acción, tienda ni evaluación; ninguna fila lleva texto,
+#: ``callback_data`` ni ``chat_id``.
+bot_event = _tabla(
+    "bot_event",
+    Column("update_id", BigInteger, primary_key=True, autoincrement=False),
+    Column("received_at", TIEMPO, nullable=False),
+    Column("allowed", Boolean, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("action", Text),
+    Column("store_code", Text),
+    Column("evaluation_id", ID),
+    _en("kind", TipoActualizacion),
+    _en("action", AccionBot),
+    CheckConstraint("update_id >= 0", name="update_id_no_negativo"),
+    CheckConstraint(
+        "allowed OR (action IS NULL AND store_code IS NULL AND evaluation_id IS NULL)",
+        name="ajeno_sin_datos",
+    ),
+    CheckConstraint("action IS NULL OR kind = 'BOTON'", name="accion_solo_boton"),
+    md=metadata,
+)
+Index("ix_bot_event_received_at", bot_event.c.received_at)
+
+#: Lo que crea ``0008_bitacora_bot`` (MIG-0008).
+TABLAS_0008 = ("bot_event",)

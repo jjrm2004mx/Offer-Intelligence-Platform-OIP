@@ -81,6 +81,7 @@ QUADLETS = sorted(p.name for p in QUADLET.iterdir())
 def test_estan_los_quadlets_de_t23():
     assert QUADLETS == [
         "oip-avisos.container",
+        "oip-bot.container",
         "oip-core.network",
         "oip-db-datos.volume",
         "oip-db.container",
