@@ -54,7 +54,7 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - **Depende de:** T65. **Estimación:** 14 h.
 
 - [x] 66.1 API v1 con sus pruebas de contrato y de escenarios
-- [ ] 66.2 Quadlet, secreto, rol, regla de salida y runbook; `oip-ingesta` activo en Rocky
+- [x] 66.2 Quadlet, secreto, rol, regla de salida y runbook; `oip-ingesta` activo en Rocky. Hecho 2026-12-16 (esquema 0009 aplicado con respaldo; 401, 409, salida negada y evidencia sin secretos)
 
 ## 67. T67 — Repo `oip-worker`: núcleo, limitador y verificador
 
