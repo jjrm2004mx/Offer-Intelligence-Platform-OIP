@@ -29,8 +29,8 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - **Pruebas:** `tests/test_t64_*.py` con `scenario("A2 (a)")`… y los límites.
 - **Depende de:** —. **Estimación:** 12 h.
 
-- [ ] 64.1 Configuración "3" con sus validaciones y `config/oip-config.yaml` (comercios con `active: false`)
-- [ ] 64.2 Pausas, reintentos, caché y planificador puros con A2 a A5 en verde
+- [x] 64.1 Configuración "3" con sus validaciones y `config/oip-config.yaml` (comercios con `active: false`)
+- [x] 64.2 Pausas, reintentos, caché y planificador puros con A2 a A5 en verde
 
 ## 65. T65 — MIG-0009, repositorio de adquisición y servicio del planificador
 
