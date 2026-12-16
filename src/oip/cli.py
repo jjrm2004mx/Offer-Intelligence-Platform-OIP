@@ -55,6 +55,16 @@
 - ``oip viaje reconsultar --tienda <código>``: re-consulta las publicaciones vigentes de esa
   tienda con viaje "ir" (C8; sin parte A, siempre falla) y guarda el resultado (TAB-18); el
   siguiente ``tick`` lo toma.
+- ``oip adquisicion tick [--ahora ISO]`` (parte A, CTR-27; T65): una vuelta del planificador
+  (CMP-66): barre lo atascado, revisa las pausas, crea los trabajos nuevos y avisa si el Worker
+  está caído; imprime lo que hizo en JSON. Lee ``OIP_CONFIG`` (esquema "3"; si no, sale con 2) y
+  conecta como ``oip_ingesta`` con ``OIP_DATABASE_URL`` y el secreto ``oip_ingesta_password``.
+  No consulta comercios: solo deja trabajos para el Worker.
+- ``oip adquisicion autorizar <comercio> [--quien NOMBRE]``: autoriza la pausa vigente del
+  comercio (registra quién, por omisión el usuario del sistema, y cuándo) y lo reanuda; sale con
+  1 si no estaba en pausa.
+- ``oip adquisicion estado``: fase, comercios (activo, pausa, consultas de hoy, trabajos
+  abiertos), último latido aceptado y avisos 🛑 pendientes, en JSON.
 
 Sin lógica propia: arma las dependencias y llama a la configuración (CMP-04), al cargador
 (CMP-08) y al repositorio (CMP-20). Es el **borde** que lee el reloj: sin ``--instante``, el
@@ -94,6 +104,7 @@ from oip.persistencia.repositorios.conexion import fijar_log_de_psycopg
 if TYPE_CHECKING:
     from oip.avisos.botones import FirmaBotones
     from oip.avisos.telegram import Emisor
+    from oip.persistencia.adquisicion import RepositorioAdquisicion
     from oip.persistencia.avisos import RepositorioAvisos
 
 __all__ = ["main"]
@@ -102,6 +113,8 @@ Reloj = Callable[[], dt.datetime]
 FabricaRepositorio = Callable[[], Repositorio]
 FabricaAvisos = Callable[[Mapping[str, str], Path], "RepositorioAvisos"]
 FabricaEmisor = Callable[[Configuracion, Path], "Emisor"]
+FabricaAdquisicion = Callable[[Mapping[str, str], Path], "RepositorioAdquisicion"]
+FabricaOperativos = Callable[["RepositorioAvisos"], object]
 
 _PAUSA_S = 30.0
 _MODOS = ("real", "desarrollo")
@@ -140,6 +153,30 @@ def _repositorio_avisos_postgres(entorno: Mapping[str, str], secretos: Path) -> 
 
     url = url_de_conexion(entorno, secretos / "oip_avisos_password")
     return RepositorioAvisosPostgres(crear_motor(url))
+
+
+def _repositorio_adquisicion_postgres(
+    entorno: Mapping[str, str], secretos: Path
+) -> RepositorioAdquisicion:
+    """``RepositorioAdquisicionPostgres`` como ``oip_ingesta``: ``OIP_DATABASE_URL`` sin
+    contraseña y el secreto ``oip_ingesta_password`` (MIG-0009)."""
+    from oip.persistencia.adquisicion import RepositorioAdquisicionPostgres
+    from oip.persistencia.repositorios import crear_motor, url_de_conexion
+
+    url = url_de_conexion(entorno, secretos / "oip_ingesta_password")
+    return RepositorioAdquisicionPostgres(crear_motor(url))
+
+
+def _operativos_postgres(repo: RepositorioAvisos) -> object:
+    """La fuente de los avisos 🛑 de TAB-24 para ``oip-avisos``: el repositorio de la parte A
+    sobre el mismo motor (``oip_avisos`` tiene ``SELECT, UPDATE`` en TAB-24). ``None`` si el
+    repositorio de avisos no es el de PostgreSQL (pruebas)."""
+    from oip.persistencia.adquisicion import RepositorioAdquisicionPostgres
+    from oip.persistencia.avisos import RepositorioAvisosPostgres
+
+    if not isinstance(repo, RepositorioAvisosPostgres):
+        return None
+    return RepositorioAdquisicionPostgres(repo._motor)
 
 
 def _emisor_telegram(configuracion: Configuracion, secretos: Path) -> Emisor:
@@ -231,6 +268,17 @@ def _analizador() -> argparse.ArgumentParser:
         "reconsultar", help="re-consultar la disponibilidad antes de salir (C8)"
     )
     reconsultar.add_argument("--tienda", required=True)
+
+    adquisicion = comandos.add_parser("adquisicion", help="planificador de la parte A (CMP-66)")
+    acciones_adquisicion = adquisicion.add_subparsers(dest="accion", required=True)
+    tick_a = acciones_adquisicion.add_parser("tick", help="una vuelta del planificador")
+    tick_a.add_argument("--ahora", type=_instante, default=None)
+    autorizar = acciones_adquisicion.add_parser(
+        "autorizar", help="autorizar la pausa de un comercio y reanudarlo"
+    )
+    autorizar.add_argument("comercio")
+    autorizar.add_argument("--quien", default=None)
+    acciones_adquisicion.add_parser("estado", help="fase, pausas, trabajos y último latido")
     return analizador
 
 
@@ -395,6 +443,7 @@ def _avisos(
     fabrica_emisor: FabricaEmisor,
     dormir: Callable[[float], None],
     vueltas: int | None,
+    fabrica_operativos: FabricaOperativos = _operativos_postgres,
 ) -> int:
     """``oip avisos correr|tick|prueba`` y ``oip viaje reconsultar`` (CTR-22)."""
     from oip.avisos.servicio import ErrorDeVuelta, Servicio, mensaje_de_prueba
@@ -422,6 +471,7 @@ def _avisos(
     except (ErrorTelegram, ErrorDeConexion) as error:
         print(f"oip: {error}", file=errores)  # sin el token, la URL ni la contraseña
         return 1
+    operativos = fabrica_operativos(repo) if envia else None
     servicio = Servicio(
         repo.base,  # type: ignore[attr-defined]
         repo,
@@ -433,6 +483,7 @@ def _avisos(
         desarrollo=bool(ajustes["desarrollo"]),
         desde=ajustes["desde"],  # type: ignore[arg-type]
         firma=firma,
+        operativos=operativos,  # type: ignore[arg-type]
     )
     try:
         if argumentos.comando == "viaje":
@@ -569,6 +620,9 @@ def main(
     emisor: FabricaEmisor = _emisor_telegram,
     dormir: Callable[[float], None] = time.sleep,
     vueltas: int | None = None,
+    repositorio_adquisicion: FabricaAdquisicion = _repositorio_adquisicion_postgres,
+    operativos: FabricaOperativos = _operativos_postgres,
+    usuario: Callable[[], str] = getpass.getuser,
 ) -> int:
     """Corre un comando de ``oip``. ``repositorio`` y ``reloj`` se pueden cambiar (pruebas)."""
     fijar_log_de_psycopg()
@@ -605,6 +659,18 @@ def main(
             emisor,
             dormir,
             vueltas,
+            operativos,
+        )
+    if argumentos.comando == "adquisicion":
+        return _adquisicion(
+            argumentos,
+            os.environ if entorno is None else entorno,
+            reloj,
+            salida,
+            errores,
+            secretos,
+            repositorio_adquisicion,
+            usuario,
         )
     try:
         if argumentos.comando == "evaluacion":
@@ -628,6 +694,112 @@ def main(
     except ErrorEnsamblador as error:
         print(f"oip: {error}", file=errores)
     return 1
+
+
+def _iso(instante: dt.datetime | None) -> str | None:
+    return None if instante is None else instante.astimezone(dt.UTC).isoformat()
+
+
+def _adquisicion(
+    argumentos: argparse.Namespace,
+    entorno: Mapping[str, str],
+    reloj: Reloj,
+    salida: TextIO,
+    errores: TextIO,
+    secretos: Path,
+    fabrica: FabricaAdquisicion,
+    usuario: Callable[[], str],
+) -> int:
+    """``oip adquisicion tick|autorizar|estado`` (CTR-27)."""
+    from oip.adquisicion.servicio import ServicioAdquisicion
+    from oip.persistencia.repositorios import ErrorDeConexion
+
+    ruta = (entorno.get("OIP_CONFIG") or "").strip()
+    if not ruta:
+        print("oip: falta la variable de entorno OIP_CONFIG", file=errores)
+        return 2
+    try:
+        configuracion = cargar_configuracion(Path(ruta)).contenido
+    except ErrorConfiguracion:
+        print("oip: configuración inválida", file=errores)
+        return 1
+    except OSError:
+        print(f"oip: no se pudo leer la configuración ({Path(ruta).name})", file=errores)
+        return 1
+    if configuracion.acquisition is None:
+        print("oip: la parte A necesita schemaVersion 3 (acquisition)", file=errores)
+        return 2
+    try:
+        repo = fabrica(entorno, secretos)
+    except ErrorDeConexion as error:
+        print(f"oip: {error}", file=errores)  # sin la URL ni la contraseña
+        return 1
+    servicio = ServicioAdquisicion(repo, configuracion)
+    try:
+        if argumentos.accion == "tick":
+            ahora = argumentos.ahora if argumentos.ahora is not None else reloj()
+            r = servicio.tick(ahora)
+            datos: dict[str, object] = {
+                "at": _iso(ahora),
+                "swept": r.barridos,
+                "paused": list(r.pausados),
+                "created": r.creados,
+                "workerDown": r.worker_caido,
+            }
+            print(json.dumps(datos), file=salida)
+            return 0
+        if argumentos.accion == "autorizar":
+            ahora = reloj()
+            quien = (argumentos.quien or usuario() or "").strip()
+            if not quien:
+                print("oip: falta quién autoriza (--quien)", file=errores)
+                return 2
+            pausa = servicio.autorizar(argumentos.comercio, quien, ahora)
+            if pausa is None:
+                print(f"oip: {argumentos.comercio} no está en pausa", file=errores)
+                return 1
+            print(
+                json.dumps(
+                    {
+                        "retailer": pausa.comercio,
+                        "startedAt": _iso(pausa.inicio),
+                        "authorizedAt": _iso(pausa.autorizada_en),
+                        "authorizedBy": pausa.autorizada_por,
+                    }
+                ),
+                file=salida,
+            )
+            return 0
+        estado = servicio.estado(reloj())
+        print(
+            json.dumps(
+                {
+                    "phase": estado.fase,
+                    "retailers": [
+                        {
+                            "retailer": c.comercio,
+                            "active": c.activo,
+                            "paused": c.en_pausa,
+                            "pausedUntil": _iso(c.pausa_hasta),
+                            "requestsToday": c.consultas_hoy,
+                            "openJobs": c.abiertos,
+                        }
+                        for c in estado.comercios
+                    ],
+                    "lastHeartbeat": _iso(estado.ultimo_latido),
+                    "pendingNotices": estado.avisos_pendientes,
+                }
+            ),
+            file=salida,
+        )
+        return 0
+    except ErrorRepositorio as error:
+        print(f"oip: {error}", file=errores)
+        return 1
+    finally:
+        cerrar = getattr(repo, "cerrar_conexiones", None)
+        if callable(cerrar):
+            cerrar()
 
 
 def _config_cargar(

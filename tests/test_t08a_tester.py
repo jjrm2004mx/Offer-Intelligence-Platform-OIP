@@ -50,6 +50,7 @@ from oip.entradas.contrato import leer_observacion
 from oip.entradas.validacion import validar
 from oip.evaluacion.contexto import ObservacionRegistrada
 from oip.persistencia import tablas
+from oip.persistencia.adquisicion import tablas as tablas_adquisicion
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.repositorios import (
     CapturaNueva,
@@ -631,7 +632,12 @@ def _url():
 
 def _limpiar(motor) -> None:
     nombres = ", ".join(
-        [*tablas.metadata.tables, *tablas_avisos.metadata.tables, "alembic_version"]
+        [
+            *tablas.metadata.tables,
+            *tablas_avisos.metadata.tables,
+            *tablas_adquisicion.metadata.tables,
+            "alembic_version",
+        ]
     )
     with motor.begin() as conexion:
         conexion.execute(text("DROP VIEW IF EXISTS open_opportunity"))
@@ -839,7 +845,7 @@ def test_la_0004_va_despues_de_la_0003_y_es_la_cabeza():
     revision = guion.get_revision(_0004)
     assert revision is not None
     assert revision.down_revision == _0003
-    assert guion.get_heads() == ["0008_bitacora_bot"]
+    assert guion.get_heads() == ["0009_adquisicion"]
 
 
 def _escala_price_usd(motor) -> tuple[Any, Any, str]:

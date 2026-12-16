@@ -50,6 +50,7 @@ from oip.evaluacion.contexto import (
     RegistroEvaluacion,
 )
 from oip.persistencia import tablas
+from oip.persistencia.adquisicion import tablas as tablas_adquisicion
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.repositorios import (
     VARIABLE_URL,
@@ -107,7 +108,12 @@ def _url():
 
 def _limpiar(motor) -> None:
     nombres = ", ".join(
-        [*tablas.metadata.tables, *tablas_avisos.metadata.tables, "alembic_version"]
+        [
+            *tablas.metadata.tables,
+            *tablas_avisos.metadata.tables,
+            *tablas_adquisicion.metadata.tables,
+            "alembic_version",
+        ]
     )
     with motor.begin() as conexion:
         conexion.execute(text("DROP VIEW IF EXISTS open_opportunity"))
@@ -971,7 +977,8 @@ def test_head_coincide_con_el_modelo_vigente(motor):
         and not (
             isinstance(d, tuple)
             and d[0] in ("remove_table", "remove_index")
-            and getattr(d[1], "table", d[1]).name in tablas_avisos.metadata.tables
+            and getattr(d[1], "table", d[1]).name
+            in {*tablas_avisos.metadata.tables, *tablas_adquisicion.metadata.tables}
         )
     ]
     assert diferencias == []

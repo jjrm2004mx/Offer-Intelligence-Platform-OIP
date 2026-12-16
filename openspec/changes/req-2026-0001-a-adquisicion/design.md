@@ -75,7 +75,7 @@ flowchart LR
 | CMP-71 | `oip-worker/oip_worker/spiders/amazon.py` | Búsqueda por GTIN o marca + modelo y lectura de la ficha (A10) | Comprar, iniciar sesión | CMP-69 |
 | CMP-72 | `oip-worker/poc_a/` | PoC-A: robots.txt, escalón por comercio, tasa de bloqueo 7 días, páginas de muestra fuera del repo (DEC-349 9) | Correr fuera de la fase autorizada | CMP-68, CMP-69 |
 | CMP-73 | `deploy/` y runbook | `oip-ingesta.container` (127.0.0.1:8481, sin salida a Internet), secreto `oip_ingesta_token`, rol `oip_ingesta`; en la PC, `worker.toml` fuera del repo y el túnel | — | CMP-65 |
-| MIG-0009 | `migrations/versions/0009_adquisicion.py` | TAB-21 a TAB-25 (CTR-26) y rol `oip_ingesta` | Tocar TAB-01 a TAB-20 | MIG-0008 |
+| MIG-0009 | `migrations/versions/0009_adquisicion.py` | TAB-21 a TAB-26 (CTR-26), rol `oip_ingesta` y la clase `OPERATIVO` de `alert.kind` (el 🛑 de `oip-avisos`, T65) | Tocar TAB-01 a TAB-20 (salvo ese catálogo) | MIG-0008 |
 
 **Límites:** `oip.adquisicion` (salvo `servicio.py`) no importa `sqlalchemy`, `fastapi`, `urllib` ni `datetime.now`. En el Core **ningún** módulo importa `urllib`, `http.client`, `socket` ni `ssl` salvo `oip/avisos/telegram.py` (sin cambio): `oip-ingesta` solo recibe. En el Worker, solo `oip_worker/nucleo/ingesta.py` habla con el Core y solo `oip_worker/consulta/` habla con comercios.
 
@@ -114,6 +114,7 @@ Búsqueda por GTIN; si no hay, por marca + modelo, y se acepta solo un resultado
 | TAB-23 `retailer_pause` | Pausas | `retailer`, `started_at`, `until` (nulo = hasta autorizar), `step` (1, 2, 3), `blocked`, `total`, `authorized_at`, `authorized_by` |
 | TAB-24 `acquisition_notice` | Avisos 🛑 pendientes | `kind` (`PAUSA`, `WORKER_CAIDO`, `IDENTIDAD`), `retailer`, `raised_at`, `alert_id` |
 | TAB-25 `worker_receipt` | Recibos del Worker | `crawl_job_id`, `idempotency_key`, `received_at`, `load_run_id`, `rejected_reason` (origen de un rechazo, DEC-349 10) |
+| TAB-26 `worker_heartbeat` (T65) | Último latido aceptado y último rechazado del Worker (lo pide `latido` de CTR-25) | `accepted` (clave), `phase`, `seen_at`; **sin** equipo ni IP |
 
 Índices: `crawl_job(state, priority, next_attempt_at)`, `crawl_log(retailer, at)`. Rol `oip_ingesta` (login, `CONNECTION LIMIT 3`): lo que necesita el cargador más `INSERT, UPDATE` en TAB-21 a TAB-25; `oip_avisos` recibe `SELECT, UPDATE` en TAB-24; `oip_lector`, `SELECT` en TAB-21 a TAB-23 (para un bloque de tablero posterior).
 

@@ -8,6 +8,7 @@ consulta un comercio (DEC-194).
 from __future__ import annotations
 
 import ast
+import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -679,4 +680,11 @@ def test_las_reglas_son_puras(archivo):
             assert nodo.attr not in {"now", "today", "utcnow", "open"}, archivo.name
         elif isinstance(nodo, ast.Name):
             assert nodo.id != "open", archivo.name
-    assert not importados & _PROHIBIDOS, (archivo.name, importados & _PROHIBIDOS)
+    # servicio.py (CMP-66, T65) es el borde con el repositorio: puede leer URL con
+    # urllib.parse (sin red); sigue sin reloj, sin sqlalchemy y sin fastapi (design.md §2).
+    permitidos = {"urllib"} if archivo.name == "servicio.py" else set()
+    if permitidos:
+        assert "urllib.parse" in archivo.read_text(encoding="utf-8")
+        assert not re.search(r"urllib\.(request|error)", archivo.read_text(encoding="utf-8"))
+    prohibidos = importados & (_PROHIBIDOS - permitidos)
+    assert not prohibidos, (archivo.name, prohibidos)

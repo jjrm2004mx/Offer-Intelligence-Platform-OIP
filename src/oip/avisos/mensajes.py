@@ -35,6 +35,7 @@ __all__ = [
     "BOTONES_VISITA",
     "BOTON_RECONSULTAR",
     "BOTON_REGISTRAR",
+    "AvisoOperativo",
     "AvisoTienda",
     "FilaTeclado",
     "LineaAgrupado",
@@ -46,6 +47,7 @@ __all__ = [
     "ViajeMensaje",
     "mensaje_agrupado",
     "mensaje_inmediato",
+    "mensaje_operativo",
     "mensaje_resumen",
     "mensaje_boton_invalido",
     "mensaje_pedir_visita",
@@ -348,6 +350,59 @@ def mensaje_tienda(aviso: AvisoTienda, *, desarrollo: bool = False) -> str:
         "con precio distinto al de la página"
     )
     return _con_prefijo([linea], desarrollo)
+
+
+# --- Avisos operativos 🛑 de la parte A (T65; guía §10.1) -------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class AvisoOperativo:
+    """Lo que dice un aviso 🛑 (TAB-24). ``clase`` es ``PAUSA``, ``WORKER_CAIDO`` o
+    ``IDENTIDAD``; con ``PAUSA``, el comercio, la tasa y ``hasta`` (``None`` = hasta autorizar,
+    ya como texto de fecha de la guía §11). ``silencio_min`` es ``worker_silence_minutes``."""
+
+    clase: str
+    comercio: str | None = None
+    bloqueadas: int | None = None
+    total: int | None = None
+    hasta: str | None = None
+    silencio_min: int | None = None
+
+
+def mensaje_operativo(aviso: AvisoOperativo, *, desarrollo: bool = False) -> str:
+    """El 🛑 de un problema operativo de la parte A (guía §10.1): un comercio en pausa por
+    bloqueo, el Worker caído o un latido con una identidad no autorizada. No cuenta en la
+    ventana. Sin IP, equipo, token ni texto del comercio."""
+    if aviso.clase == "PAUSA":
+        if aviso.comercio is None or aviso.bloqueadas is None or aviso.total is None:
+            raise ValueError("un aviso de pausa necesita el comercio y la tasa")
+        lineas = [
+            f"🛑 <b>Comercio en pausa</b>{_SEP}{escape(textos.comercio(aviso.comercio))}",
+            f"{aviso.bloqueadas} de {aviso.total} consultas bloqueadas en la última hora",
+        ]
+        if aviso.hasta is None:
+            lineas.append(
+                "Sigue en pausa hasta que la autorices: "
+                f"<code>oip adquisicion autorizar {escape(aviso.comercio)}</code>"
+            )
+        else:
+            lineas.append(f"Se reanuda el {escape(aviso.hasta)}")
+    elif aviso.clase == "WORKER_CAIDO":
+        minutos = "" if aviso.silencio_min is None else f" en {aviso.silencio_min} min"
+        lineas = [
+            "🛑 <b>Worker caído</b>",
+            f"Sin latido{minutos} y hay trabajos esperando.",
+            "No se consulta ningún comercio hasta que vuelva.",
+        ]
+    elif aviso.clase == "IDENTIDAD":
+        lineas = [
+            "🛑 <b>Worker no autorizado</b>",
+            "Un latido llegó con una fase o un equipo distintos de los autorizados.",
+            "No recibe trabajos hasta que coincidan.",
+        ]
+    else:
+        raise ValueError("clase de aviso operativo desconocida")
+    return _con_prefijo(lineas, desarrollo)
 
 
 # --- Botones del bot (T63; guía §10.2; DEC-343) ------------------------------------------

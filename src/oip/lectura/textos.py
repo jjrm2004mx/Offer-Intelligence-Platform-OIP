@@ -191,6 +191,7 @@ _ETIQUETAS_AVISOS_Y_VIAJES: dict[str, str] = {
     # Clase del mensaje y aviso de tienda.
     "AGRUPADO": "Agrupado",
     "TIENDA": "Aviso de tienda",
+    "OPERATIVO": "Aviso operativo",
     "PRECIOS_DISTINTOS": "Precios distintos",
     # Estado del aviso en el tablero.
     "ENTREGADO": "Entregado",

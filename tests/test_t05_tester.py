@@ -37,6 +37,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
 from oip.persistencia import tablas
+from oip.persistencia.adquisicion import tablas as tablas_adquisicion
 from oip.persistencia.avisos import tablas as tablas_avisos
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -622,7 +623,12 @@ def _url():
 
 def _limpiar(motor) -> None:
     nombres = ", ".join(
-        [*tablas.metadata.tables, *tablas_avisos.metadata.tables, "alembic_version"]
+        [
+            *tablas.metadata.tables,
+            *tablas_avisos.metadata.tables,
+            *tablas_adquisicion.metadata.tables,
+            "alembic_version",
+        ]
     )
     with motor.begin() as conexion:
         conexion.execute(text("DROP VIEW IF EXISTS open_opportunity"))
