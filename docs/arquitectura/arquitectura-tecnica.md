@@ -2,8 +2,8 @@
 
 ## Arquitectura técnica
 
-**Versión:** 2.2 — texto **consolidado**: cada sección contiene solo lo vigente (DEC-191). La v2.2 alinea la arquitectura con el REQ-2026-0001 v2.7: redondeo de DEC-207 (§2.1), nivel del aviso (§2.7) y capturas de Jesús con el contrato de ingesta 3.1 (§5.4, §8) (DEC-221 a DEC-223). Lo reemplazado ya no aparece aquí y se consulta en las versiones anteriores (tabla "Archivo vigente").
-**Fecha:** 17 de noviembre de 2026
+**Versión:** 2.3 — texto **consolidado** (DEC-191). La v2.3 agrega la **fase 1** de la adquisición (DEC-348, DEC-349): el Worker corre en la PC de Jesús y consulta con la IP de casa mientras no hay VPS; el Worker **toma** trabajos del Core en lugar de recibirlos por Scrapyd. Lo demás, igual que la v2.2.
+**Fecha:** 15 de diciembre de 2026
 **Estado:** Línea base aprobada para construir por incrementos; las decisiones marcadas "PoC" se cierran con datos
 **Tipo de producto:** Herramienta interna, uso propio, operación todo el año
 **Idioma:** Español
@@ -12,7 +12,8 @@
 >
 > | Versión | Fecha | Dónde |
 > |---|---|---|
-> | **v2.2** (vigente) | 2026-11-17 | Este archivo (redondeo de DEC-207; nivel del aviso; contrato de ingesta 3.1 con `listed`, `pickupLocation` y capturas por `recordType`) |
+> | **v2.3** (vigente) | 2026-12-15 | Este archivo (fase 1 de la adquisición desde la PC de Jesús; el Worker toma trabajos) |
+> | v2.2 | 2026-11-17 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/ef22939/docs/arquitectura/arquitectura-tecnica.md) — (redondeo de DEC-207; nivel del aviso; contrato de ingesta 3.1 con `listed`, `pickupLocation` y capturas por `recordType`) |
 > | v2.1 | 2026-11-17 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/da87f9d08b291db35d25f8be5c760884ca7c7660/docs/arquitectura/arquitectura-tecnica.md) — contrato de ingesta 3.0 con `taxLocation` y códigos cerrados; funcionalidades F1 y F2 |
 > | v2.0 | 2026-11-16 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/f5f10c3631a3d14b33faa6772eff670d03152385/docs/arquitectura/arquitectura-tecnica.md) — consolidación de la v1.4, sin decisiones nuevas |
 > | v1.4 | 2026-11-16 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/640c9f863d7e5177db662835eaa42aad6959202c/docs/arquitectura/arquitectura-tecnica.md) — con las marcas *(v1.2)*, *(v1.3)* y *(v1.4)* y la redacción anterior |
@@ -79,6 +80,8 @@ Historial de cambios desde la v1.0. Los ID se conservan; la sección donde qued�
 | C-43 | *(v2.0)* **Consolidación:** las secciones quedan solo con el texto vigente; el historial se conserva en los enlaces permanentes y en esta tabla. Sin decisiones nuevas respecto a la v1.4. | DEC-191. |
 | C-44 | *(v2.1)* **Contrato de ingesta 3.0** (§8): manda sobre el REQ, que solo lo cita; agrega `taxLocation` y la **tabla cerrada de códigos** de `availability.state`, `category` y `condition` (inglés, snake_case; español solo en avisos y Metabase); dice qué campos son obligatorios. Las funcionalidades pasan a llamarse **F1** (reventa) y **F2** (servicio a clientes); "parte A a D" queda para el REQ (§1, §3.1, §5.4). | DEC-199, DEC-213, DEC-220; EXT-005, EXT-019. |
 | C-45 | *(v2.2)* **Alineación con el REQ-2026-0001 v2.7** (reinspección v8): el redondeo sigue la lista cerrada de DEC-207, una vez por fórmula (§2.1); el aviso usa el nivel más alto entre los canales (§2.7, S-33 del REQ); **contrato de ingesta 3.1** (§8): código `listed` en `availability.state` y campo opcional `pickupLocation` para la publicación de un particular; las demás capturas de Jesús tienen su propio esquema, con `recordType` (§5.4). | DEC-221, DEC-222, DEC-223; D-039, D-040, D-041 de la inspección v8. |
+| C-46 | *(v2.3)* **Fase 1 de la adquisición:** mientras no hay VPS, el Worker corre en la PC autorizada de Jesús y consulta con la IP de casa, con controles extra (1.ª pausa hasta autorizar, tope diario, horario); la versión final sale del VPS. El Core en Rocky y Claude nunca consultan comercios (nueva §3.4.2). | DEC-348, DEC-349; precisa ADR-017, ADR-022 y ADR-024. |
+| C-47 | *(v2.3)* **El Worker toma trabajos** del Core (`oip-ingesta`, solo `127.0.0.1` o la interfaz WireGuard) y entrega resultados; el Core nunca abre conexiones hacia el Worker. Scrapyd no se usa en la fase 1 (§8). | DEC-349; precisa ADR-010 y ADR-027. |
 
 ---
 
@@ -324,6 +327,16 @@ Reglas:
 - Autenticación del canal: claves WireGuard + **token por servicio** en `schedule` e `ingest` (`podman secret`).
 - Contratos versionados en los dos repos (§8). En el Worker, los commits citan el REQ como `jjrm2004mx/<core>#N` (DEC-174).
 - **Configurable:** el Core usa una sola interfaz (`ACQUISITION_WORKER_URL` + endpoint de ingesta), así que el Worker puede crecer a varios hosts o ir detrás de proxies sin tocar el Core.
+
+#### 3.4.2 Fase 1: Worker en la PC de Jesús (DEC-348, DEC-349)
+
+Mientras no hay VPS, el Worker corre en la **PC autorizada de Jesús** (proceso de Python en un `.venv`) y **consulta con la IP de casa**. Es una decisión de Jesús que precisa DEC-041 solo para esta fase; la **versión final** (fase 2) es el Worker en el VPS, como en §3.4.1.
+
+- **Solo el Worker consulta.** El Core en Rocky sigue con la salida denegada (§3.6) y sin spiders (DEC-173); Claude no consulta comercios (DEC-194).
+- **Identidad por fase:** `acquisition.phase` y `acquisition.authorized_host` (nombre de equipo en la fase 1; IP pública en la fase 2). El Worker verifica antes de cada trabajo y el Core rechaza un latido que no coincide (fail-closed).
+- **Canal:** túnel SSH desde la PC hacia `oip-ingesta` en `127.0.0.1:8481` de Rocky. Sin puertos de entrada en casa.
+- **Controles extra** (RN-010 v3 §4.3): la 1.ª pausa por bloqueo ya espera la autorización de Jesús, tope diario por comercio y horario.
+- **Paso a la fase 2:** el mismo Worker en el VPS, con WireGuard (Rocky como cliente que sale hacia el VPS); solo cambia la configuración.
 
 ### 3.5 Consulta responsable (RN-010)
 
@@ -641,7 +654,7 @@ Kit contra herramienta sola, paquete de 2 contra 1, color o capacidad distintos:
 
 ## 8. Contratos Core ↔ Worker
 
-Dos contratos, `schedule` (Core → Worker) e `ingest` (Worker → Core), escritos como **spec en los dos repos** (DEC-174):
+Dos contratos, `schedule` e `ingest`, escritos como **spec en los dos repos** (DEC-174). Desde la v2.3 (DEC-349), `schedule` es **el Worker toma trabajos** del Core (`POST /v1/trabajos/tomar` en `oip-ingesta`) e `ingest` es **el Worker entrega resultados** (`POST /v1/resultados`); el Core nunca abre conexiones hacia el Worker:
 
 - **Versión mayor** ante un cambio incompatible; durante la transición el Core acepta **N y N-1**.
 - Un cambio de contrato se crea en los dos repos con el mismo `Change: <id>`.
@@ -876,24 +889,24 @@ En casa solo se prueba en `modo_red: desarrollo` contra la lista permitida.
 | ADR-007 | Referencia de precio **por etapas** detrás de una interfaz intercambiable: historial propio + comparación → APIs oficiales → Keepa al final, complementario y solo para Amazon | Aprobada (modificada por DEC-123 y DEC-124; Keepa diferido) |
 | ADR-008 | SP-API: adaptador preparado, desactivado | Aprobada |
 | ADR-009 | Tienda física con inventario por sucursal y costo de viaje por zonas | Aprobada |
-| ADR-010 | Scrapyd + cola en Postgres; RabbitMQ diferido | Aprobada |
+| ADR-010 | Scrapyd + cola en Postgres; RabbitMQ diferido | Aprobada (precisada por DEC-349: Scrapyd no se usa en la fase 1) |
 | ADR-011 | changedetection.io diferido al Incremento 3 | Aprobada |
 | ADR-012 | Telegram + tablero como canales, con el formato de avisos de la guía de estilo §10 | Aprobada (precisada por DEC-189) |
 | ADR-013 | PostgreSQL + TimescaleDB para series de precio | Aprobada |
 | ADR-014 | Podman rootless + Quadlets en Rocky Linux | Aprobada |
 | ADR-015 | PriceGhost descartado | Aprobada |
 | ADR-016 | Acceso por fuente con escalera `api_feed → http → browser → browser_stealth`; las APIs oficiales entran como `api_feed`; comparadores solo como señal; stealth solo por decisión manual con datos (G5) | Aprobada (precisada por DEC-133 y DEC-154) |
-| ADR-017 | La IP doméstica nunca consulta comercios: fail-closed, verificación de IP por trabajo | Aprobada (precisada por ADR-022: el scraping corre en el VPS) |
+| ADR-017 | La IP doméstica nunca consulta comercios: fail-closed, verificación de IP por trabajo | Aprobada (precisada por ADR-022: el scraping corre en el VPS) (precisada por DEC-348: en la fase 1 el Worker consulta desde la PC de Jesús) |
 | ADR-018 | Oportunidades evaluadas **por canal** con margen ajustado, canal elegido por ganancia total del lote y orden por rendimiento mensual | Aprobada (precisada por DEC-140, DEC-151 y DEC-170) |
 | ADR-019 | Disponibilidad en tienda con confianza, antigüedad, llamada y re-consulta previas al viaje | Aprobada |
 | ADR-020 | Interfaz de renderizado (`BrowserRenderer`) con motor por fuente; Puppeteer como servicio Node aparte, solo si la PoC-A lo justifica | Aprobada (implementación condicional) |
 | ADR-021 | Dos funcionalidades (búsqueda automatizada y búsqueda por artículo) sobre un mismo motor de adquisición | Aprobada |
-| ADR-022 | Topología Core + Worker remoto en VPS, con interfaz configurable, en **dos repositorios** (`oip-core` sin spiders, verificado por un gate; `oip-worker`) | Aprobada (precisada por DEC-173) |
+| ADR-022 | Topología Core + Worker remoto en VPS, con interfaz configurable, en **dos repositorios** (`oip-core` sin spiders, verificado por un gate; `oip-worker`) | Aprobada (precisada por DEC-173) (precisada por DEC-348: fase 1 en la PC de Jesús) |
 | ADR-023 | Consulta responsable: límites por dominio, pausas, concurrencia 1, caché, reintentos, timeouts, robots.txt y pausa escalonada | Aprobada (valores iniciales) |
-| ADR-024 | `modo_red` estricto / desarrollo y firewall de salida denegada por defecto en casa | Aprobada |
+| ADR-024 | `modo_red` estricto / desarrollo y firewall de salida denegada por defecto en casa | Aprobada (precisada por DEC-348: Rocky sigue denegado; el Worker de la fase 1 sale desde la PC) |
 | ADR-025 | Rocky + Podman también en el VPS; no se adoptan Java/Spring Boot ni Ubuntu + Docker | Aprobada |
 | ADR-026 | **IA opcional:** el código decide y la IA complementa (§5.5) | Aprobada (DEC-177); se aplica con la primera función con IA |
-| ADR-027 | **Contratos Core ↔ Worker versionados** (N y N-1) y **bandeja de salida** con deduplicación en el Core (§8) | Aprobada (DEC-174, DEC-175) |
+| ADR-027 | **Contratos Core ↔ Worker versionados** (N y N-1) y **bandeja de salida** con deduplicación en el Core (§8) | Aprobada (DEC-174, DEC-175) (precisada por DEC-349: el Worker toma trabajos) |
 | ADR-028 | **Migraciones versionadas** y nunca manuales, con respaldo, rollback y PoC para TimescaleDB (§7.4) | Aprobada (DEC-179) |
 
 ---
