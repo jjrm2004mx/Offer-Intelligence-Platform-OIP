@@ -22,7 +22,8 @@ Reglas (REQ-2026-0001 §5 y §6; RNF-2; DEC-234):
   cambia con comentarios, espacios ni fin de línea.
 
 Este módulo no guarda la versión en la base (T06) ni tiene la CLI (T08). Las partes A, C y
-D agregan sus secciones con un ``schemaVersion`` nuevo.
+D agregan sus secciones con un ``schemaVersion`` nuevo: "2" (parte C, CTR-16) y "3" (parte A,
+CTR-23: ``acquisition`` y los campos de consulta responsable de cada comercio).
 """
 
 from __future__ import annotations
@@ -66,9 +67,9 @@ __all__ = [
     "cargar_configuracion_texto",
 ]
 
-#: ``schemaVersion`` que entiende este módulo: "1" (parte B) y "2" (parte C: viajes, avisos y
-#: registros, CTR-16).
-ESQUEMAS_SOPORTADOS = ("1", "2")
+#: ``schemaVersion`` que entiende este módulo: "1" (parte B), "2" (parte C: viajes, avisos y
+#: registros, CTR-16) y "3" (parte A: adquisición, CTR-23).
+ESQUEMAS_SOPORTADOS = ("1", "2", "3")
 
 _RN_DEL_REQ = tuple(f"RN-{n:03d}" for n in range(1, 19))  # REQ §4: RN-001 a RN-018
 
@@ -270,12 +271,61 @@ class General(_Seccion):
 # --- PAR-02 retailers y PAR-03 stores --------------------------------------------------
 
 
+class ModoAcceso(StrEnum):
+    """Escalón de la escalera de acceso (arquitectura ADR-016)."""
+
+    API_FEED = "api_feed"
+    HTTP = "http"
+    BROWSER = "browser"
+    BROWSER_STEALTH = "browser_stealth"
+
+
+class DecisionG5(_Seccion):
+    """Decisión registrada de Jesús (G5): fecha y motivo (RN-010 v3 §4.4)."""
+
+    date: Fecha
+    reason: Texto
+
+
+#: Campos de PAR-02 que solo existen con el esquema "3" (CTR-23). ``stealth_g5`` es opcional.
+CAMPOS_COMERCIO_V3 = ("active", "terms_reviewed_on", "robots_exception", "access_mode", "stealth")
+_CAMPOS_V3_CON_NULL = frozenset({"terms_reviewed_on", "robots_exception"})
+
+
 class Comercio(_Seccion):
-    """PAR-02: cadena, dominios autorizados y si es la ficha de Amazon."""
+    """PAR-02: cadena, dominios autorizados y si es la ficha de Amazon. Con el esquema "3"
+    (CTR-23; RN-010 v3 §4.4) también si está activo, cuándo se revisaron sus términos, la
+    excepción de robots.txt (G5), el escalón de acceso y el stealth (siempre ``false`` sin un
+    ``stealth_g5`` con fecha y motivo). Que esos campos estén o falten según el esquema lo
+    revisa ``Configuracion``."""
 
     chain: Codigo
     domains: Annotated[_tupla(Dominio), Field(min_length=1)]
     amazon_listing: Bandera
+    active: Bandera | None = None
+    terms_reviewed_on: Fecha | None = None
+    robots_exception: DecisionG5 | None = None
+    access_mode: ModoAcceso | None = None
+    stealth: Bandera | None = None
+    stealth_g5: DecisionG5 | None = None
+
+    @model_validator(mode="after")
+    def _consulta_responsable(self) -> Comercio:
+        errores: list[tuple[str, str]] = []
+        if self.stealth and self.stealth_g5 is None:
+            errores.append(("stealth", "stealth: true exige stealth_g5 con fecha y motivo (G5)"))
+        if self.access_mode is ModoAcceso.BROWSER_STEALTH and not self.stealth:
+            errores.append(("access_mode", "browser_stealth exige stealth: true"))
+        if self.active and self.terms_reviewed_on is None:
+            errores.append(
+                (
+                    "terms_reviewed_on",
+                    "un comercio activo necesita la fecha de revisión de sus términos",
+                )
+            )
+        if errores:
+            raise _ErroresConRuta(errores)
+        return self
 
 
 class Sucursal(_Seccion):
@@ -791,6 +841,150 @@ class Registros(_Seccion):
     local_recalibration: Recalibracion
 
 
+# --- PAR-17 acquisition (esquema "3", CTR-23; RN-010 v3) --------------------------------
+
+
+class TiemposEspera(_Seccion):
+    """Segundos de espera de respuesta: página normal y con navegador (RN-010 v3 §4.1)."""
+
+    http: EnteroPositivo
+    browser: EnteroPositivo
+
+
+class Ritmo(_Seccion):
+    """Límites por comercio (RN-010 v3 §4.1): consultas por minuto, pausa aleatoria
+    ``[mínimo, máximo]`` en segundos, simultáneas y tiempos de espera."""
+
+    per_minute: EnteroPositivo
+    delay_s: Annotated[_tupla(EnteroPositivo), Field(min_length=2, max_length=2)]
+    concurrent: EnteroPositivo
+    timeout_s: TiemposEspera
+
+    @model_validator(mode="after")
+    def _pausa_ordenada(self) -> Ritmo:
+        if self.delay_s[0] > self.delay_s[1]:
+            raise _ErroresConRuta([("delay_s", "el mínimo no puede pasar del máximo")])
+        return self
+
+
+class CacheHoras(_Seccion):
+    """Horas que se reutiliza un dato: búsqueda automatizada y solicitud de cliente
+    (RN-010 v3 §4.2). La re-consulta nunca usa caché."""
+
+    automatic: EnteroPositivo
+    request: EnteroPositivo
+
+
+def _horas_crecientes(valores: tuple[int, ...]) -> tuple[int, ...]:
+    if any(a >= b for a, b in zip(valores, valores[1:], strict=False)):
+        raise ValueError("las horas deben ser estrictamente crecientes")
+    return valores
+
+
+class Bloqueo(_Seccion):
+    """Pausa por bloqueo (RN-010 v3 §4.3; S-19, S-20): ventana, mínimo de consultas, umbral,
+    horas de cada escalón con fin (el siguiente queda hasta autorizar), días de la racha y
+    si en la fase 1 el primer escalón ya espera la autorización (DEC-349 punto 2)."""
+
+    window_minutes: EnteroPositivo
+    min_requests: EnteroPositivo
+    max_blocked_pct: Porcentaje
+    steps_hours: Annotated[
+        _tupla(EnteroPositivo), Field(min_length=1), AfterValidator(_horas_crecientes)
+    ]
+    escalation_days: EnteroPositivo
+    phase1_first_step_until_authorized: Bandera
+
+
+_HORARIO = re.compile(r"^((?:[01]\d|2[0-3]):[0-5]\d)-((?:[01]\d|2[0-3]):[0-5]\d)$")
+
+
+def _horario_valido(valor: str) -> str:
+    coincide = _HORARIO.fullmatch(valor)
+    if coincide is None:
+        raise ValueError(f"se esperaba un horario HH:MM-HH:MM, como 08:00-22:00: {valor}")
+    if coincide.group(1) >= coincide.group(2):
+        raise ValueError(f"el inicio del horario debe ser anterior a su fin: {valor}")
+    return valor
+
+
+class Fase1(_Seccion):
+    """Controles extra de la fase 1, desde la casa (RN-010 v3 §4.3; DEC-349 punto 2): tope
+    diario de consultas por comercio y horario ``HH:MM-HH:MM`` en ``general.timezone``
+    (inicio incluido, fin excluido)."""
+
+    daily_cap: EnteroPositivo
+    hours: Annotated[Texto, AfterValidator(_horario_valido)]
+
+
+class Seguimiento(_Seccion):
+    """Seguimiento de publicaciones (REQ §3.1 punto 2; DEC-349 punto 12)."""
+
+    every_hours: EnteroPositivo
+    max_listings: EnteroPositivo
+
+
+class FichaAmazonAdquisicion(_Seccion):
+    every_hours: EnteroPositivo
+
+
+_URL_HTTPS = re.compile(r"^https://([a-z0-9.-]+)(?:/[^\s]*)?$")
+
+UrlHttps = Annotated[str, Strict(), Field(max_length=2048, pattern=_URL_HTTPS.pattern)]
+
+
+def _sin_repetidas(valores: tuple[Any, ...]) -> tuple[Any, ...]:
+    if len(set(valores)) != len(valores):
+        raise ValueError("los valores no deben repetirse")
+    return valores
+
+
+class Descubrimiento(_Seccion):
+    """Descubrimiento de un comercio (CMP-63; design.md §5): categorías, descuento mínimo del
+    filtro previo del Worker y URLs de liquidación y ofertas por categoría (las fija la
+    PoC-A)."""
+
+    categories: Annotated[_tupla(Categoria), Field(min_length=1), AfterValidator(_sin_repetidas)]
+    prefilter_min_discount_pct: Porcentaje
+    urls: _tabla(Categoria, Annotated[_tupla(UrlHttps), Field(min_length=1)])
+
+
+class Adquisicion(_Seccion):
+    """PAR-17: consulta responsable de la parte A (CTR-23; RN-010 v3; DEC-348, DEC-349)."""
+
+    phase: Annotated[int, Strict(), Field(ge=1, le=2)]
+    authorized_host: (
+        Annotated[str, Strict(), Field(max_length=253, pattern=r"^[A-Za-z0-9][A-Za-z0-9.:_-]*$")]
+        | None
+    )
+    rate: Ritmo
+    cache_hours: CacheHoras
+    retry_minutes: Annotated[_tupla(EnteroPositivo), AfterValidator(_minutos_crecientes)]
+    block: Bloqueo
+    phase1: Fase1
+    tracking: Seguimiento
+    amazon: FichaAmazonAdquisicion
+    worker_silence_minutes: EnteroPositivo
+    recheck_timeout_s: EnteroPositivo
+    discovery: _tabla(Codigo, Descubrimiento)
+
+    @model_validator(mode="after")
+    def _urls_de_sus_categorias(self) -> Adquisicion:
+        errores = [
+            (f"discovery.{comercio}.urls.{categoria}", "categoría fuera de categories")
+            for comercio, d in self.discovery.items()
+            for categoria in d.urls
+            if categoria not in d.categories
+        ]
+        if errores:
+            raise _ErroresConRuta(errores)
+        return self
+
+
+def _del_dominio(host: str, dominios: tuple[str, ...]) -> bool:
+    return any(host == d or host.endswith("." + d) for d in dominios)
+
+
 # --- Archivo completo ------------------------------------------------------------------
 
 
@@ -818,10 +1012,10 @@ def _una_ficha_de_amazon(tabla: Mapping[str, Comercio]) -> Any:
 
 
 class Configuracion(_Seccion):
-    """Contenido validado de un archivo de configuración (PAR-01 a PAR-13)."""
+    """Contenido validado de un archivo de configuración (PAR-01 a PAR-17)."""
 
     version: TextoRecortado
-    schema_version: Literal["1", "2"] = Field(alias="schemaVersion")
+    schema_version: Literal["1", "2", "3"] = Field(alias="schemaVersion")
     general: General
     retailers: Annotated[_tabla(Codigo, Comercio, minimo=1), AfterValidator(_una_ficha_de_amazon)]
     stores: _tabla(Codigo, Sucursal)
@@ -840,12 +1034,29 @@ class Configuracion(_Seccion):
     trips: Viajes | None = None
     alerts: Avisos | None = None
     records: Registros | None = None
+    acquisition: Adquisicion | None = None
 
     @model_validator(mode="after")
     def _secciones_del_esquema(self) -> Configuracion:
-        # Con "2" las tres secciones son obligatorias; con "1" no existen (CTR-16).
+        # Con "2" y "3" las tres secciones de la parte C son obligatorias; con "1" no existen
+        # (CTR-16). Con "3" acquisition y los campos nuevos de cada comercio son obligatorios;
+        # con "1" y "2" no existen (CTR-23).
         secciones = (("trips", self.trips), ("alerts", self.alerts), ("records", self.records))
-        if self.schema_version == "2":
+        errores: list[tuple[str, str]]
+        if self.schema_version == "3":
+            errores = [(n, "falta el parámetro") for n, v in secciones if v is None]
+            if self.acquisition is None:
+                errores.append(("acquisition", "falta el parámetro"))
+            # terms_reviewed_on y robots_exception van siempre, con null si no hay; los demás
+            # no admiten null.
+            errores += [
+                (f"retailers.{codigo}.{campo}", "falta el parámetro")
+                for codigo, comercio in self.retailers.items()
+                for campo in CAMPOS_COMERCIO_V3
+                if campo not in comercio.model_fields_set
+                or (campo not in _CAMPOS_V3_CON_NULL and getattr(comercio, campo) is None)
+            ]
+        elif self.schema_version == "2":
             errores = [(n, "falta el parámetro") for n, v in secciones if v is None]
         else:
             errores = [(n, "no existe con schemaVersion 1") for n, v in secciones if v is not None]
@@ -855,6 +1066,62 @@ class Configuracion(_Seccion):
                 for campo in ("garita_km", "trip_km", "trip_drive_hours")
                 if getattr(sucursal, campo) is not None
             ]
+        if self.schema_version != "3":
+            sin = f"no existe con schemaVersion {self.schema_version}"
+            if self.acquisition is not None:
+                errores.append(("acquisition", sin))
+            errores += [
+                (f"retailers.{codigo}.{campo}", sin)
+                for codigo, comercio in self.retailers.items()
+                for campo in (*CAMPOS_COMERCIO_V3, "stealth_g5")
+                if getattr(comercio, campo) is not None
+            ]
+        if errores:
+            raise _ErroresConRuta(errores)
+        return self
+
+    @model_validator(mode="after")
+    def _adquisicion_coherente(self) -> Configuracion:
+        # CTR-23: el descubrimiento es de comercios de compra conocidos y sus URLs son de sus
+        # dominios; en la fase 1 (IP de casa) ni stealth ni excepción de robots.txt (DEC-349 2).
+        adquisicion = self.acquisition
+        if adquisicion is None:
+            return self
+        errores: list[tuple[str, str]] = []
+        for codigo, descubrimiento in adquisicion.discovery.items():
+            ruta = f"acquisition.discovery.{codigo}"
+            comercio = self.retailers.get(codigo)
+            if comercio is None:
+                errores.append((ruta, "comercio desconocido"))
+                continue
+            if comercio.amazon_listing:
+                errores.append((ruta, "la ficha de Amazon no tiene descubrimiento"))
+            for categoria, urls in descubrimiento.urls.items():
+                for i, url in enumerate(urls):
+                    coincide = _URL_HTTPS.fullmatch(url)
+                    if coincide is None or not _del_dominio(coincide.group(1), comercio.domains):
+                        errores.append(
+                            (
+                                f"{ruta}.urls.{categoria}.{i}",
+                                "la URL no es de los domains del comercio",
+                            )
+                        )
+        if adquisicion.phase == 1:
+            for codigo, comercio in self.retailers.items():
+                if comercio.stealth:
+                    errores.append(
+                        (
+                            f"retailers.{codigo}.stealth",
+                            "en la fase 1 el stealth va apagado (DEC-349)",
+                        )
+                    )
+                if comercio.robots_exception is not None:
+                    errores.append(
+                        (
+                            f"retailers.{codigo}.robots_exception",
+                            "en la fase 1 no hay excepciones de robots.txt (DEC-349)",
+                        )
+                    )
         if errores:
             raise _ErroresConRuta(errores)
         return self

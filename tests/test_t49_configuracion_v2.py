@@ -77,12 +77,13 @@ def _errores(texto: str) -> tuple[str, ...]:
 
 
 def test_esquemas_soportados():
-    assert ESQUEMAS_SOPORTADOS == ("1", "2")
+    assert ESQUEMAS_SOPORTADOS == ("1", "2", "3")
 
 
-def test_la_configuracion_real_es_2_con_stores_vacio():
+def test_la_configuracion_real_trae_las_secciones_de_c_con_stores_vacio():
+    # Desde T64 la configuración real es "3", que conserva las secciones del "2".
     cfg = cargar_configuracion(PRODUCCION)
-    assert cfg.schema_version == "2"
+    assert cfg.schema_version == "3"
     assert dict(cfg.contenido.stores) == {}
     trips, alerts, records = cfg.contenido.trips, cfg.contenido.alerts, cfg.contenido.records
     assert trips.zone_min_profit[Zona.LEJOS] == Decimal("150.00")
@@ -142,7 +143,7 @@ def test_con_1_la_sucursal_no_trae_distancia(campo):
 
 
 def test_otra_version_de_esquema_se_rechaza():
-    errores = _errores(_texto_v2().replace('schemaVersion: "2"', 'schemaVersion: "3"', 1))
+    errores = _errores(_texto_v2().replace('schemaVersion: "2"', 'schemaVersion: "4"', 1))
     assert any(e.startswith("schemaVersion:") for e in errores)
 
 

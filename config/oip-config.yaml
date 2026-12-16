@@ -15,8 +15,8 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-06.1"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-16] esquema "2": viajes, avisos y registros de la parte C
-schemaVersion: "2"                    # [design.md §7; avisos-viajes §12] "2" = esquema de la parte B + trips, alerts y records
+version: "2026-12-16.1"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
+schemaVersion: "3"                    # [a-adquisicion design.md §8] "3" = esquema "2" + acquisition y consulta responsable por comercio
 
 general:                              # PAR-01
   timezone: America/Tijuana           # [DEC-234 (5)] día calendario de las ventanas
@@ -32,7 +32,7 @@ general:                              # PAR-01
     RN-007: 2
     RN-008: 2
     RN-009: 2
-    RN-010: 2
+    RN-010: 3                         # [REQ v2.11 §4] RN-010 v3 (DEC-348, DEC-349)
     RN-011: 2
     RN-012: 1
     RN-013: 1
@@ -45,13 +45,25 @@ general:                              # PAR-01
 retailers:                            # PAR-02 [arquitectura v2.2 C-30; DEC-132] comercios del Inc. 1
   # chain = código de la cadena (comercio = cadena, DEC-216). domains = dominios autorizados para la
   # validación sintáctica de productUrl (REQ §3.2 paso 1); nunca se abren. [PROVISIONAL 2026-11-18] dominios sin cambios, configurables (decisión de Jesús).
-  homedepot: {chain: homedepot, domains: [homedepot.com], amazon_listing: false}
-  walmart: {chain: walmart, domains: [walmart.com], amazon_listing: false}
-  target: {chain: target, domains: [target.com], amazon_listing: false}
-  bestbuy: {chain: bestbuy, domains: [bestbuy.com], amazon_listing: false}
-  gamestop: {chain: gamestop, domains: [gamestop.com], amazon_listing: false}
-  nintendo: {chain: nintendo, domains: [nintendo.com], amazon_listing: false}       # Nintendo Store
-  amazon: {chain: amazon, domains: [amazon.com], amazon_listing: true}              # ficha de Amazon (DEC-203)
+  # Esquema "3" [CTR-23; RN-010 v3 §4.4]: active = el Worker lo consulta (exige terms_reviewed_on);
+  # terms_reviewed_on = fecha en que Jesús revisó sus términos (R-09); robots_exception = {date, reason}
+  # de G5 (ninguna en la fase 1, DEC-349 2); access_mode = escalón (ADR-016: api_feed, http, browser,
+  # browser_stealth); stealth siempre false sin stealth_g5 {date, reason}. Todos empiezan apagados:
+  # Jesús activa Home Depot tras la PoC-A (T68) y Amazon tras revisar sus términos (R-A2).
+  homedepot: {chain: homedepot, domains: [homedepot.com], amazon_listing: false,
+              active: false, terms_reviewed_on: null, robots_exception: null, access_mode: browser, stealth: false}   # [design.md §8]
+  walmart: {chain: walmart, domains: [walmart.com], amazon_listing: false,
+            active: false, terms_reviewed_on: null, robots_exception: null, access_mode: http, stealth: false}       # fuera del 1.er cambio de A (DEC-347)
+  target: {chain: target, domains: [target.com], amazon_listing: false,
+           active: false, terms_reviewed_on: null, robots_exception: null, access_mode: http, stealth: false}
+  bestbuy: {chain: bestbuy, domains: [bestbuy.com], amazon_listing: false,
+            active: false, terms_reviewed_on: null, robots_exception: null, access_mode: http, stealth: false}
+  gamestop: {chain: gamestop, domains: [gamestop.com], amazon_listing: false,
+             active: false, terms_reviewed_on: null, robots_exception: null, access_mode: http, stealth: false}
+  nintendo: {chain: nintendo, domains: [nintendo.com], amazon_listing: false,                                     # Nintendo Store
+             active: false, terms_reviewed_on: null, robots_exception: null, access_mode: http, stealth: false}
+  amazon: {chain: amazon, domains: [amazon.com], amazon_listing: true,                                            # ficha de Amazon (DEC-203)
+           active: false, terms_reviewed_on: null, robots_exception: null, access_mode: browser, stealth: false}   # [design.md §8]
 
 stores: {}                            # PAR-03 [PROVISIONAL 2026-11-18] sin cambios, configurable (decisión de Jesús); sin sucursales todavía: las da de alta la parte A
                                       # (storeCode del Worker). Límite por cliente: RN-008 §4.4, si lo hay.
@@ -309,3 +321,19 @@ alerts:                               # PAR-15 [RN-009 §4.4; S-29; S-32]
 records:                              # PAR-16 [RN-007 §4.1, §11; RN-017 §4; S-26]
   store_history: {min_visits: 3, last_n: 5, failures_to_downgrade: 2, hits_to_recover: 3, price_mismatch_to_alert: 2}
   local_recalibration: {min_sales: 5, high_max_days: 10, medium_max_days: 21}
+
+acquisition:                          # PAR-17 [RN-010 v3; a-adquisicion design.md §4 y §8; CTR-23]
+  phase: 1                            # [DEC-348] fase 1: el Worker en la PC de Jesús con la IP de casa; 2 = VPS
+  authorized_host: null               # [DEC-349 3] nombre del equipo autorizado (fase 1) o IP pública del VPS (fase 2); null = el Worker no arranca
+  rate: {per_minute: 6, delay_s: [10, 15], concurrent: 1, timeout_s: {http: 30, browser: 60}}   # [RN-010 v3 §4.1]
+  cache_hours: {automatic: 6, request: 1}      # [RN-010 v3 §4.2] la re-consulta nunca usa caché
+  retry_minutes: [1, 5, 15]           # [RN-010 v3 §4.3] reintentos de un error temporal; después FALLIDO
+  block: {window_minutes: 60, min_requests: 10, max_blocked_pct: 20, steps_hours: [24, 48],
+          escalation_days: 7, phase1_first_step_until_authorized: true}   # [RN-010 v3 §4.3; S-19; S-20; DEC-349 2]
+  phase1: {daily_cap: 300, hours: "08:00-22:00"}   # [RN-010 v3 §4.3; DEC-349 2] tope diario por comercio y horario (general.timezone)
+  tracking: {every_hours: 24, max_listings: 300}  # [REQ §3.1 punto 2; DEC-349 12]
+  amazon: {every_hours: 6}            # [RN-010 v3 §4.2] ficha de Amazon por producto confirmado (DEC-349 13)
+  worker_silence_minutes: 30          # [design.md §8] sin latido en 30 min → aviso WORKER_CAIDO
+  recheck_timeout_s: 300              # [design.md §8] espera de la re-consulta antes de "no se pudo confirmar" (C8)
+  discovery:                          # [DEC-349 12] liquidación y ofertas; las URLs las fija la PoC-A (T68)
+    homedepot: {categories: [tools, home_lighting], prefilter_min_discount_pct: 40, urls: {}}

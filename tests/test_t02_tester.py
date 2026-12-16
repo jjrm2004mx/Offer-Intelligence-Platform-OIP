@@ -288,6 +288,8 @@ def test_base_tiene_la_tienda_de_prueba_a_7_75_y_las_de_b31_a_8_75():
 def test_versiones_de_rn_de_req_4(ruta):
     versiones = dict(cargar_configuracion(ruta).contenido.general.rn_versions)
     esperado = {f"RN-{n:03d}": 2 for n in range(1, 12)} | {f"RN-{n:03d}": 1 for n in range(12, 19)}
+    if ruta == PRODUCCION:
+        esperado["RN-010"] = 3  # REQ v2.11 §4 (T64, DEC-348)
     assert versiones == esperado
 
 
@@ -298,7 +300,7 @@ def test_cargada_trae_version_schema_version_y_huella():
     base = cargar_configuracion(BASE)
     produccion = cargar_configuracion(PRODUCCION)
     assert (base.version, base.schema_version) == ("escenarios-base-1", "1")
-    assert (produccion.version, produccion.schema_version) == ("2026-12-06.1", "2")
+    assert (produccion.version, produccion.schema_version) == ("2026-12-16.1", "3")
     assert re.fullmatch(r"[0-9a-f]{64}", base.sha256)
     assert base.sha256 != produccion.sha256
 
@@ -1284,7 +1286,7 @@ def test_o3_version_valida_sigue_cargando_desde_el_yaml(version):
 
 def test_o3_los_dos_archivos_del_repo_siguen_cargando_con_su_version():
     assert cargar_configuracion(BASE).version == "escenarios-base-1"
-    assert cargar_configuracion(PRODUCCION).version == "2026-12-06.1"
+    assert cargar_configuracion(PRODUCCION).version == "2026-12-16.1"
 
 
 # O-4: cota mínima declarada, razonable e instalada.
