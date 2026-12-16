@@ -1332,8 +1332,12 @@ En la PC (PowerShell), al lado de `worker.toml` y fuera del repo del Worker:
 
 ```powershell
 scp Agente@<rocky>:oip-ingesta.token "$env:USERPROFILE\oip-worker\oip-ingesta.token"
-icacls "$env:USERPROFILE\oip-worker\oip-ingesta.token" /inheritance:r /grant:r "$($env:USERNAME):(R)"
+icacls "$env:USERPROFILE\oip-worker\oip-ingesta.token" /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(R)"
 ```
+
+Con `DOMINIO\usuario` y no solo el usuario: si el usuario y el equipo se llaman igual,
+`icacls` resuelve el nombre al SID del equipo y el usuario no puede leer su propio archivo.
+Comprobación: `icacls` debe listar solo `DOMINIO\usuario:(R)`.
 
 Y de vuelta en Rocky: `shred -u ~/oip-ingesta.token`.
 
