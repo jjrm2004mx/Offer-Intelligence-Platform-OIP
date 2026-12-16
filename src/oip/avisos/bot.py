@@ -520,7 +520,14 @@ class AtencionBotones:
         if not self._repo.registrar_evento_bot(evento):  # type: ignore[attr-defined]
             return False
         self._contestar(actualizacion, "Re-consultando…")
-        guardadas = self._reconsultar(tienda, instante)
+        try:
+            guardadas = tuple(self._reconsultar(tienda, instante))
+        except Exception as error:  # noqa: BLE001 - el evento ya está: se avisa y se sigue
+            # La acción ya quedó en TAB-20 (a lo más una vez): no se reintenta sola; el chat
+            # dice que no se pudo confirmar y Jesús puede volver a tocar el botón.
+            _log.error("bot: la re-consulta falló (%s)", type(error).__name__)
+            self._mandar(mensaje_reconsulta(tienda, 0, 1, desarrollo=self._desarrollo))
+            return True
         confirmadas = sum(1 for g in guardadas if getattr(g, "ok", False))
         self._mandar(
             mensaje_reconsulta(
@@ -542,8 +549,11 @@ class AtencionBotones:
 
         try:
             carga, visita = self._captura(dato, tienda, instante)
-        except RegistroInvalido:
-            # No debería pasar (los campos los arma el bot); se trata como un dato inválido.
+        except (RegistroInvalido, ValueError, TypeError) as error:
+            # Sin versión de configuración activa o una captura que no pasa el validador: no
+            # es pasajero, así que el update_id se consume como dato inválido (si no, el bot
+            # reintentaría el mismo botón sin fin tras cada reinicio).
+            _log.error("bot: no se pudo armar la visita (%s)", type(error).__name__)
             return self._invalido(actualizacion, evento)
         if not self._repo.guardar_visita_del_bot(evento, carga, visita):  # type: ignore[attr-defined]
             return False
@@ -598,8 +608,13 @@ class AtencionBotones:
         return carga, visita
 
     def _contestar(self, actualizacion: Actualizacion, texto: str | None) -> None:
-        if actualizacion.id_callback:
+        """``answerCallbackQuery``; nunca detiene la acción (ya quedó registrada)."""
+        if not actualizacion.id_callback:
+            return
+        try:
             self._emisor.responder_boton(actualizacion.id_callback, texto)
+        except Exception as error:  # noqa: BLE001 - p. ej. un id_callback fuera de formato
+            _log.warning("bot: no se pudo contestar el botón (%s)", type(error).__name__)
 
     def _mandar(self, html: str, teclado: Sequence[FilaTeclado] | None = None) -> None:
         botones = (
@@ -607,7 +622,11 @@ class AtencionBotones:
             if not teclado
             else tuple(tuple(Boton(texto, dato) for texto, dato in fila) for fila in teclado)
         )
-        envio = self._emisor.enviar(html, botones)
+        try:
+            envio = self._emisor.enviar(html, botones)
+        except Exception as error:  # noqa: BLE001 - la acción ya quedó registrada
+            _log.warning("bot: no se pudo mandar la respuesta (%s)", type(error).__name__)
+            return
         if not getattr(envio, "entregado", False):
             _log.warning(
                 "bot: la respuesta no se entregó (%s)", getattr(envio, "codigo_error", None)

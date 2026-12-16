@@ -51,6 +51,7 @@ from oip.persistencia.repositorios import (
 from oip.persistencia.repositorios import _filas as _filas_b
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
 from oip.persistencia.repositorios.conexion import traducir_error
+from oip.persistencia.repositorios.postgres import _bind as _bind_b
 from oip.persistencia.repositorios.postgres import _insertar as _insertar_b
 from oip.persistencia.vigente import consulta_vigentes
 from oip.registros.historial import Visita
@@ -485,7 +486,14 @@ class RepositorioAvisosPostgres:
             fila_carga = {**inicio, **_filas_b.cambios_reporte(inicio, reporte)}
             _insertar_b(c, tablas_b.load_run, fila_carga)
             if not duplicada:
-                _insertar_b(c, _SV, fila_visita)
+                # Si un archivo guardó la misma huella entre el SELECT y aquí, no se cae: queda
+                # como la del archivo (el conteo de esta carga dice 1 cargada).
+                valores = {n: _bind_b(_SV, n, v) for n, v in fila_visita.items()}
+                c.execute(
+                    pg_insert(_SV)
+                    .values(**valores)
+                    .on_conflict_do_nothing(index_elements=[_SV.c.idempotency_key])
+                )
             return True
 
         return self._correr(tx)

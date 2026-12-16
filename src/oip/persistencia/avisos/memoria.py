@@ -24,6 +24,7 @@ from sqlalchemy import Index, Table, UniqueConstraint
 from oip.avisos.bot import EventoBot
 from oip.avisos.ventana import Ventana
 from oip.configuracion import Configuracion
+from oip.entradas.capturas import VisitaTienda
 from oip.evaluacion.contexto import RegistroEvaluacion
 from oip.persistencia import tablas as tablas_b
 from oip.persistencia.avisos import _filas, tablas
@@ -400,8 +401,10 @@ class RepositorioAvisosMemoria:
         fila = _filas.fila_evento_bot(evento)
         exigir_tipo(carga, Carga, "carga")
         exigir_tipo(visita, CapturaNueva, "visita")
-        if visita.id_carga != carga.id:
-            raise ValueError("visita: debe ser de la carga que se guarda")
+        if visita.id_carga != carga.id or visita.producto is not None or visita.identificadores:
+            raise ValueError("visita: de la carga que se guarda, sin producto nuevo")
+        if not isinstance(visita.captura, VisitaTienda):
+            raise ValueError("visita: se esperaba una captura store_visit")
         if (fila["update_id"],) in self._filas[tablas.bot_event.name]:
             return False
         self._base.iniciar_carga(carga)

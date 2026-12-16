@@ -805,3 +805,77 @@ def test_cli_la_firma_sale_del_secreto_del_token(tmp_path):
     firma = cli._firma_de_botones(tmp_path)  # noqa: SLF001
     dato = FIRMA.firmar(DatoBoton(AccionBoton.FOUND, EVAL))
     assert firma.leer(dato) == DatoBoton(AccionBoton.FOUND, EVAL)
+
+
+# --- Fallas que no detienen al bot (revisión de seguridad) --------------------------------
+
+
+class _SinVersion:
+    """La base de la parte B sin versión de configuración activa."""
+
+    def __init__(self, base) -> None:
+        self._base = base
+
+    def version_configuracion_activa(self, instante):
+        return None
+
+    def __getattr__(self, nombre):
+        return getattr(self._base, nombre)
+
+
+def test_sin_configuracion_activa_el_boton_se_consume_como_dato_invalido():
+    d = t59.Datos()
+    avisos = RepositorioAvisosMemoria(d.repo)
+    e = Escena(d, avisos)
+    e.bot._botones._repo = type(  # noqa: SLF001 - el repositorio con la base sin versión
+        "R", (), {"__getattr__": lambda _s, n: getattr(avisos, n), "base": _SinVersion(d.repo)}
+    )()
+    e.tocar(e.dato(AccionBoton.FOUND), t59.T + t59.MIN)
+    assert _filas_visita(d) == []
+    assert [x.accion for x in avisos.eventos_bot()] == [AccionBot.DATO_INVALIDO]
+
+
+def test_una_reconsulta_que_falla_responde_no_se_pudo_confirmar():
+    d = t59.Datos()
+    avisos = RepositorioAvisosMemoria(d.repo)
+    e = Escena(d, avisos)
+
+    def falla(tienda, instante):
+        raise RuntimeError("sin red")
+
+    e.bot._botones._reconsultar = falla  # noqa: SLF001
+    e.tocar(e.dato(AccionBoton.RECONSULTAR), t59.T + t59.MIN)
+    assert NO_CONFIRMADO in e.emisor.enviados[-1][0]
+    assert [x.accion for x in avisos.eventos_bot()] == [AccionBot.RECONSULTAR]
+
+
+def test_un_id_de_boton_fuera_de_formato_no_detiene_la_visita():
+    d = t59.Datos()
+    avisos = RepositorioAvisosMemoria(d.repo)
+    e = Escena(d, avisos)
+    actualizacion = Actualizacion(
+        id=9,
+        tipo=TipoActualizacion.BOTON,
+        chat_id=CHAT,
+        desde=CHAT,
+        id_callback="x" * 80,  # responder_boton lo rechaza
+        dato=e.dato(AccionBoton.FOUND),
+    )
+    e.bot.procesar([actualizacion], t59.T + t59.MIN)
+    assert len(_filas_visita(d)) == 1
+    assert e.emisor.respuestas == []
+
+
+def test_guardar_visita_del_bot_en_memoria_rechaza_un_producto_nuevo():
+    d = t59.Datos()
+    avisos = RepositorioAvisosMemoria(d.repo)
+    e = Escena(d, avisos, aviso=False)
+    carga, visita = e.bot._botones._captura(  # noqa: SLF001
+        DatoBoton(AccionBoton.FOUND, e.b1), SUCURSAL_PRUEBA, t59.T + t59.MIN
+    )
+    evento = EventoBot(1, t59.T + t59.MIN, True, TipoActualizacion.BOTON)
+    con_producto = dataclasses.replace(
+        visita, producto=t59.Producto(UUID(int=5), t59.T, "M", "X"), id_producto=UUID(int=5)
+    )
+    with pytest.raises(ValueError):
+        avisos.guardar_visita_del_bot(evento, carga, con_producto)
