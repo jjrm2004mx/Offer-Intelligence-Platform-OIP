@@ -15,7 +15,7 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-16.2"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
+version: "2026-12-16.3"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
 schemaVersion: "3"                    # [a-adquisicion design.md §8] "3" = esquema "2" + acquisition y consulta responsable por comercio
 
 general:                              # PAR-01
@@ -324,7 +324,7 @@ records:                              # PAR-16 [RN-007 §4.1, §11; RN-017 §4; 
 
 acquisition:                          # PAR-17 [RN-010 v3; a-adquisicion design.md §4 y §8; CTR-23]
   phase: 1                            # [DEC-348] fase 1: el Worker en la PC de Jesús con la IP de casa; 2 = VPS
-  authorized_host: null               # [DEC-349 3] nombre del equipo autorizado (fase 1) o IP pública del VPS (fase 2); null = el Worker no arranca
+  authorized_host: HTIJROSALESJJ      # [DEC-349 3] nombre del equipo autorizado (fase 1: la PC de Jesús) o IP pública del VPS (fase 2); null = el Worker no arranca
   rate: {per_minute: 6, delay_s: [10, 15], concurrent: 1, timeout_s: {http: 30, browser: 60}}   # [RN-010 v3 §4.1]
   cache_hours: {automatic: 6, request: 1}      # [RN-010 v3 §4.2] la re-consulta nunca usa caché
   retry_minutes: [1, 5, 15]           # [RN-010 v3 §4.3] reintentos de un error temporal; después FALLIDO

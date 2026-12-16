@@ -70,7 +70,7 @@ def test_la_configuracion_real_es_3_con_todos_los_comercios_apagados():
     contenido = cfg.contenido
     assert contenido.general.rn_versions["RN-010"] == 3
     assert contenido.acquisition.phase == 1
-    assert contenido.acquisition.authorized_host is None
+    assert contenido.acquisition.authorized_host == "HTIJROSALESJJ"
     assert all(not c.active and not c.stealth for c in contenido.retailers.values())
     assert contenido.retailers["homedepot"].access_mode is ModoAcceso.BROWSER
     assert contenido.retailers["amazon"].access_mode is ModoAcceso.BROWSER
