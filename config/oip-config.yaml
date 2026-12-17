@@ -15,7 +15,7 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-17.1"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
+version: "2026-12-17.2"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
 schemaVersion: "3"                    # [a-adquisicion design.md §8] "3" = esquema "2" + acquisition y consulta responsable por comercio
 
 general:                              # PAR-01
@@ -51,7 +51,7 @@ retailers:                            # PAR-02 [arquitectura v2.2 C-30; DEC-132]
   # browser_stealth); stealth siempre false sin stealth_g5 {date, reason}. Todos empiezan apagados:
   # Jesús activa Home Depot tras la PoC-A (T68) y Amazon tras revisar sus términos (R-A2).
   homedepot: {chain: homedepot, domains: [homedepot.com], amazon_listing: false,
-              active: false, terms_reviewed_on: null, robots_exception: null, access_mode: browser, stealth: false}   # [design.md §8]
+              active: true, terms_reviewed_on: 2026-12-16, robots_exception: null, access_mode: api, stealth: false}   # [design.md §8] [JESÚS 2026-12-16] G5: seguimiento por SerpApi (DEC-355)
   walmart: {chain: walmart, domains: [walmart.com], amazon_listing: false,
             active: false, terms_reviewed_on: null, robots_exception: null, access_mode: http, stealth: false}       # fuera del 1.er cambio de A (DEC-347)
   target: {chain: target, domains: [target.com], amazon_listing: false,
