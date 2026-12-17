@@ -275,6 +275,10 @@ class ModoAcceso(StrEnum):
     """Escalón de la escalera de acceso (arquitectura ADR-016)."""
 
     API_FEED = "api_feed"
+    #: Servicio de terceros que trae la ficha por ID (SerpApi en Home Depot, DEC-355; T77). No
+    #: sale de la IP de casa hacia el comercio: sus consultas no cuentan en la tasa de bloqueo,
+    #: el tope diario ni el horario de la fase 1 (RN-010 v4 §4.6).
+    API = "api"
     HTTP = "http"
     BROWSER = "browser"
     BROWSER_STEALTH = "browser_stealth"
@@ -917,11 +921,30 @@ class Fase1(_Seccion):
     hours: Annotated[Texto, AfterValidator(_horario_valido)]
 
 
+def _sin_repetidas(valores: tuple[Any, ...]) -> tuple[Any, ...]:
+    if len(set(valores)) != len(valores):
+        raise ValueError("los valores no deben repetirse")
+    return valores
+
+
+class SeguimientoExterno(_Seccion):
+    """Seguimiento por ID con un servicio de terceros (DEC-355, design.md §13.5; T77): hoy solo
+    ``serpapi``, un tope de ``TRACK`` por día calendario de ``general.timezone`` y las tiendas
+    (``storeCode``) de cada ``TRACK`` (una búsqueda por producto y tienda)."""
+
+    via: Literal["serpapi"]
+    daily_cap: EnteroPositivo
+    store_codes: Annotated[_tupla(Codigo), Field(min_length=1), AfterValidator(_sin_repetidas)]
+
+
 class Seguimiento(_Seccion):
-    """Seguimiento de publicaciones (REQ §3.1 punto 2; DEC-349 punto 12)."""
+    """Seguimiento de publicaciones (REQ §3.1 punto 2; DEC-349 punto 12). ``sources``
+    (opcional, DEC-355; T77): por comercio, el seguimiento por un servicio de terceros
+    (``SeguimientoExterno``), que reemplaza al seguimiento por URL de ese comercio."""
 
     every_hours: EnteroPositivo
     max_listings: EnteroPositivo
+    sources: _tabla(Codigo, SeguimientoExterno) | None = None
 
 
 class FichaAmazonAdquisicion(_Seccion):
@@ -933,20 +956,20 @@ _URL_HTTPS = re.compile(r"^https://([a-z0-9.-]+)(?:/[^\s]*)?$")
 UrlHttps = Annotated[str, Strict(), Field(max_length=2048, pattern=_URL_HTTPS.pattern)]
 
 
-def _sin_repetidas(valores: tuple[Any, ...]) -> tuple[Any, ...]:
-    if len(set(valores)) != len(valores):
-        raise ValueError("los valores no deben repetirse")
-    return valores
-
-
 class Descubrimiento(_Seccion):
     """Descubrimiento de un comercio (CMP-63; design.md §5): categorías, descuento mínimo del
-    filtro previo del Worker y URLs de liquidación y ofertas por categoría (las fija la
-    PoC-A)."""
+    filtro previo y URLs de liquidación y ofertas por categoría (las fija la PoC-A).
+
+    ``source: external`` (DEC-355, design.md §13.5; T77): las páginas las recorre una fuente
+    externa (la tarea de Claude in Chrome de Jesús en la fase 1) y llegan por
+    ``POST /v1/descubrimientos``; el planificador **no** crea ``DISCOVER`` para el comercio y
+    el filtro previo lo aplica el Core al recibirlas. Ausente, el Worker descubre (T69 directo,
+    en espera)."""
 
     categories: Annotated[_tupla(Categoria), Field(min_length=1), AfterValidator(_sin_repetidas)]
     prefilter_min_discount_pct: Porcentaje
     urls: _tabla(Categoria, Annotated[_tupla(UrlHttps), Field(min_length=1)])
+    source: Literal["external"] | None = None
 
 
 class Adquisicion(_Seccion):
@@ -1106,6 +1129,28 @@ class Configuracion(_Seccion):
                                 "la URL no es de los domains del comercio",
                             )
                         )
+        externos = adquisicion.tracking.sources or {}
+        for codigo, externo in externos.items():
+            ruta = f"acquisition.tracking.sources.{codigo}"
+            comercio = self.retailers.get(codigo)
+            if comercio is None:
+                errores.append((ruta, "comercio desconocido"))
+                continue
+            if comercio.amazon_listing:
+                errores.append((ruta, "la ficha de Amazon no se sigue por un servicio externo"))
+            if comercio.active and comercio.access_mode is not ModoAcceso.API:
+                # Sin "api", el Worker consultaría el comercio directo con la IP de casa.
+                errores.append(
+                    (f"retailers.{codigo}.access_mode", f"{externo.via} exige access_mode: api")
+                )
+        for codigo, comercio in self.retailers.items():
+            if comercio.access_mode is ModoAcceso.API and codigo not in externos:
+                errores.append(
+                    (
+                        f"retailers.{codigo}.access_mode",
+                        "access_mode: api exige acquisition.tracking.sources del comercio",
+                    )
+                )
         if adquisicion.phase == 1:
             for codigo, comercio in self.retailers.items():
                 if comercio.stealth:

@@ -20,12 +20,19 @@ from oip.persistencia.adquisicion.protocolo import (
     ClaseAvisoAdquisicion,
     ConsultaRegistrada,
     Latido,
+    PaginaDescubierta,
+    ProductoDescubierto,
     Recibo,
 )
 from oip.persistencia.repositorios._columnas import Fila, normalizar
 
 __all__ = [
+    "COLUMNAS_ULTIMA_VISTA",
     "aviso_de_fila",
+    "fila_pagina",
+    "fila_producto",
+    "otra_vista",
+    "pagina_de_fila",
     "consulta_de_fila",
     "fila_aviso",
     "fila_consulta",
@@ -72,6 +79,7 @@ def fila_trabajo(t: Trabajo) -> Fila:
             "taken_at": t.tomado_en,
             "deadline_at": t.plazo,
             "created_at": t.creado_en,
+            "category": t.categoria,
         },
     )
 
@@ -89,6 +97,7 @@ def trabajo_de_fila(f: Mapping[str, Any]) -> Trabajo:
         siguiente_intento_en=f["next_attempt_at"],
         tomado_en=f["taken_at"],
         plazo=f["deadline_at"],
+        categoria=f["category"],
     )
 
 
@@ -99,7 +108,7 @@ def fila_consulta(c: ConsultaRegistrada) -> Fila:
         tablas.crawl_log,
         {
             "id": c.id,
-            "crawl_job_id": id_de_trabajo(c.trabajo),
+            "crawl_job_id": None if c.trabajo is None else id_de_trabajo(c.trabajo),
             "retailer": c.comercio,
             "at": c.instante,
             "outcome": Resultado(c.resultado),
@@ -161,6 +170,7 @@ def fila_aviso(a: AvisoAdquisicion) -> Fila:
             "blocked": a.bloqueadas,
             "total": a.total,
             "alert_id": a.aviso,
+            "reason": a.motivo,
         },
     )
 
@@ -176,6 +186,7 @@ def aviso_de_fila(f: Mapping[str, Any]) -> AvisoAdquisicion:
         bloqueadas=f["blocked"],
         total=f["total"],
         aviso=f["alert_id"],
+        motivo=f["reason"],
     )
 
 
@@ -215,6 +226,119 @@ def recibo_de_fila(f: Mapping[str, Any]) -> Recibo:
         carga=f["load_run_id"],
         motivo_rechazo=f["rejected_reason"],
     )
+
+
+_SEP_RECHAZO = "|"
+
+
+def fila_pagina(p: PaginaDescubierta) -> Fila:
+    if not isinstance(p, PaginaDescubierta):
+        raise TypeError("pagina: se esperaba una PaginaDescubierta")
+    for item, motivo in p.rechazados:
+        if _SEP_RECHAZO in item or _SEP_RECHAZO in motivo:
+            raise ValueError("discovery_page.rejected: el itemId y el motivo van sin '|'")
+    return normalizar(
+        tablas.discovery_page,
+        {
+            "id": p.id,
+            "idempotency_key": p.clave_idempotencia,
+            "retailer": p.comercio,
+            "source": p.fuente,
+            "category": p.categoria,
+            "oip_category": p.categoria_oip,
+            "url": p.url,
+            "nao": p.nao,
+            "store_code": p.tienda,
+            "seen_at": p.visto_en,
+            "state": p.estado,
+            "reason": p.motivo,
+            "received_at": p.recibida_en,
+            "accepted": p.aceptados,
+            "new_items": p.nuevos,
+            "to_track": p.a_track,
+            "rejected": [f"{i}{_SEP_RECHAZO}{m}" for i, m in p.rechazados],
+        },
+    )
+
+
+def pagina_de_fila(f: Mapping[str, Any]) -> PaginaDescubierta:
+    return PaginaDescubierta(
+        id=f["id"],
+        clave_idempotencia=f["idempotency_key"],
+        comercio=f["retailer"],
+        fuente=f["source"],
+        categoria=f["category"],
+        categoria_oip=f["oip_category"],
+        url=f["url"],
+        nao=f["nao"],
+        tienda=f["store_code"],
+        visto_en=f["seen_at"],
+        estado=f["state"],
+        motivo=f["reason"],
+        recibida_en=f["received_at"],
+        aceptados=f["accepted"],
+        nuevos=f["new_items"],
+        a_track=f["to_track"],
+        rechazados=tuple(
+            tuple(r.split(_SEP_RECHAZO, 1))  # type: ignore[misc]
+            for r in f["rejected"]
+        ),
+    )
+
+
+def fila_producto(p: ProductoDescubierto) -> Fila:
+    """La fila de TAB-29 de un producto visto **por primera vez** (una vez visto, sin
+    publicación)."""
+    if not isinstance(p, ProductoDescubierto):
+        raise TypeError("producto: se esperaba un ProductoDescubierto")
+    return normalizar(
+        tablas.discovered_item,
+        {
+            "retailer": p.comercio,
+            "item_id": p.item_id,
+            "store_code": p.tienda,
+            "url": p.url,
+            "model": p.modelo,
+            "name": p.nombre,
+            "price_was": p.precio_anterior,
+            "price_current": p.precio_actual,
+            "category": p.categoria,
+            "oip_category": p.categoria_oip,
+            "passes_prefilter": p.pasa_filtro,
+            "first_seen_at": p.visto_en,
+            "last_seen_at": p.visto_en,
+            "times_seen": 1,
+            "last_page_id": p.pagina,
+            "listing_id": None,
+        },
+    )
+
+
+#: Columnas de TAB-29 que cambian con la vista más reciente de un producto.
+COLUMNAS_ULTIMA_VISTA = (
+    "url",
+    "model",
+    "name",
+    "price_was",
+    "price_current",
+    "category",
+    "oip_category",
+    "passes_prefilter",
+    "last_page_id",
+)
+
+
+def otra_vista(previa: Mapping[str, Any], nueva: Fila) -> Fila:
+    """La fila de TAB-29 tras otra vista (``nueva`` sale de ``fila_producto``): una vez más,
+    la primera y la última vez y, si esta vista es la más reciente, sus datos."""
+    fila = dict(previa)
+    fila["times_seen"] = previa["times_seen"] + 1
+    fila["first_seen_at"] = min(previa["first_seen_at"], nueva["first_seen_at"])
+    if nueva["last_seen_at"] >= previa["last_seen_at"]:
+        fila["last_seen_at"] = nueva["last_seen_at"]
+        for columna in COLUMNAS_ULTIMA_VISTA:
+            fila[columna] = nueva[columna]
+    return fila
 
 
 def utc(instante: dt.datetime) -> dt.datetime:

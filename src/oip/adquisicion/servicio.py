@@ -219,7 +219,15 @@ class ServicioAdquisicion:
             if p.comercio in self._cfg.retailers
             and url_del_comercio(p.url, self._cfg.retailers[p.comercio].domains)
         )
-        return Catalogo(publicaciones=aceptadas, productos=catalogo.productos)
+        descubiertos = tuple(
+            d
+            for d in catalogo.descubiertos
+            if d.comercio in self._cfg.retailers
+            and url_del_comercio(d.url, self._cfg.retailers[d.comercio].domains)
+        )
+        return Catalogo(
+            publicaciones=aceptadas, productos=catalogo.productos, descubiertos=descubiertos
+        )
 
     # --- El ciclo -----------------------------------------------------------------------
 
@@ -260,6 +268,7 @@ class ServicioAdquisicion:
                 estado=EstadoTrabajo.PENDIENTE,
                 creado_en=ahora,
                 sucursal=n.sucursal,
+                categoria=n.categoria,
             )
             for n in nuevos
         )

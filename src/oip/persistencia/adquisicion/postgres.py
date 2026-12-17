@@ -15,18 +15,25 @@ ordenan con ``COLLATE "C"`` para que el orden sea el mismo que en memoria.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Sequence
 from typing import Any, TypeVar
 from uuid import UUID
 
-from sqlalchemy import Connection, Engine, Table, func, select
+from sqlalchemy import Connection, Engine, Table, case, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from oip.adquisicion.pausas import Consulta, Pausa
-from oip.adquisicion.planificador import Catalogo, Trabajo
+from oip.adquisicion.planificador import Catalogo, DescubiertoPendiente, Trabajo
 from oip.adquisicion.reintentos import SiguienteIntento
-from oip.adquisicion.tipos import CODIGOS_SIN_CONSULTA, EstadoTrabajo
+from oip.adquisicion.tipos import (
+    CODIGOS_SIN_CONSULTA,
+    MODOS_SIN_TASA,
+    EstadoTrabajo,
+    TipoTrabajo,
+)
+from oip.catalogos import Resultado as ResultadoEvaluacion
+from oip.entradas.validacion import url_canonica
 from oip.persistencia import tablas as tablas_b
 from oip.persistencia.adquisicion import _catalogo, _filas, tablas
 from oip.persistencia.adquisicion.protocolo import (
@@ -34,11 +41,14 @@ from oip.persistencia.adquisicion.protocolo import (
     ClaseAvisoAdquisicion,
     ConsultaRegistrada,
     Latido,
+    PaginaDescubierta,
+    ProductoDescubierto,
     Recibo,
 )
 from oip.persistencia.repositorios import ErrorRepositorio
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
 from oip.persistencia.repositorios.conexion import traducir_error
+from oip.persistencia.vigente import consulta_vigentes
 
 __all__ = ["RepositorioAdquisicionPostgres"]
 
@@ -46,6 +56,7 @@ T = TypeVar("T")
 
 _J, _L, _P = tablas.crawl_job, tablas.crawl_log, tablas.retailer_pause
 _N, _R, _H = tablas.acquisition_notice, tablas.worker_receipt, tablas.worker_heartbeat
+_DP, _DI = tablas.discovery_page, tablas.discovered_item
 
 _ABIERTOS = (
     EstadoTrabajo.PENDIENTE.value,
@@ -217,6 +228,7 @@ class RepositorioAdquisicionPostgres:
                 _L.c.at >= inicio,
                 _L.c.at <= fin,
                 _L.c.error_code.is_(None) | _L.c.error_code.not_in(sorted(CODIGOS_SIN_CONSULTA)),
+                _L.c.access_mode.is_(None) | _L.c.access_mode.not_in(sorted(MODOS_SIN_TASA)),
                 orden=(_L.c.at, _L.c.id),
             )
         )
@@ -297,6 +309,144 @@ class RepositorioAdquisicionPostgres:
         )
         return tuple(_filas.recibo_de_fila(f) for f in filas)
 
+    # --- Descubiertos ---------------------------------------------------------------------
+
+    def guardar_descubrimiento(
+        self,
+        pagina: PaginaDescubierta,
+        productos: Sequence[ProductoDescubierto],
+        *,
+        consulta: ConsultaRegistrada | None = None,
+        aviso: AvisoAdquisicion | None = None,
+    ) -> bool:
+        fila_pagina = _filas.fila_pagina(pagina)
+        nuevas = [_filas.fila_producto(p) for p in productos]
+        fila_log = None if consulta is None else _filas.fila_consulta(consulta)
+        fila_aviso = None if aviso is None else _filas.fila_aviso(aviso)
+
+        def tx(c: Connection) -> bool:
+            insertada = c.execute(
+                pg_insert(_DP)
+                .values(**fila_pagina)
+                .on_conflict_do_nothing(index_elements=["idempotency_key"])
+                .returning(_DP.c.id)
+            ).first()
+            if insertada is None:
+                return False
+            for nueva in nuevas:
+                consulta_ = pg_insert(_DI).values(**nueva)
+                e = consulta_.excluded
+                mas_reciente = e.last_seen_at >= _DI.c.last_seen_at
+                cambios: dict[str, Any] = {
+                    "times_seen": _DI.c.times_seen + 1,
+                    "first_seen_at": func.least(_DI.c.first_seen_at, e.first_seen_at),
+                    "last_seen_at": func.greatest(_DI.c.last_seen_at, e.last_seen_at),
+                }
+                for columna in _filas.COLUMNAS_ULTIMA_VISTA:
+                    cambios[columna] = case((mas_reciente, e[columna]), else_=_DI.c[columna])
+                c.execute(
+                    consulta_.on_conflict_do_update(
+                        index_elements=["retailer", "item_id", "store_code"], set_=cambios
+                    )
+                )
+            if fila_log is not None:
+                c.execute(_L.insert().values(**fila_log))
+            if fila_aviso is not None:
+                c.execute(_N.insert().values(**fila_aviso))
+            return True
+
+        return self._correr(tx)
+
+    def pagina_descubierta(self, clave: str) -> PaginaDescubierta | None:
+        exigir_tipo(clave, str, "clave")
+        filas = self._correr(lambda c: _leer(c, _DP, _DP.c.idempotency_key == clave))
+        return _filas.pagina_de_fila(filas[0]) if filas else None
+
+    def descubiertos_ya_vistos(self, comercio: str, tienda: str, items: Iterable[str]) -> int:
+        exigir_tipo(comercio, str, "comercio")
+        exigir_tipo(tienda, str, "tienda")
+        unicos = sorted(set(items))
+        if not unicos:
+            return 0
+        return self._correr(
+            lambda c: c.execute(
+                select(func.count())
+                .select_from(_DI)
+                .where(
+                    _DI.c.retailer == comercio,
+                    _DI.c.store_code == tienda,
+                    _DI.c.item_id.in_(unicos),
+                )
+            ).scalar_one()
+        )
+
+    def descubiertos_pendientes(self) -> tuple[DescubiertoPendiente, ...]:
+        def tx(c: Connection) -> tuple[list[Fila], list[Fila]]:
+            descubiertos = _leer(
+                c,
+                _DI,
+                _DI.c.passes_prefilter.is_(True),
+                _DI.c.oip_category.is_not(None),
+                _DI.c.listing_id.is_(None),
+            )
+            hechos = [
+                dict(r._mapping)
+                for r in c.execute(
+                    select(_J.c.retailer, _J.c.target, _J.c.kind, _J.c.state)
+                    .where(
+                        _J.c.kind == TipoTrabajo.TRACK.value,
+                        _J.c.state == EstadoTrabajo.HECHO.value,
+                        _J.c.target.in_(select(_DI.c.url).where(_DI.c.listing_id.is_(None))),
+                    )
+                    .distinct()
+                )
+            ]
+            return descubiertos, hechos
+
+        descubiertos, hechos = self._correr(tx)
+        return _catalogo.pendientes(descubiertos, hechos)
+
+    def enlazar_descubiertos(self, comercio: str) -> int:
+        exigir_tipo(comercio, str, "comercio")
+        li = tablas_b.listing
+
+        def tx(c: Connection) -> int:
+            sueltos = c.execute(
+                select(_DI.c.item_id, _DI.c.store_code, _DI.c.url).where(
+                    _DI.c.retailer == comercio, _DI.c.listing_id.is_(None)
+                )
+            ).all()
+            if not sueltos:
+                return 0
+            # La publicación guarda la URL canónica de B (`url_canonica`: sin "www.");
+            # lo descubierto guarda la del comercio. Se comparan canonizadas.
+            publicaciones = {
+                (f.canonical_url, f.store_code): f.id
+                for f in c.execute(
+                    select(li.c.id, li.c.canonical_url, li.c.store_code).where(
+                        li.c.retailer_code == comercio
+                    )
+                )
+            }
+            ligadas = 0
+            for item, tienda, url in sueltos:
+                publicacion = publicaciones.get((url_canonica(url), tienda))
+                if publicacion is None:
+                    continue
+                ligadas += c.execute(
+                    _DI.update()
+                    .where(
+                        _DI.c.retailer == comercio,
+                        _DI.c.item_id == item,
+                        _DI.c.store_code == tienda,
+                        _DI.c.listing_id.is_(None),
+                    )
+                    .values(listing_id=publicacion)
+                ).rowcount
+            return ligadas
+
+        return self._correr(tx)
+
     # --- Parte B ------------------------------------------------------------------------
 
     def catalogo(self, ahora: dt.datetime) -> Catalogo:
@@ -304,12 +454,13 @@ class RepositorioAdquisicionPostgres:
         li, po = tablas_b.listing, tablas_b.price_observation
         al = tablas_b.amazon_listing_observation
 
-        def tx(c: Connection) -> tuple[list[Fila], list[Fila], list[Fila]]:
+        def tx(c: Connection) -> tuple[Any, ...]:
             publicaciones = [
                 dict(r._mapping)
                 for r in c.execute(
                     select(
                         li.c.id,
+                        li.c.product_id,
                         li.c.retailer_code,
                         li.c.canonical_url,
                         li.c.store_code,
@@ -338,7 +489,28 @@ class RepositorioAdquisicionPostgres:
                     .group_by(al.c.product_id)
                 )
             ]
-            return publicaciones, precios, fichas
+            e = tablas_b.evaluation
+            abiertas = set(
+                c.execute(
+                    select(e.c.listing_id).where(
+                        e.c.id.in_(
+                            consulta_vigentes(
+                                limite, resultados={ResultadoEvaluacion.NIVEL_ASIGNADO}
+                            ).order_by(None)
+                        )
+                    )
+                ).scalars()
+            )
+            pr = tablas_b.product
+            categorias = {r.id: r.category for r in c.execute(select(pr.c.id, pr.c.category))}
+            return publicaciones, precios, fichas, abiertas, categorias
 
-        publicaciones, precios, fichas = self._correr(tx)
-        return _catalogo.armar(publicaciones, precios, fichas)
+        publicaciones, precios, fichas, abiertas, categorias = self._correr(tx)
+        return _catalogo.armar(
+            publicaciones,
+            precios,
+            fichas,
+            categorias=categorias,
+            abiertas=abiertas,
+            descubiertos=self.descubiertos_pendientes(),
+        )

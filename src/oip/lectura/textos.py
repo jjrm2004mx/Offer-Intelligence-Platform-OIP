@@ -35,7 +35,9 @@ __all__ = [
     "ESTADO_VACIO_OPORTUNIDADES",
     "NO_SE_PUDO_CONFIRMAR",
     "QUE_HACER_TIENDA",
+    "SEGUIMIENTO_DESCUBIERTO",
     "SIN_AVISOS_DE_TIENDA",
+    "SIN_DESCUBIERTOS",
     "SIN_ESPERAS",
     "SIN_TIENDAS",
     "SIN_VIAJES",
@@ -270,8 +272,21 @@ TITULOS = MappingProxyType(
         "detalle": "Cómo se evaluó",
         "viajes": "Viajes",
         "tiendas": "Tiendas",
+        "descubiertos": "Descubiertos",
     }
 )
+
+#: Seguimiento de un producto descubierto (TAB-29; DEC-355, T77), en el orden de la lista.
+SEGUIMIENTO_DESCUBIERTO = MappingProxyType(
+    {
+        "CON_OBSERVACION": "Con observación",
+        "EN_SEGUIMIENTO": "En seguimiento",
+        "PASA_FILTRO": "Pasa el filtro previo",
+        "NO_PASA": "No pasa el filtro previo",
+        "SIN_CATEGORIA": "Sin categoría de OIP: no se evalúa",
+    }
+)
+SIN_DESCUBIERTOS = "Sin productos descubiertos todavía"
 
 #: Qué hacer con un aviso de tienda (TAB-19; design.md §8; C14).
 QUE_HACER_TIENDA = MappingProxyType(

@@ -87,6 +87,7 @@ def test_la_navegacion_va_en_el_orden_del_mapa(cliente):
         "Artículos",
         "Viajes",
         "Tiendas",
+        "Descubiertos",
         "Revisión manual",
         "Cargas",
     ]

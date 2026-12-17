@@ -19,6 +19,7 @@ __all__ = [
     "AvisoNoEntregado",
     "CanalLeido",
     "CapturasArticulo",
+    "DescubiertoLeido",
     "ComparableLeido",
     "DemandaLeida",
     "DetalleArticulo",
@@ -412,6 +413,29 @@ class AvisoDeTiendaLeido:
     levantado: Momento
     enviado: bool
     que_hacer: str
+
+
+@dataclass(frozen=True, slots=True)
+class DescubiertoLeido:
+    """Un producto del catálogo de descubiertos (TAB-29; DEC-355, T77): lo último que se vio en
+    su página de ofertas, el descuento anunciado (sin redondear, mostrado con 1 decimal) y en
+    qué va su seguimiento (``textos.SEGUIMIENTO_DESCUBIERTO``)."""
+
+    comercio: Codigo
+    tienda: str
+    categoria: str  # la clave de la página (descubrimiento.toml)
+    categoria_oip: Codigo | None
+    item_id: str
+    nombre: str
+    modelo: str | None
+    precio_anterior: Monto | None
+    precio_actual: Monto
+    descuento: Porcentaje | None
+    visto: Momento
+    primera_vez: Momento
+    veces: int
+    seguimiento: Codigo
+    url: str
 
 
 # --- Artículos (T47) -------------------------------------------------------------------------

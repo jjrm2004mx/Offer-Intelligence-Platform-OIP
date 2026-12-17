@@ -415,7 +415,7 @@ def test_la_pausa_y_su_aviso_van_en_una_transaccion(repo):
     [
         (
             AvisoAdquisicion(U(1), ClaseAvisoAdquisicion.WORKER_CAIDO, T0, HD),
-            "ck_acquisition_notice_comercio_solo_pausa",
+            "ck_acquisition_notice_comercio_pausa_o_alto",  # T77: también DESCUBRIMIENTO_ALTO
         ),
         (
             AvisoAdquisicion(U(1), ClaseAvisoAdquisicion.PAUSA, T0, HD),

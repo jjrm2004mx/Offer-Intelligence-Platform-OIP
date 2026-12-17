@@ -31,6 +31,16 @@ y en PostgreSQL. Reglas (design.md §3 y §9; DEC-248, DEC-349 10):
   (``CODIGOS_SIN_CONSULTA``) solo puede venir con ``ERROR``.
 - La carga va **antes** de cerrar el trabajo: si la base falla a la mitad, el trabajo sigue
   abierto, el Worker reintenta y el cargador reconoce lo ya guardado por su clave.
+- **Descubrimientos** (``POST /v1/descubrimientos``; DEC-355, CTR-35, T77): el documento se
+  lee con ``descubrimientos.leer_documento`` y se guarda en TAB-28 y TAB-29 con el filtro previo
+  (A7) en una transacción. Repetido (misma ``idempotencyKey``) → la misma respuesta, sin volver
+  a contar. Un ``ALTO`` deja su fila en la bitácora (``BLOQUEADA``, ``access_mode`` =
+  ``navegador``, sin trabajo) y un aviso 🛑 ``DESCUBRIMIENTO_ALTO``; **no** abre pausa del
+  comercio. Los ``TRACK`` los crea el planificador en su siguiente vuelta (``aTrack`` cuenta los
+  productos de la página que pasaron el filtro previo).
+- Un ``TRACK`` por SerpApi sale con ``prefilter.categories = [<category>]``: de ahí toma el
+  Worker la ``category`` de la observación (acuerdo con T69). Tras cargar sus observaciones, los
+  descubiertos de su comercio se enlazan con su publicación (TAB-29 → TAB-04).
 - ``candidates`` se valida (URLs ``https`` de los ``domains`` del comercio) y no se guarda:
   el seguimiento sale de las publicaciones que ya cargó la parte B (precisión para T69).
 
@@ -53,7 +63,9 @@ from oip.adquisicion.planificador import Trabajo
 from oip.adquisicion.servicio import ServicioAdquisicion, url_del_comercio
 from oip.adquisicion.tipos import (
     CODIGOS_SIN_CONSULTA,
+    EstadoPagina,
     EstadoTrabajo,
+    FuenteDescubrimiento,
     Resultado,
     TipoTrabajo,
     a_utc,
@@ -62,7 +74,15 @@ from oip.configuracion import Configuracion, ModoAcceso
 from oip.entradas._archivos import CAMPO_TIPO, Renglon
 from oip.entradas.cargador import cargar_renglones, clave_idempotencia
 from oip.entradas.contrato import leer_observacion
-from oip.persistencia.adquisicion.protocolo import Recibo, RepositorioAdquisicion
+from oip.persistencia.adquisicion.protocolo import (
+    AvisoAdquisicion,
+    ClaseAvisoAdquisicion,
+    ConsultaRegistrada,
+    PaginaDescubierta,
+    ProductoDescubierto,
+    Recibo,
+    RepositorioAdquisicion,
+)
 from oip.persistencia.repositorios import ErrorDeIntegridad, Repositorio
 
 __all__ = [
@@ -245,8 +265,17 @@ class RecepcionIngesta:
         comercio = self._cfg.retailers.get(t.comercio)
         modo = None if comercio is None or comercio.access_mode is None else comercio.access_mode
         prefiltro: dict[str, Any] | None = None
-        if t.tipo is TipoTrabajo.DISCOVER:
-            descubrimiento = self._cfg.acquisition.discovery.get(t.comercio)  # type: ignore[union-attr]
+        descubrimiento = self._cfg.acquisition.discovery.get(t.comercio)  # type: ignore[union-attr]
+        if t.categoria is not None:
+            # TRACK por SerpApi (T77): el Worker toma de aquí la category de la observación.
+            prefiltro = {
+                "minDiscountPct": None
+                if descubrimiento is None
+                else _numero(descubrimiento.prefilter_min_discount_pct),
+                "brands": None,
+                "categories": [t.categoria],
+            }
+        elif t.tipo is TipoTrabajo.DISCOVER:
             if descubrimiento is not None:
                 prefiltro = {
                     "minDiscountPct": _numero(descubrimiento.prefilter_min_discount_pct),
@@ -323,6 +352,8 @@ class RecepcionIngesta:
             return self._respuesta(self._adq.recibos(trabajo.id))
 
         recibos = self._cargar(trabajo, observaciones, bytes(cuerpo), ahora)
+        if recibos and trabajo.categoria is not None:
+            self._adq.enlazar_descubiertos(trabajo.comercio)
         self._servicio.registrar_resultado(
             trabajo.id,
             resultado,
@@ -385,6 +416,101 @@ class RecepcionIngesta:
                 pass  # otra entrega del mismo resultado ya lo guardó
             recibos.append(recibo)
         return recibos
+
+    # --- Descubrimientos (T77) ----------------------------------------------------------
+
+    def descubrimientos(self, cuerpo: bytes, ahora: dt.datetime) -> dict[str, Any]:
+        """Guarda una página de ofertas (CTR-35) y devuelve ``{"aceptados", "nuevos",
+        "aTrack", "rejected"}`` (CTR-24, design.md §13.3)."""
+        from oip.ingesta.descubrimientos import leer_documento, pasa_filtro
+
+        ahora = a_utc(ahora, "ahora")
+        documento = leer_documento(leer_json(cuerpo), self._cfg, ahora)
+        previa = self._adq.pagina_descubierta(documento.clave)
+        if previa is not None:
+            return self._respuesta_pagina(previa)
+        validos = [p for p in documento.productos if p.motivo_rechazo is None]
+        id_pagina = self._nuevo_id()
+        productos = [
+            ProductoDescubierto(
+                comercio=documento.comercio,
+                item_id=p.item_id,
+                tienda=documento.tienda,
+                url=p.url,
+                modelo=p.modelo,
+                nombre=p.nombre,
+                precio_anterior=p.precio_anterior,
+                precio_actual=p.precio_actual,
+                categoria=documento.categoria,
+                categoria_oip=None if documento.categoria_oip is None else documento.categoria_oip,
+                visto_en=documento.visto_en,
+                pasa_filtro=pasa_filtro(documento, p, self._cfg),
+                pagina=id_pagina,
+            )
+            for p in validos
+        ]
+        ya_vistos = self._adq.descubiertos_ya_vistos(
+            documento.comercio, documento.tienda, (p.item_id for p in validos)
+        )
+        pagina = PaginaDescubierta(
+            id=id_pagina,
+            clave_idempotencia=documento.clave,
+            comercio=documento.comercio,
+            fuente=documento.fuente.value,
+            categoria=documento.categoria,
+            categoria_oip=None if documento.categoria_oip is None else documento.categoria_oip,
+            url=documento.url,
+            nao=documento.nao,
+            tienda=documento.tienda,
+            visto_en=documento.visto_en,
+            estado=documento.estado.value,
+            motivo=None if documento.motivo is None else documento.motivo.value,
+            recibida_en=ahora,
+            aceptados=len(productos),
+            nuevos=len(productos) - ya_vistos,
+            a_track=sum(1 for p in productos if p.pasa_filtro),
+            rechazados=tuple(
+                (p.item_id, p.motivo_rechazo)
+                for p in documento.productos
+                if p.motivo_rechazo is not None
+            ),
+        )
+        consulta: ConsultaRegistrada | None = None
+        aviso: AvisoAdquisicion | None = None
+        if documento.estado is EstadoPagina.ALTO:
+            if documento.fuente is FuenteDescubrimiento.NAVEGADOR:
+                consulta = ConsultaRegistrada(
+                    id=self._nuevo_id(),
+                    trabajo=None,
+                    comercio=documento.comercio,
+                    instante=a_utc(documento.visto_en, "vistoEn"),
+                    resultado=Resultado.BLOQUEADA,
+                    fase=self._cfg.acquisition.phase,  # type: ignore[union-attr]
+                    modo_acceso=FuenteDescubrimiento.NAVEGADOR.value,
+                    codigo_error=pagina.motivo,
+                )
+            aviso = AvisoAdquisicion(
+                id=self._nuevo_id(),
+                clase=ClaseAvisoAdquisicion.DESCUBRIMIENTO_ALTO,
+                levantado_en=ahora,
+                comercio=documento.comercio,
+                motivo=pagina.motivo,
+            )
+        if not self._adq.guardar_descubrimiento(pagina, productos, consulta=consulta, aviso=aviso):
+            # Otra entrega de la misma página llegó antes: se responde lo que ella guardó.
+            guardada = self._adq.pagina_descubierta(documento.clave)
+            if guardada is not None:
+                return self._respuesta_pagina(guardada)
+        return self._respuesta_pagina(pagina)
+
+    @staticmethod
+    def _respuesta_pagina(pagina: PaginaDescubierta) -> dict[str, Any]:
+        return {
+            "aceptados": pagina.aceptados,
+            "nuevos": pagina.nuevos,
+            "aTrack": pagina.a_track,
+            "rejected": [{"itemId": i, "reason": m} for i, m in pagina.rechazados],
+        }
 
     @staticmethod
     def _respuesta(recibos: list[Recibo] | tuple[Recibo, ...]) -> dict[str, Any]:

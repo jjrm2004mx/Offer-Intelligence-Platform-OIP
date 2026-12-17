@@ -3,6 +3,10 @@
 - **Publicaciones:** cada ``listing`` (por ``first_seen_at`` e ``id``) con el instante de su
   último ``price_observation`` (``None`` si no tiene). El planificador descarta las de un
   comercio de fichas (``amazon_listing``) y aplica el tope de 300.
+  También la ``category`` de su producto y si tiene una oportunidad abierta a ``ahora`` (TAB-12
+  a un instante, CMP-25), para el seguimiento por SerpApi (T77).
+- **Descubiertos pendientes** (T77): los de TAB-29 que pasaron el filtro previo, sin
+  publicación y sin un ``TRACK`` ``HECHO`` de su URL.
 - **Productos confirmados:** cada producto con al menos una observación de precio
   ``identification = confirmed`` (por ``id``), con el instante de su última ficha de Amazon
   (``amazon_listing_observation``; ``None`` si no tiene).
@@ -11,14 +15,55 @@
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 from uuid import UUID
 
-from oip.adquisicion.planificador import Catalogo, ProductoConfirmado, PublicacionSeguida
+from oip.adquisicion.planificador import (
+    Catalogo,
+    DescubiertoPendiente,
+    ProductoConfirmado,
+    PublicacionSeguida,
+)
+from oip.adquisicion.tipos import EstadoTrabajo, TipoTrabajo, descuento_anunciado
 from oip.catalogos import Identificacion
 
-__all__ = ["armar"]
+__all__ = ["armar", "pendientes"]
+
+
+def pendientes(
+    descubiertos: Iterable[Mapping[str, Any]], trabajos: Iterable[Mapping[str, Any]]
+) -> tuple[DescubiertoPendiente, ...]:
+    """Los descubiertos de TAB-29 que pasaron el filtro previo, sin publicación y sin un
+    ``TRACK`` ``HECHO`` (TAB-21) de su comercio y URL: uno por comercio y URL (la vista más
+    reciente), por comercio y URL."""
+    hechos = {
+        (f["retailer"], f["target"])
+        for f in trabajos
+        if f["kind"] == TipoTrabajo.TRACK.value and f["state"] == EstadoTrabajo.HECHO.value
+    }
+    elegidos: dict[tuple[str, str], Mapping[str, Any]] = {}
+    for f in descubiertos:
+        clave = (f["retailer"], f["url"])
+        if (
+            not f["passes_prefilter"]
+            or f["oip_category"] is None
+            or f["listing_id"] is not None
+            or clave in hechos
+        ):
+            continue
+        previo = elegidos.get(clave)
+        if previo is None or f["last_seen_at"] > previo["last_seen_at"]:
+            elegidos[clave] = f
+    return tuple(
+        DescubiertoPendiente(
+            comercio=f["retailer"],
+            url=f["url"],
+            categoria=f["oip_category"],
+            descuento=descuento_anunciado(f["price_was"], f["price_current"]),
+        )
+        for _, f in sorted(elegidos.items())
+    )
 
 
 def _maximo(destino: dict[UUID, dt.datetime], clave: UUID, instante: dt.datetime) -> None:
@@ -31,8 +76,15 @@ def armar(
     publicaciones: Iterable[Mapping[str, Any]],
     precios: Iterable[Mapping[str, Any]],
     fichas: Iterable[Mapping[str, Any]],
+    *,
+    categorias: Mapping[UUID, str | None] | None = None,
+    abiertas: Collection[UUID] = (),
+    descubiertos: tuple[DescubiertoPendiente, ...] = (),
 ) -> Catalogo:
-    """``publicaciones``, ``precios`` y ``fichas`` ya filtradas a lo que existía a ``ahora``."""
+    """``publicaciones``, ``precios`` y ``fichas`` ya filtradas a lo que existía a ``ahora``;
+    ``categorias`` es la ``category`` de cada producto y ``abiertas``, las publicaciones con
+    oportunidad abierta a ``ahora``."""
+    categorias = categorias or {}
     ultimo_precio: dict[UUID, dt.datetime] = {}
     confirmados: set[UUID] = set()
     for f in precios:
@@ -48,10 +100,12 @@ def armar(
             url=f["canonical_url"],
             ultimo_dato=ultimo_precio.get(f["id"]),
             sucursal=f["store_code"],
+            categoria=categorias.get(f["product_id"]),
+            oportunidad_abierta=f["id"] in abiertas,
         )
         for f in sorted(publicaciones, key=lambda f: (f["first_seen_at"], str(f["id"])))
     )
     productos = tuple(
         ProductoConfirmado(str(p), ultima_ficha.get(p)) for p in sorted(confirmados, key=str)
     )
-    return Catalogo(publicaciones=seguidas, productos=productos)
+    return Catalogo(publicaciones=seguidas, productos=productos, descubiertos=descubiertos)

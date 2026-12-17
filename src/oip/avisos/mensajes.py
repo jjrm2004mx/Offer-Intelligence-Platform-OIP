@@ -367,11 +367,24 @@ class AvisoOperativo:
     total: int | None = None
     hasta: str | None = None
     silencio_min: int | None = None
+    motivo: str | None = None  # DESCUBRIMIENTO_ALTO: el motivo de CTR-35 §3 (T77)
+
+
+#: El motivo de un ``ALTO`` de descubrimiento en palabras (CTR-35 §3; T77).
+MOTIVOS_ALTO = {
+    "CAPTCHA": "la página pidió una prueba de “no soy un robot”",
+    "ACCESO_NEGADO": "la página negó el acceso",
+    "PAGINA_EN_BLANCO": "la página salió en blanco",
+    "ERROR_DE_PAGINA": "la página dio un error",
+    "TIENDA_DISTINTA": "la página mostraba otra tienda",
+    "OTRO": "algo raro en la página",
+}
 
 
 def mensaje_operativo(aviso: AvisoOperativo, *, desarrollo: bool = False) -> str:
     """El 🛑 de un problema operativo de la parte A (guía §10.1): un comercio en pausa por
-    bloqueo, el Worker caído o un latido con una identidad no autorizada. No cuenta en la
+    bloqueo, el Worker caído, un latido con una identidad no autorizada o el descubrimiento
+    detenido por un ``ALTO`` de la fuente externa (DEC-355; T77). No cuenta en la
     ventana. Sin IP, equipo, token ni texto del comercio."""
     if aviso.clase == "PAUSA":
         if aviso.comercio is None or aviso.bloqueadas is None or aviso.total is None:
@@ -393,6 +406,15 @@ def mensaje_operativo(aviso: AvisoOperativo, *, desarrollo: bool = False) -> str
             "🛑 <b>Worker caído</b>",
             f"Sin latido{minutos} y hay trabajos esperando.",
             "No se consulta ningún comercio hasta que vuelva.",
+        ]
+    elif aviso.clase == "DESCUBRIMIENTO_ALTO":
+        if aviso.comercio is None or aviso.motivo not in MOTIVOS_ALTO:
+            raise ValueError("un aviso de descubrimiento detenido necesita el comercio y el motivo")
+        lineas = [
+            f"🛑 <b>Descubrimiento detenido</b>{_SEP}{escape(textos.comercio(aviso.comercio))}",
+            f"Se detuvo al primer bloqueo: {escape(MOTIVOS_ALTO[aviso.motivo])}.",
+            "El seguimiento con SerpApi sigue. Para reanudar: "
+            "<code>oip-worker descubrimiento reanudar --por &lt;nombre&gt;</code>",
         ]
     elif aviso.clase == "IDENTIDAD":
         lineas = [

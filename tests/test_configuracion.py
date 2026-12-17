@@ -388,6 +388,9 @@ _OPCIONALES = {
     "Comercio.access_mode",
     "Comercio.stealth",
     "Comercio.stealth_g5",
+    # DEC-355 (T77): fuente externa de descubrimiento y seguimiento por un servicio externo.
+    "Descubrimiento.source",
+    "Seguimiento.sources",
     "ValoresCategoria.commission",
     "ValoresCategoria.return_rate",
     "ValoresCategoria.main_category_size",

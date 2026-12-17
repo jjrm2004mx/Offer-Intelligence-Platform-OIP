@@ -60,6 +60,7 @@ from oip.lectura.modelos import (
     AvisoNoEntregado,
     CanalLeido,
     CapturasArticulo,
+    DescubiertoLeido,
     DetalleArticulo,
     DetalleCarga,
     DetalleEvaluacion,
@@ -1332,6 +1333,50 @@ class ConsultasLecturaPostgres:
         return _avisos.armar_avisos_de_tienda(
             abiertos, avisos, self._config, al, lambda m: self._momento(m, al)
         )
+
+    # --- Descubiertos (T77) ----------------------------------------------------------------
+
+    def descubiertos(self, al: datetime) -> tuple[DescubiertoLeido, ...]:
+        al = _con_zona(al, "al")
+        from oip.adquisicion.tipos import EstadoTrabajo, TipoTrabajo
+        from oip.persistencia.adquisicion import tablas as tablas_a
+        from oip.persistencia.lectura import _descubiertos
+
+        di, cj = tablas_a.discovered_item, tablas_a.crawl_job
+
+        def tx(c: Connection) -> tuple[list[Fila], list[tuple[str, str, str | None]]]:
+            filas = _filas(
+                c,
+                select(*di.c)
+                .where(di.c.first_seen_at <= al)
+                .order_by(
+                    di.c.retailer.collate("C"),
+                    di.c.category.collate("C"),
+                    di.c.last_seen_at.desc(),
+                    di.c.item_id.collate("C"),
+                )
+                .limit(_descubiertos.MAX_DESCUBIERTOS),
+            )
+            abiertos = [
+                (r.retailer, r.target, r.store_code)
+                for r in c.execute(
+                    select(cj.c.retailer, cj.c.target, cj.c.store_code).where(
+                        cj.c.kind == TipoTrabajo.TRACK.value,
+                        cj.c.state.in_(
+                            (
+                                EstadoTrabajo.PENDIENTE.value,
+                                EstadoTrabajo.TOMADO.value,
+                                EstadoTrabajo.REINTENTO.value,
+                            )
+                        ),
+                        cj.c.created_at <= al,
+                    )
+                )
+            ]
+            return filas, abiertos
+
+        filas, abiertos = self._correr(tx)
+        return _descubiertos.armar(filas, abiertos, lambda m: self._momento(m, al))
 
     # --- Comunes --------------------------------------------------------------------------
 

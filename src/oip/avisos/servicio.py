@@ -1009,6 +1009,7 @@ class Servicio:
             total=aviso.total,
             hasta=hasta,
             silencio_min=None if acquisition is None else acquisition.worker_silence_minutes,
+            motivo=aviso.motivo,
         )
 
     # --- Re-consulta antes de salir (CTR-22) --------------------------------------------

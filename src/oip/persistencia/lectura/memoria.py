@@ -42,6 +42,7 @@ from oip.lectura.modelos import (
     CapturasArticulo,
     ComparableLeido,
     DemandaLeida,
+    DescubiertoLeido,
     DetalleArticulo,
     DetalleCarga,
     DetalleEvaluacion,
@@ -74,7 +75,7 @@ from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.avisos.memoria import RepositorioAvisosMemoria
-from oip.persistencia.lectura import _avisos
+from oip.persistencia.lectura import _avisos, _descubiertos
 from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.repositorios import RegistroRechazo, RepositorioMemoria
 from oip.persistencia.vigente import vigentes_en_memoria
@@ -181,7 +182,9 @@ class ConsultasLecturaMemoria:
     """Implementa ``ConsultasLectura`` leyendo un ``RepositorioMemoria``. ``config`` es la
     configuración activa (PAR-02 da los comercios válidos de los filtros) y ``zona`` la de PAR-01
     (nombre IANA o ``tzinfo``) para el texto de las fechas. ``avisos`` es el repositorio de
-    avisos y viajes (TAB-13 a TAB-19, T60); sin él, no hay viajes ni avisos que leer."""
+    avisos y viajes (TAB-13 a TAB-19, T60); sin él, no hay viajes ni avisos que leer.
+    ``adquisicion`` es el repositorio de la parte A (TAB-21 y TAB-29, T77); sin él, no hay
+    descubiertos que leer."""
 
     def __init__(
         self,
@@ -190,6 +193,7 @@ class ConsultasLecturaMemoria:
         zona: str | tzinfo,
         *,
         avisos: RepositorioAvisosMemoria | None = None,
+        adquisicion: Any = None,
     ) -> None:
         if not isinstance(repo, RepositorioMemoria):
             raise TypeError("repo: se esperaba un RepositorioMemoria")
@@ -197,6 +201,7 @@ class ConsultasLecturaMemoria:
             raise TypeError("avisos: se esperaba un RepositorioAvisosMemoria")
         self._repo = repo
         self._avisos = avisos
+        self._adquisicion = adquisicion
         self._config = config
         self._zona = ZoneInfo(zona) if isinstance(zona, str) else zona
 
@@ -1003,6 +1008,32 @@ class ConsultasLecturaMemoria:
             al,
             lambda m: self._momento(m, al),
         )
+
+    # --- Descubiertos (T77) ----------------------------------------------------------------
+
+    def descubiertos(self, al: datetime) -> tuple[DescubiertoLeido, ...]:
+        al = _con_zona(al, "al")
+        if self._adquisicion is None:
+            return ()
+        from oip.adquisicion.tipos import EstadoTrabajo, TipoTrabajo
+        from oip.persistencia.adquisicion import tablas as tablas_a
+
+        filas = [
+            f for f in self._adquisicion.filas(tablas_a.discovered_item) if f["first_seen_at"] <= al
+        ]
+        abiertos = [
+            (f["retailer"], f["target"], f["store_code"])
+            for f in self._adquisicion.filas(tablas_a.crawl_job)
+            if f["kind"] == TipoTrabajo.TRACK.value
+            and f["state"]
+            in (
+                EstadoTrabajo.PENDIENTE.value,
+                EstadoTrabajo.TOMADO.value,
+                EstadoTrabajo.REINTENTO.value,
+            )
+            and f["created_at"] <= al
+        ]
+        return _descubiertos.armar(filas, abiertos, lambda m: self._momento(m, al))
 
     # --- Comunes --------------------------------------------------------------------------
 
