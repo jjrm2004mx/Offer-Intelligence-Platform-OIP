@@ -11,6 +11,7 @@ from oip.catalogos import Resultado
 from oip.lectura.desglose import desglose
 from oip.lectura.modelos import DetalleEvaluacion
 from oip.web.api import _existe, _uuid
+from oip.web.busqueda import busquedas
 from oip.web.vistas._comun import (
     _consultas,
     _Formulario,
@@ -55,5 +56,8 @@ def detalle(solicitud: Request, id_texto: str) -> Response:
         mezcla=mezcla,
         enlace=enlace_seguro(modelo.enlace_comercio),
         enlace_amazon=enlace_seguro(modelo.enlace_amazon),
+        busquedas=()
+        if rechazada
+        else busquedas(modelo.gtin, modelo.producto, solicitud.app.state.dominio_amazon),
         sufijo=sufijo,
     )

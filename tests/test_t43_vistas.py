@@ -185,12 +185,12 @@ def credenciales():
     return linea_usuario("ana", CLAVE), token, linea_token
 
 
-def _app(consultas, directorio, credenciales, zona=ZONA, **ajustes):
+def _app(consultas, directorio, credenciales, zona=ZONA, dominio_amazon=None, **ajustes):
     secretos_en(directorio, credenciales)
     config = AjustesWeb.desde_entorno({**ENTORNO, **ajustes})
     reloj = lambda: AL  # noqa: E731
     acceso = Acceso.desde_archivos(directorio, config, reloj)
-    return crear_app(consultas, config, acceso, reloj, zona=zona)
+    return crear_app(consultas, config, acceso, reloj, zona=zona, dominio_amazon=dominio_amazon)
 
 
 @pytest.fixture

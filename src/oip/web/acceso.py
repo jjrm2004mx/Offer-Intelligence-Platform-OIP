@@ -39,6 +39,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as ErrorHttp
 
 from oip.web.ajustes import AjustesWeb
+from oip.web.hoja_de_estilos import HOJA_DE_ESTILOS
 
 __all__ = [
     "Acceso",
@@ -393,6 +394,7 @@ async def exigir_acceso(solicitud: Request) -> None:
 _ENTORNO = Environment(
     loader=FileSystemLoader(_PLANTILLAS), autoescape=select_autoescape(["html"]), auto_reload=False
 )
+_ENTORNO.globals["hoja_de_estilos"] = HOJA_DE_ESTILOS
 
 
 def _formulario(mensaje: str | None, estado: int = 200) -> HTMLResponse:

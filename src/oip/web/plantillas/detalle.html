@@ -43,6 +43,11 @@
 <p class="data linea-datos">
 {{ t(d.comercio) }}{% if d.sucursal %} · {{ d.sucursal }}{% endif %} · <strong>{{ t(d.precio) }}</strong>{% if d.observada %} · <span class="relativo" title="{{ d.observada.texto }}">{{ d.observada.relativo }}</span>{% endif %}
 </p>
+{% if busquedas %}
+<p class="enlaces-busqueda" aria-label="Buscar el artículo"><span class="data-xs">Buscar</span>
+{%- for b in busquedas %}<a href="{{ b.href }}" rel="noopener noreferrer" target="_blank">{{ b.sitio }} por {{ b.por }} ↗</a>{% endfor -%}
+</p>
+{% endif %}
 </div>
 {% if enlace or enlace_amazon %}
 <div class="acciones-detalle">

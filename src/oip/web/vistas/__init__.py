@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from oip.lectura import textos
+from oip.web.hoja_de_estilos import HOJA_DE_ESTILOS
 from oip.web.vistas import articulos, cargas, detalle, oportunidades, revision, viajes
 from oip.web.vistas._comun import _ENTORNO, clase_de, texto_de
 
@@ -26,4 +27,6 @@ for modulo in (oportunidades, detalle, articulos, viajes, revision, cargas):
         )
 
 # Las plantillas usan estas funciones por nombre.
-_ENTORNO.globals.update(t=texto_de, clase=clase_de, ausente=textos.AUSENTE)
+_ENTORNO.globals.update(
+    t=texto_de, clase=clase_de, ausente=textos.AUSENTE, hoja_de_estilos=HOJA_DE_ESTILOS
+)

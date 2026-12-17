@@ -152,11 +152,14 @@ def crear_app(
     reloj: Callable[[], datetime],
     *,
     zona: str | None = None,
+    dominio_amazon: str | None = None,
 ) -> FastAPI:
     """Arma la aplicación. Las dependencias se guardan en ``app.state`` para las rutas.
 
     ``zona`` es la zona horaria de PAR-01: con ella las pantallas leen una fecha sola como el
-    inicio o el fin de ese día."""
+    inicio o el fin de ese día. ``dominio_amazon`` es el dominio de la ficha de Amazon de PAR-02
+    (el comercio con ``amazon_listing``): con él las pantallas arman "Buscar en Amazon" (DEC-357);
+    sin él, esas búsquedas no salen."""
     app = FastAPI(
         docs_url=None,
         redoc_url=None,
@@ -169,6 +172,7 @@ def crear_app(
     app.state.acceso = acceso
     app.state.reloj = reloj
     app.state.zona = zona
+    app.state.dominio_amazon = dominio_amazon
     app.add_middleware(_CabecerasDeSeguridad)
     app.add_exception_handler(ErrorHttp, _http)
     app.add_exception_handler(RequestValidationError, _validacion)

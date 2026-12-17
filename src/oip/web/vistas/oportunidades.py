@@ -21,6 +21,7 @@ from oip.lectura.filtros import (
 )
 from oip.lectura.filtros import Pagina as PedidoDePagina
 from oip.web.api import _P_EVALUACIONES
+from oip.web.busqueda import buscar
 from oip.web.vistas._comun import (
     _consultas,
     _es_fragmento,
@@ -144,6 +145,7 @@ class _FilaPantalla:
     elegido_distinto: Any
     enlace_comercio: str | None
     enlace_amazon: str | None
+    buscar: str | None = None
 
 
 def _fila_pantalla(fila: Any) -> _FilaPantalla:
@@ -163,6 +165,7 @@ def _fila_pantalla(fila: Any) -> _FilaPantalla:
         distinto,
         enlace_seguro(fila.enlace_comercio),
         enlace_seguro(getattr(fila, "enlace_amazon", None)),
+        buscar(getattr(fila, "gtin", None), fila.producto),
     )
 
 
