@@ -54,5 +54,6 @@ def detalle(solicitud: Request, id_texto: str) -> Response:
         elegido_visible=modelo.resultado.codigo in _CON_CANAL_ELEGIDO,
         mezcla=mezcla,
         enlace=enlace_seguro(modelo.enlace_comercio),
+        enlace_amazon=enlace_seguro(modelo.enlace_amazon),
         sufijo=sufijo,
     )

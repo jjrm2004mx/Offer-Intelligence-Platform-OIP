@@ -262,11 +262,13 @@ def test_aria_sort_solo_en_la_columna_de_la_primera_clave_del_orden(hacer):
     assert re.findall(r'data-clave="(\w+)" aria-sort="(\w+)"', por_omision) == [
         ("nivel", "ascending")
     ]
-    reciente = cliente.get("/oportunidades", params={"orden": "-evaluada"}).text
-    assert re.findall(r'data-clave="(\w+)" aria-sort="(\w+)"', reciente) == [
-        ("evaluada", "descending")
+    descuento = cliente.get("/oportunidades", params={"orden": "-descuento"}).text
+    assert re.findall(r'data-clave="(\w+)" aria-sort="(\w+)"', descuento) == [
+        ("descuento_real", "descending")
     ]
-    assert "aria-sort" not in cliente.get("/oportunidades", params={"orden": "-ganancia"}).text
+    # Sin columna propia en la pantalla (DEC-356): sin aria-sort.
+    for orden in ("-ganancia", "-evaluada"):
+        assert "aria-sort" not in cliente.get("/oportunidades", params={"orden": orden}).text
 
 
 def test_los_chips_son_casillas_marcadas_sin_aria_pressed(hacer):
@@ -478,7 +480,7 @@ def test_un_rechazo_de_validacion_solo_muestra_motivo_carga_y_renglon(hacer):
     )
     texto = hacer(Doble([], [rechazo])).get(f"/evaluaciones/{ID_A}").text
     assert "Precio inválido" in texto and "no es un número" in texto and "<dd>7</dd>" in texto
-    assert "Canales (eje 2)" not in texto and "Precio (eje 1)" not in texto
+    assert "Eje 2 · los canales" not in texto and "Eje 1 · el precio" not in texto
 
 
 def test_el_detalle_enlaza_la_historia_y_la_entrada(hacer):
@@ -563,3 +565,45 @@ def test_la_pagina_completa_no_pide_nada_fuera_del_servicio(hacer):
     assert "http://" not in texto.replace("https://tienda.example.com", "")
     assert '<script src="/estaticos/htmx.min.js" defer></script>' in texto
     assert '"selfRequestsOnly": true' in texto and '"allowEval": false' in texto
+
+
+# --- Ajuste a la maqueta aprobada ("OIP — Maqueta: Oportunidades y Detalle") ------------------
+
+
+def test_oportunidades_trae_filtros_en_menu_ya_no_recomendadas_y_leyenda(hacer):
+    cliente = hacer(Doble([_fila()]))
+    texto = cliente.get("/oportunidades").text
+    assert texto.count('<details class="menu-filtro">') == 8
+    assert "Ver cómo se evaluó ›</span></a>" in texto
+    assert "Ninguna por ahora" in texto and "Cómo se leen las insignias" in texto
+    # Solo en la pestaña Oportunidades vigentes sale el bloque vacío.
+    otra = cliente.get("/oportunidades", params={"resultado": "SOLO_REFERENCIA"}).text
+    assert "Ninguna por ahora" not in otra
+
+
+def test_el_detalle_pone_los_canales_lado_a_lado_y_pliega_datos_e_historia(hacer):
+    texto = hacer(Doble([], [_detalle()])).get(f"/evaluaciones/{ID_A}").text
+    assert '<table class="canales">' in texto
+    assert '<details class="plegable">\n<summary><h2>Datos usados</h2>' in texto
+    assert "<summary><h2>Historia y versión</h2>" in texto
+
+
+def test_la_fila_enlaza_al_comercio_y_a_amazon_y_tacha_el_precio_antes(hacer):
+    fila = _fila(
+        antes=_monto("129.00"),
+        enlace_comercio="https://tienda.example.com/p/1",
+        enlace_amazon="https://tienda.example.com/dp/1",
+    )
+    texto = hacer(Doble([fila])).get("/oportunidades").text
+    assert '<s class="antes">$129.00</s>' in texto
+    assert (
+        'href="https://tienda.example.com/p/1" rel="noopener noreferrer" target="_blank"' in texto
+    )
+    assert (
+        'href="https://tienda.example.com/dp/1" rel="noopener noreferrer" target="_blank">Amazon ↗'
+        in texto
+    )
+    # Un enlace que no es http(s) no se pinta.
+    malo = _fila(enlace_comercio="javascript:alert(1)", enlace_amazon="ftp://x")
+    texto = hacer(Doble([malo])).get("/oportunidades").text
+    assert "javascript:" not in texto and "ftp://" not in texto

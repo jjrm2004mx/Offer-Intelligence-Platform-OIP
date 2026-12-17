@@ -163,6 +163,19 @@ class _Vista:
             if actual is None or obs["observed_at"] < actual["observed_at"]:
                 self.ofertas[obs["observation_id"]] = obs
         self.ofertas = {k: v for k, v in self.ofertas.items() if v["observed_at"] <= al}
+        # DEC-356: la publicación de la ficha de Amazon más reciente de cada producto a ``al``.
+        self.fichas_amazon: dict[UUID, Fila] = {}
+        for ficha in repo.filas(tablas.amazon_listing_observation):
+            if ficha["observed_at"] > al:
+                continue
+            actual = self.fichas_amazon.get(ficha["product_id"])
+            if actual is None or ficha["observed_at"] > actual["observed_at"]:
+                self.fichas_amazon[ficha["product_id"]] = ficha
+
+    def enlace_amazon(self, id_producto: UUID | None) -> str | None:
+        ficha = None if id_producto is None else self.fichas_amazon.get(id_producto)
+        publicacion = None if ficha is None else self.publicaciones.get(ficha["listing_id"])
+        return None if publicacion is None else _enlace(publicacion["canonical_url"])
 
     def oferta(self, evaluacion: Fila) -> Fila | None:
         id_ = evaluacion["offer_observation_id"]
@@ -357,6 +370,8 @@ class ConsultasLecturaMemoria:
             observada=None if oferta is None else self._momento(oferta["observed_at"], vista.al),
             evaluada=self._momento(e["evaluated_at"], vista.al),
             enlace_comercio=_enlace(publicacion["canonical_url"]),
+            antes=None if oferta is None else _monto(oferta["was_price"]),
+            enlace_amazon=vista.enlace_amazon(e["product_id"]),
         )
 
     def _canal(self, c: Fila, elegido: bool) -> CanalLeido:
@@ -592,6 +607,8 @@ class ConsultasLecturaMemoria:
             ya_no_recomendada=r.ya_no_recomendado,
             id_carga=r.id_carga,
             renglon=None,
+            antes=None if oferta is None else _monto(oferta["was_price"]),
+            enlace_amazon=vista.enlace_amazon(r.id_producto),
         )
 
     def _en_una_frase(

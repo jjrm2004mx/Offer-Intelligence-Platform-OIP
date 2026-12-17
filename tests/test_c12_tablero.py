@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from lectura_datos import AL, B1, B2, B5, B7
 from oip.lectura.columnas import COLUMNAS_EVALUACIONES, COLUMNAS_REVISION, encabezados_csv
 from oip.web.acceso import generar_token, linea_usuario
+from oip.web.vistas.oportunidades import COLUMNAS_PANTALLA
 from test_lectura_contrato import _lectura_de
 from test_t42_api import CLAVE, app_de_prueba
 
@@ -162,8 +163,13 @@ def test_la_pantalla_solo_referencia_muestra_b7(api):
 
 
 @pytest.mark.scenario("C12")
-def test_los_encabezados_de_la_pantalla_son_los_del_csv(api):
+def test_la_pantalla_trae_las_columnas_de_la_maqueta_y_el_csv_las_de_ctr_10(api):
+    # DEC-356: la pantalla muestra las columnas de la maqueta aprobada (más viaje y aviso); el
+    # CSV conserva todas las de CTR-10, con las mismas filas en el mismo orden.
     filtro = {"resultado": "NIVEL_ASIGNADO"}
-    esperados = encabezados_csv(COLUMNAS_EVALUACIONES)
-    assert _pantalla(api, **filtro).planos() == esperados
-    assert _csv(api, "/api/v1/evaluaciones", **filtro)[0] == esperados
+    pantalla = _pantalla(api, **filtro)
+    assert pantalla.planos() == [e for _, e, _ in COLUMNAS_PANTALLA]
+    assert _csv(api, "/api/v1/evaluaciones", **filtro)[0] == encabezados_csv(COLUMNAS_EVALUACIONES)
+    json_filas = api.get("/api/v1/evaluaciones", params={**AL_PARAMS, **filtro}).json()["filas"]
+    ids = [f["id"] for f in json_filas]
+    assert pantalla.enlaces[: len(ids)] == ids == [str(B1), str(B2)]

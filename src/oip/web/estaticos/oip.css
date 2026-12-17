@@ -181,7 +181,7 @@ h3 {
 
 /* --- Estructura --- */
 .contenedor {
-  max-width: 90rem;
+  max-width: 76rem;
   margin: 0 auto;
   padding: 1.25rem;
 }
@@ -667,7 +667,7 @@ dl.desglose .desglose-total {
 }
 
 .canal-elegido {
-  border: 2px solid var(--foreground);
+  background: var(--accent);
 }
 
 .lista-plana {
@@ -860,4 +860,658 @@ dl.desglose .desglose-total {
   td .linea {
     justify-content: flex-end;
   }
+
+  table.canales {
+    display: table;
+  }
+
+  table.canales tbody {
+    display: table-row-group;
+  }
+
+  table.canales tr {
+    display: table-row;
+  }
+
+  table.canales td {
+    display: table-cell;
+    width: auto;
+  }
+
+  table.canales td::before {
+    content: none;
+  }
+
+  .embudo {
+    flex-wrap: wrap;
+  }
+
+  .embudo li {
+    flex-basis: calc(50% - 0.75rem);
+  }
+
+  .embudo li + li::before {
+    content: none;
+  }
+}
+
+/* --- Maqueta aprobada de Oportunidades y Detalle ("OIP — Maqueta: Oportunidades y Detalle") --- */
+main.contenedor {
+  padding-top: 1.75rem;
+  padding-bottom: 2.5rem;
+}
+
+.cabecera-pantalla {
+  align-items: flex-end;
+  margin-bottom: 1.5rem;
+}
+
+.cabecera-pantalla .eyebrow,
+.cabecera-detalle .eyebrow {
+  margin: 0;
+}
+
+.cabecera-pantalla h1 {
+  margin-top: 0.25rem;
+  font-size: 2rem;
+}
+
+.subtitulo {
+  margin: 0.375rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.ultimo-dato {
+  margin: 0;
+}
+
+/* Embudo: cuatro tarjetas con flecha; la última, la que importa, con borde fuerte. */
+.embudo {
+  flex-wrap: nowrap;
+  gap: 1.5rem;
+}
+
+.embudo li {
+  position: relative;
+  flex: 1;
+  gap: 0.125rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.embudo li + li::before {
+  content: "\203A";
+  position: absolute;
+  left: -1.1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 1.125rem;
+  color: var(--text-tertiary);
+}
+
+.embudo .headline-sm {
+  font-size: 1.5rem;
+}
+
+.embudo .embudo-final {
+  border: 2px solid var(--primary);
+  background: var(--background);
+}
+
+.embudo .embudo-final .eyebrow {
+  color: var(--foreground);
+}
+
+/* Filtros como chips con menú (Oportunidades). */
+.filtros:has(> .barra-filtros) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.barra-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.menus-filtro {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.menu-filtro {
+  position: relative;
+}
+
+.menu-filtro > summary {
+  list-style: none;
+  font-weight: 500;
+  user-select: none;
+}
+
+.menu-filtro > summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu-filtro > summary::after {
+  content: "\25BE";
+  font-size: 0.75rem;
+}
+
+.menu-filtro:has(input:checked) > summary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.menu-filtro > summary:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+.menu-filtro .menu {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 15rem;
+  max-height: 22rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--background);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.menu-filtro .menu legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0.25rem;
+}
+
+.opcion {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.opcion:hover {
+  background: var(--accent);
+}
+
+.opcion input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.menu-filtro .menu .boton-primario {
+  margin-top: 0.5rem;
+}
+
+.barra-filtros .campos {
+  align-items: center;
+}
+
+.campo-orden {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.campo-orden select {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Barra de resultados: vistas segmentadas, pestañas subrayadas y el CSV a la derecha. */
+.barra-resultados {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.875rem;
+}
+
+.barra-izquierda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.barra-resultados .vistas,
+.barra-resultados .pestanas {
+  margin: 0;
+}
+
+.barra-resultados .vistas {
+  gap: 0;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.barra-resultados .vistas a {
+  min-height: 38px;
+  border: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.barra-resultados .pestanas {
+  gap: 1rem;
+}
+
+.barra-resultados .pestanas a {
+  min-height: 44px;
+  padding: 0 0.25rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.barra-resultados .pestanas a[aria-current="page"] {
+  background: transparent;
+  border-bottom-color: var(--primary);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.boton-contorno {
+  border-color: var(--foreground);
+  background: var(--background);
+}
+
+/* Tabla de Oportunidades como tarjeta. */
+#resultados .tabla {
+  background: var(--surface);
+}
+
+#resultados tbody {
+  background: var(--background);
+}
+
+#resultados tbody td {
+  padding: 0.875rem 0.75rem;
+}
+
+td a.producto:has(.ver) {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  text-decoration: none;
+}
+
+td a.producto .nombre {
+  text-decoration: underline;
+  text-decoration-color: transparent;
+}
+
+td a.producto:hover .nombre {
+  text-decoration-color: currentColor;
+}
+
+td a.producto .ver {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.bloque-vacio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.bloque-vacio .body-sm {
+  margin: 0.25rem 0 0;
+}
+
+.leyenda {
+  margin-top: 1.5rem;
+}
+
+.leyenda-ejes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2.5rem;
+  margin-top: 0.875rem;
+}
+
+.leyenda h3 {
+  font-size: 0.8125rem;
+}
+
+/* --- Detalle --- */
+.cabecera-detalle-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.titulo-detalle {
+  margin-top: 0.375rem;
+  font-size: 2.125rem;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.linea-datos {
+  margin: 0.625rem 0 0;
+  color: var(--text-secondary);
+}
+
+.linea-datos strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.insignias-grandes {
+  align-items: center;
+  gap: 0.625rem;
+  margin: 1rem 0 0;
+}
+
+.insignias-grandes .ins {
+  padding: 0.25rem 0.875rem;
+  font-size: 0.8125rem;
+}
+
+.dato-suave {
+  color: var(--text-secondary);
+}
+
+.dato-suave strong {
+  color: var(--foreground);
+}
+
+.frase {
+  border-left: 4px solid var(--primary);
+}
+
+.frase p {
+  margin: 0.5rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.motivos-y-marcas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 3rem;
+}
+
+.motivos-y-marcas .data,
+.motivos-y-marcas .lista-plana,
+.motivos-y-marcas .insignias {
+  margin: 0.375rem 0 0;
+}
+
+.sin-motivos::before {
+  content: "\2713";
+  margin-right: 0.5rem;
+  color: var(--success);
+  font-weight: 700;
+}
+
+.rejilla-ejes {
+  align-items: start;
+  margin-bottom: 1.5rem;
+}
+
+.rejilla > .tarjeta {
+  margin-bottom: 0;
+}
+
+@media (min-width: 1024px) {
+  .rejilla-ejes {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+
+  .rejilla-desglose {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+dl.datos-renglones {
+  gap: 0;
+  margin-top: 0.625rem;
+}
+
+dl.datos-renglones dt,
+dl.datos-renglones dd {
+  padding: 0.5625rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+dl.datos-renglones dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+table.canales {
+  margin-top: 0.625rem;
+  font-size: 0.875rem;
+}
+
+table.canales thead th {
+  padding: 0 0.75rem 0.5rem;
+  background: transparent;
+  text-align: right;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  vertical-align: bottom;
+}
+
+table.canales thead td {
+  border-bottom: 1px solid var(--border);
+}
+
+table.canales tbody th {
+  padding: 0.5625rem 0.75rem 0.5625rem 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+table.canales tbody td {
+  padding: 0.5625rem 0.75rem;
+  text-align: right;
+  font-weight: 600;
+}
+
+table.canales tbody tr:last-child th,
+table.canales tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+table.canales tbody tr:hover {
+  background: transparent;
+}
+
+table.canales .canal-elegido {
+  border-radius: 0;
+}
+
+.nota {
+  margin-top: 0.875rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--background);
+}
+
+.nota .data {
+  margin: 0;
+}
+
+details.plegable {
+  margin-bottom: 1.5rem;
+  padding: 0 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+details.plegable > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 1.125rem 0;
+  cursor: pointer;
+}
+
+details.plegable > summary h2 {
+  font-size: 0.9375rem;
+}
+
+details.plegable > summary::marker {
+  color: var(--text-tertiary);
+}
+
+details.plegable[open] {
+  padding-bottom: 1.25rem;
+}
+
+details.plegable .body-sm {
+  margin-top: 0;
+}
+
+.lista-renglones li {
+  padding: 0.125rem 0;
+  font-size: 0.875rem;
+}
+
+.pie-detalle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.pie-detalle .body-sm {
+  margin: 0;
+}
+
+.menu-filtro > summary {
+  gap: 0.375rem;
+  padding: 0 0.875rem;
+  font-size: 0.8125rem;
+}
+
+.menu-filtro .elegidas {
+  margin-left: -0.375rem;
+}
+
+#resultados td a.producto .nombre,
+#resultados td a.producto .ver {
+  white-space: nowrap;
+}
+
+table.canales tbody th {
+  white-space: nowrap;
+}
+
+/* Tabla de Oportunidades (DEC-356): enlaces al comercio y a Amazon, precio "antes" tachado y
+   notas bajo la celda. */
+.enlaces-externos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.enlaces-externos a {
+  color: var(--info);
+  white-space: nowrap;
+}
+
+#resultados td .antes {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+#resultados td .bajo {
+  display: block;
+  margin-top: 0.125rem;
+  white-space: nowrap;
+}
+
+#resultados td.fuerte,
+#resultados td[data-encabezado="Precio"] {
+  font-weight: 600;
+}
+
+#resultados thead th.num {
+  text-align: right;
+}
+
+#resultados tbody td {
+  white-space: nowrap;
+}
+
+.hace::before {
+  content: "\25F7";
+  margin-right: 0.3rem;
+  color: var(--text-tertiary);
+}
+
+#resultados th[aria-sort="descending"]::after {
+  content: " \2193";
+}
+
+#resultados th[aria-sort="ascending"]::after {
+  content: " \2191";
+}
+
+.acciones-detalle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#resultados thead th,
+#resultados tbody td {
+  padding-inline: 0.625rem;
 }
