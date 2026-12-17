@@ -338,6 +338,7 @@ def _web(
     from oip.web.acceso import Acceso, ErrorAcceso
     from oip.web.ajustes import AjustesWeb, ErrorAjustes
     from oip.web.app import crear_app
+    from oip.web.busqueda import dominio_amazon
 
     try:
         ajustes = AjustesWeb.desde_entorno(entorno)
@@ -365,7 +366,14 @@ def _web(
     consultas = ConsultasLecturaPostgres(motor, config, config.contenido.general.timezone)
     try:
         servir(
-            crear_app(consultas, ajustes, acceso, reloj, zona=config.contenido.general.timezone),
+            crear_app(
+                consultas,
+                ajustes,
+                acceso,
+                reloj,
+                zona=config.contenido.general.timezone,
+                dominio_amazon=dominio_amazon(config.contenido.retailers.values()),
+            ),
             ajustes.host,
             ajustes.puerto,
         )

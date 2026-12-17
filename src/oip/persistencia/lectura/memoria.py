@@ -172,6 +172,17 @@ class _Vista:
             if actual is None or ficha["observed_at"] > actual["observed_at"]:
                 self.fichas_amazon[ficha["product_id"]] = ficha
 
+        # DEC-357: el código de barras (GTIN) de cada producto, el menor si tiene varios.
+        self.gtins: dict[UUID, str] = {}
+        for i in repo.filas(tablas.product_identifier):
+            if i["kind"] == "gtin":
+                actual = self.gtins.get(i["product_id"])
+                if actual is None or i["value"] < actual:
+                    self.gtins[i["product_id"]] = i["value"]
+
+    def gtin(self, id_producto: UUID | None) -> str | None:
+        return None if id_producto is None else self.gtins.get(id_producto)
+
     def enlace_amazon(self, id_producto: UUID | None) -> str | None:
         ficha = None if id_producto is None else self.fichas_amazon.get(id_producto)
         publicacion = None if ficha is None else self.publicaciones.get(ficha["listing_id"])
@@ -372,6 +383,7 @@ class ConsultasLecturaMemoria:
             enlace_comercio=_enlace(publicacion["canonical_url"]),
             antes=None if oferta is None else _monto(oferta["was_price"]),
             enlace_amazon=vista.enlace_amazon(e["product_id"]),
+            gtin=vista.gtin(e["product_id"]),
         )
 
     def _canal(self, c: Fila, elegido: bool) -> CanalLeido:
@@ -609,6 +621,7 @@ class ConsultasLecturaMemoria:
             renglon=None,
             antes=None if oferta is None else _monto(oferta["was_price"]),
             enlace_amazon=vista.enlace_amazon(r.id_producto),
+            gtin=vista.gtin(r.id_producto),
         )
 
     def _en_una_frase(

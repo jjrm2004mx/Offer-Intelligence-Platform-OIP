@@ -1515,3 +1515,23 @@ table.canales tbody th {
 #resultados tbody td {
   padding-inline: 0.625rem;
 }
+
+/* DEC-357: enlaces de búsqueda del artículo (Google y Amazon), en la ficha y el detalle. */
+.enlaces-busqueda {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  margin-left: 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+p.enlaces-busqueda {
+  margin: 0.25rem 0 0;
+}
+
+.enlaces-busqueda a {
+  color: var(--info);
+  white-space: nowrap;
+}

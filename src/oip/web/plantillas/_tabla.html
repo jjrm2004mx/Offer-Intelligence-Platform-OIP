@@ -16,6 +16,7 @@
 </thead>
 <tbody>
 {% for fila in tabla.filas %}
+{% set buscar = tabla.buscar[loop.index0] if tabla.buscar else none %}
 <tr>
 {% for c in fila %}
 <td data-encabezado="{{ c.encabezado }}"{% if c.clase %} class="{{ c.clase }}"{% endif %}>
@@ -24,6 +25,9 @@
 <span class="linea">{% for p in c.partes[1:] %}<span class="num">{{ pieza(p) }}</span>{% endfor %}</span>
 {% else %}
 {{ pieza(c.partes[0]) }}
+{% endif %}
+{% if buscar and c.partes[0].href %}
+<span class="enlaces-externos"><a href="{{ buscar }}" rel="noopener noreferrer" target="_blank" title="Buscar en Google">Buscar ↗</a></span>
 {% endif %}
 </td>
 {% endfor %}

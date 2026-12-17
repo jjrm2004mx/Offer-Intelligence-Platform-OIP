@@ -18,6 +18,7 @@ from oip.catalogos import (
     Confianza,
     EstadoCanal,
     EstadoDisponibilidad,
+    Identificacion,
     Marca,
     Motivo,
     MotivoRechazo,
@@ -92,6 +93,11 @@ _ETIQUETAS: dict[type[StrEnum], dict[StrEnum, str]] = {
         EstadoDisponibilidad.UNCONFIRMED: "No confirmada",
         EstadoDisponibilidad.OUT_OF_STOCK: "Agotado",
         EstadoDisponibilidad.LISTED: "Publicado (particular)",
+    },
+    # DEC-357: la identificación del producto (RN-013) en la ficha del artículo.
+    Identificacion: {
+        Identificacion.CONFIRMED: "Confirmada",
+        Identificacion.UNCONFIRMED: "No confirmada",
     },
     Categoria: {
         Categoria.TOOLS: "Herramientas",

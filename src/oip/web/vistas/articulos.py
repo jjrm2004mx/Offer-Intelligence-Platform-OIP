@@ -16,11 +16,13 @@ from oip.lectura.columnas import COLUMNAS_ARTICULOS, iso_utc
 from oip.lectura.filtros import CLAVES_ARTICULOS, ORDEN_ARTICULOS, FiltroArticulos, FiltroInvalido
 from oip.lectura.modelos import (
     DetalleArticulo,
+    IdentificadorLeido,
     PublicacionLeida,
     ReferenciasLeidas,
     SerieDisponibilidad,
 )
 from oip.web.api import _P_ARTICULOS, _existe, _uuid
+from oip.web.busqueda import buscar, busquedas, marca_y_modelo, upc
 from oip.web.grafica import grafica_de_precios
 from oip.web.vistas._comun import (
     _consultas,
@@ -103,6 +105,7 @@ def articulos(solicitud: Request) -> Response:
         numericas=_CLAVES_NUMERICAS,
         enlace=lambda fila: f"{_RUTA}/{fila.id}",
         columna_enlace="nombre",
+        buscar=lambda fila: buscar(_gtin_de(fila.identificadores), fila.nombre),
     )
     contexto: dict[str, Any] = {
         "tabla": tabla,
@@ -179,6 +182,29 @@ def _franjas(series: tuple[SerieDisponibilidad, ...]) -> list[dict[str, Any]]:
     ]
 
 
+def _gtin_de(identificadores: tuple[IdentificadorLeido, ...]) -> str | None:
+    return next((i.valor for i in identificadores if i.clase.codigo == "gtin"), None)
+
+
+def _identificadores(modelo: DetalleArticulo, dominio_amazon: str | None) -> list[dict[str, Any]]:
+    """Los identificadores de la ficha, legibles y con sus búsquedas (DEC-357): el código de
+    barras sin ceros de relleno y ``marca|modelo`` como ``Marca · MODELO``."""
+    renglones = []
+    for i in modelo.identificadores:
+        if i.clase.codigo == "gtin":
+            valor = upc(i.valor) or i.valor
+            enlaces = busquedas(i.valor, None, dominio_amazon)
+        elif i.clase.codigo == "brand_model":
+            valor = marca_y_modelo(i.valor, modelo.nombre)
+            enlaces = busquedas(None, valor.replace(" · ", " "), dominio_amazon)
+        else:
+            valor, enlaces = i.valor, ()
+        renglones.append(
+            {"clase": i.clase.texto, "valor": valor, "crudo": i.valor, "busquedas": enlaces}
+        )
+    return renglones
+
+
 def _comercios_de(modelo: DetalleArticulo) -> list[tuple[str, str]]:
     vistos: dict[str, str] = {}
     for publicacion in modelo.publicaciones:
@@ -229,6 +255,7 @@ def articulo(solicitud: Request, id_texto: str) -> Response:
         "articulo.html",
         activa="articulos",
         a=modelo,
+        identificadores=_identificadores(modelo, solicitud.app.state.dominio_amazon),
         rango=rango,
         rangos=rangos,
         al=al_texto,

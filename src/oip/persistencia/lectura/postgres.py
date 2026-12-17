@@ -193,6 +193,15 @@ def _rango_de_serie(
     return condiciones
 
 
+def _gtin(id_producto: Any) -> Any:
+    """El código de barras (GTIN) del producto, el menor si tiene varios (DEC-357)."""
+    return (
+        select(func.min(_I.c.value))
+        .where(_I.c.product_id == id_producto, _I.c.kind == "gtin")
+        .scalar_subquery()
+    )
+
+
 class _Fuentes:
     """Las tablas que une una lista de evaluaciones a un instante: ``evaluation`` con su
     publicación, su producto, la oferta (la fila de ``price_observation`` de menor
@@ -257,6 +266,7 @@ class _Fuentes:
             self.oferta.c.title.label("o_title"),
             self.oferta.c.was_price.label("o_was_price"),
             self.amazon_enlace.c.canonical_url.label("x_amazon_url"),
+            _gtin(_E.c.product_id).label("x_gtin"),
             *_planas(self.amazon, "am_"),
             *_planas(self.local, "lo_"),
         ]
@@ -463,6 +473,7 @@ class ConsultasLecturaPostgres:
             enlace_comercio=_enlace(f["l_canonical_url"]),
             antes=None if oferta is None else _monto(oferta["was_price"]),
             enlace_amazon=_enlace(f["x_amazon_url"]),
+            gtin=f["x_gtin"],
         )
 
     @staticmethod
@@ -632,7 +643,19 @@ class ConsultasLecturaPostgres:
             registro = evaluacion_de_filas(fila, canales)
             version = self._version(c, fila["config_version_id"], referencia)
             if isinstance(registro, RegistroRechazo):
-                return referencia, fila, canales, registro, version, None, None, None, None, None
+                return (
+                    referencia,
+                    fila,
+                    canales,
+                    registro,
+                    version,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
             oferta = (
                 None
                 if fila["offer_observation_id"] is None
@@ -674,6 +697,11 @@ class ConsultasLecturaPostgres:
                     .limit(1)
                 ).scalar_one_or_none()
             )
+            gtin = (
+                None
+                if registro.id_producto is None
+                else c.execute(select(_gtin(registro.id_producto))).scalar_one_or_none()
+            )
             return (
                 referencia,
                 fila,
@@ -685,6 +713,7 @@ class ConsultasLecturaPostgres:
                 producto,
                 id_siguiente,
                 amazon_url,
+                gtin,
             )
 
         leido = self._correr(tx)
@@ -701,6 +730,7 @@ class ConsultasLecturaPostgres:
             producto,
             siguiente,
             amazon_url,
+            gtin,
         ) = leido
         if isinstance(registro, RegistroRechazo):
             return self._detalle_rechazo(registro, referencia, version)
@@ -713,6 +743,7 @@ class ConsultasLecturaPostgres:
             detalle,
             antes=None if oferta is None else _monto(oferta["was_price"]),
             enlace_amazon=_enlace(amazon_url),
+            gtin=gtin,
         )
 
     def _detalle_rechazo(

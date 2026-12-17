@@ -18,10 +18,13 @@
 <section class="tarjeta">
 <h1>{{ a.nombre }}</h1>
 <p class="data">{{ t(a.categoria) }} · Identificación: {{ t(a.identificacion) }}{% if a.contenido %} · {{ a.contenido }}{% endif %}</p>
-{% if a.identificadores %}
+{% if identificadores %}
 <dl class="datos">
-{% for i in a.identificadores %}
-<dt>{{ i.clase.texto }}</dt><dd>{{ i.valor }}</dd>
+{% for i in identificadores %}
+<dt>{{ i.clase }}</dt><dd><span title="{{ i.crudo }}">{{ i.valor }}</span>
+{%- if i.busquedas %}<span class="enlaces-busqueda">
+{%- for b in i.busquedas %}<a href="{{ b.href }}" rel="noopener noreferrer" target="_blank" title="Buscar en {{ b.sitio }} por {{ b.por }}">{{ b.sitio }} ↗</a>{% endfor -%}
+</span>{% endif %}</dd>
 {% endfor %}
 </dl>
 {% else %}

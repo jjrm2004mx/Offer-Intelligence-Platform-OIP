@@ -273,6 +273,8 @@ class _Tabla:
     vacio: str
     # Solo en pantalla: el enlace seguro de cada fila; `None` si la tabla no lleva la columna.
     comercio: tuple[str | None, ...] | None = None
+    # Solo en pantalla (DEC-357): el atajo "Buscar" de cada fila, debajo del enlace de la fila.
+    buscar: tuple[str | None, ...] | None = None
 
 
 def _titulos(
@@ -325,11 +327,13 @@ def _tabla(
     enlace: Callable[[Any], str | None] | None = None,
     columna_enlace: str = "producto",
     enlace_comercio: Callable[[Any], str | None] | None = None,
+    buscar: Callable[[Any], str | None] | None = None,
 ) -> _Tabla:
     """La tabla de una pantalla. ``columna_de_orden`` da la columna de cada clave de orden (la
     que lleva ``aria-sort``), ``numericas`` las claves de columna que se alinean como cifras y
     ``enlace`` el enlace de una fila, que se pone en ``columna_enlace`` (``None``: sin enlace).
-    ``enlace_comercio`` agrega la columna de pantalla "Ver en el comercio" (no es de CTR-10)."""
+    ``enlace_comercio`` agrega la columna de pantalla "Ver en el comercio" (no es de CTR-10) y
+    ``buscar`` el atajo "Buscar ↗" debajo del enlace de la fila (DEC-357)."""
     return _Tabla(
         _titulos(columnas, orden, columna_de_orden),
         tuple(
@@ -339,4 +343,5 @@ def _tabla(
         siguiente,
         vacio,
         None if enlace_comercio is None else tuple(enlace_comercio(fila) for fila in filas),
+        None if buscar is None else tuple(buscar(fila) for fila in filas),
     )

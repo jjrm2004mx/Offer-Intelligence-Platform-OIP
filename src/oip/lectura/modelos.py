@@ -134,6 +134,8 @@ class FilaEvaluacion:
     # ficha más reciente a ``al``), para la pantalla; no son columnas de CTR-10.
     antes: Monto | None = None
     enlace_amazon: str | None = None
+    # DEC-357: el código de barras (GTIN) del producto, para los enlaces de búsqueda.
+    gtin: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,6 +235,8 @@ class DetalleEvaluacion:
     # DEC-356: como en ``FilaEvaluacion``.
     antes: Monto | None = None
     enlace_amazon: str | None = None
+    # DEC-357: el código de barras (GTIN) del producto, para los enlaces de búsqueda.
+    gtin: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

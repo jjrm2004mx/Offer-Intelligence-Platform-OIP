@@ -1368,3 +1368,31 @@ def test_la_fila_y_el_detalle_traen_el_precio_antes_y_el_enlace_a_amazon(articul
     assert detalle.antes == b1.antes and detalle.enlace_amazon == datos_articulos.URL_FICHA
     # Sin ficha de Amazon del producto: sin enlace.
     assert filas[B2].enlace_amazon is None
+
+
+def _agregar_gtin(lectura, id_producto, valor):
+    fila = {"kind": "gtin", "value": valor, "product_id": id_producto}
+    if lectura.motor is None:
+        lectura.datos.repo._escribir([(tablas.product_identifier, fila)])
+    else:
+        with lectura.motor.begin() as conexion:
+            conexion.execute(tablas.product_identifier.insert().values(**fila))
+
+
+def test_la_fila_y_el_detalle_traen_el_codigo_de_barras_del_producto(articulos):
+    """DEC-357: el GTIN del producto (el menor si tiene varios) para los enlaces de búsqueda."""
+    consultas = articulos.consultas
+    filtro = FiltroEvaluaciones(resultados={NIVEL_ASIGNADO})
+
+    def filas():
+        pagina = consultas.evaluaciones(filtro, ORDEN_EVALUACIONES, Pagina(50), AL)
+        return {f.id: f for f in pagina.filas}
+
+    # Sin código de barras: ``None``.
+    assert filas()[B1].gtin is None and consultas.evaluacion(B1, al=AL).gtin is None
+    _agregar_gtin(articulos, SIERRA, "00037103405333")
+    _agregar_gtin(articulos, SIERRA, "00037103405340")
+    assert filas()[B1].gtin == "00037103405333"
+    assert consultas.evaluacion(B1, al=AL).gtin == "00037103405333"
+    # Otro producto no lo hereda.
+    assert filas()[B2].gtin is None
