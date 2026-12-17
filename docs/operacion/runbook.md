@@ -1426,7 +1426,7 @@ que tocan la parte B:
 
 | ID | Trampa | En OIP |
 |---|---|---|
-| T-01 | Bind mount sin `:Z` bajo SELinux | `deploy/oip-contenedor.sh` monta `config/` y `/datos` con `:ro,Z` |
+| T-01 | Bind mount sin `:Z` bajo SELinux | `deploy/oip-contenedor.sh` monta `/datos` con `:ro,Z` y `config/` con `:ro,z` (compartida: con `:Z` sobre `~/oip/config` los servicios dejan de leerla) |
 | T-02 | `podman-compose up -d` no recrea | En Rocky se usan Quadlets; `systemctl --user restart` |
 | T-03 | Imágenes colgadas llenan `/home` | `podman image prune -f` en cada despliegue; nunca borrar volúmenes |
 | T-04 | Subred fija en una red | `oip-core.network` sin subred |

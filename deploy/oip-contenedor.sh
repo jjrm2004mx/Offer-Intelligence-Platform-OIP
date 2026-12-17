@@ -6,7 +6,11 @@
 #       deploy/oip-contenedor.sh oip cargar /datos/b34a.jsonl
 #   OIP_BASE=oip_poc deploy/oip-contenedor.sh alembic -c /app/alembic.ini current
 #
-# - config/ del repo se monta en /app/config en solo lectura (no está en la imagen).
+# - config/ del repo (u OIP_CONFIG_DIR) se monta en /app/config en solo lectura (no está en la
+#   imagen), con la etiqueta SELinux compartida (:z): la misma carpeta la montan los servicios
+#   (por ejemplo ~/oip/config) y con :Z (privada) dejarían de poder leerla (T-01).
+# - OIP_CONFIG apunta a /app/config/oip-config.yaml, para los comandos que la leen del entorno
+#   (oip adquisicion, oip avisos).
 # - OIP_DATOS_DIR (opcional) se monta en /datos en solo lectura, para `oip cargar`.
 # - La contraseña llega como podman secret (oip_db_password); la URL va sin ella (RNF-8).
 #   Este script no lee, no imprime y no recibe la contraseña.
@@ -41,7 +45,8 @@ argumentos=(
     --network oip-core
     --secret oip_db_password,type=mount,target=/run/secrets/oip_db_password
     --env "OIP_DATABASE_URL=postgresql://oip@oip-db:5432/${base}"
-    --volume "${config}:/app/config:ro,Z"
+    --env "OIP_CONFIG=/app/config/oip-config.yaml"
+    --volume "${config}:/app/config:ro,z"
     --read-only
     --security-opt no-new-privileges
 )

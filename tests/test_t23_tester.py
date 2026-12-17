@@ -158,9 +158,12 @@ def test_el_script_arma_un_podman_run_sin_puertos_con_el_secreto_y_config_en_sol
     nombre, opciones = _opciones_de_secreto(argumentos[argumentos.index("--secret") + 1])
     assert nombre == SECRETO
     assert opciones == {"type": "mount", "target": str(ARCHIVO_SECRETO)}
-    # config/ del clon en /app/config, solo lectura y con etiqueta SELinux (T-01).
+    # config/ del clon en /app/config, solo lectura y con la etiqueta SELinux compartida (:z),
+    # porque los servicios montan la misma carpeta (T-01).
     volumenes = [argumentos[i + 1] for i, a in enumerate(argumentos) if a == "--volume"]
-    assert volumenes == [f"{RAIZ / 'config'}:/app/config:ro,Z"]
+    assert volumenes == [f"{RAIZ / 'config'}:/app/config:ro,z"]
+    entornos = [argumentos[i + 1] for i, a in enumerate(argumentos) if a == "--env"]
+    assert "OIP_CONFIG=/app/config/oip-config.yaml" in entornos
     # La URL va sin contraseña y la acepta la conexión de T06.
     url = argumentos[argumentos.index("--env") + 1].split("=", 1)[1]
     assert url == "postgresql://oip@oip-db:5432/oip"
@@ -180,7 +183,7 @@ def test_el_script_monta_los_datos_solo_si_se_piden_y_en_solo_lectura(podman_fal
     argumentos = salida.read_text(encoding="utf-8").splitlines()
     volumenes = [argumentos[i + 1] for i, a in enumerate(argumentos) if a == "--volume"]
     assert f"{datos}:/datos:ro,Z" in volumenes
-    assert all(v.endswith(":ro,Z") for v in volumenes)
+    assert all(v.endswith((":ro,Z", ":ro,z")) for v in volumenes)
     assert "OIP_DATABASE_URL=postgresql://oip@oip-db:5432/oip_poc" in argumentos
 
 
