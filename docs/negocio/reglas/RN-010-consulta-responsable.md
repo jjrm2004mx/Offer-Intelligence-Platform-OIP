@@ -5,14 +5,16 @@ id: RN-010
 titulo: Consulta responsable a los comercios
 grupo: común
 estado: EN_REVISION
-version: 3
-fecha: 2026-12-15
+version: 4
+fecha: 2026-12-16
 responsable: Jesús
 revisor_negocio: Experto en negocios internacionales
 depende_de: []
 origen: Sesión 1 con el experto (2026-11-09) — DEC-115, DEC-116, DEC-121
 ```
 
+> **Qué cambió en la v4 (2026-12-16):** **esquema mixto para Home Depot en la fase 1** (DEC-355): Home Depot bloquea al programa de consulta (prueba de concepto del 2026-12-16), así que, mientras tanto, **las ofertas las descubre una tarea de Claude in Chrome en el navegador de Jesús**, como un visitante, con su propio ritmo y **deteniéndose al primer bloqueo**, y **el seguimiento de cada producto lo trae un servicio de terceros (SerpApi)** con un presupuesto mensual. La consulta directa del programa de consulta queda en espera, no descartada. Ni Claude en los hilos del proyecto ni el servidor de OIP consultan comercios. Solo toca §2, §4.5, §4.6 (nueva), §11 y §13. La v3 queda en el historial: [RN-010 v3](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/1f89dc2/docs/negocio/reglas/RN-010-consulta-responsable.md).
+>
 > **Qué cambió en la v3 (2026-12-15):** **fase 1 desde la casa** (DEC-348): mientras no haya VPS, las consultas salen del programa de consulta (Worker) en la computadora de Jesús, con la conexión de la casa; la versión final (fase 2) sale del VPS. Para proteger la conexión de la casa, en la fase 1 la **primera** pausa por bloqueo ya espera la autorización de Jesús, hay un **tope diario** de consultas por comercio y un **horario** (DEC-349). Ni Claude ni el servidor de OIP consultan comercios en ninguna fase. Cambio decidido por Jesús fuera del cambio en bloque de DEC-209 porque solo toca §1, §4.3, §4.5, §11 y §13. La v2 queda en el historial: [RN-010 v2](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/ef22939/docs/negocio/reglas/RN-010-consulta-responsable.md).
 >
 > **Qué cambió en la v2 (2026-11-16):** todos los valores son **iniciales y configurables**; **robots.txt se respeta por defecto**; los **términos de uso** se revisan comercio por comercio; la pausa por bloqueo exige **al menos 10 consultas** en la hora y es **escalonada** (24 h, 48 h, luego espera autorización de Jesús); el **cliente pasa primero**; antes de salir a una tienda **siempre** se re-consulta; Keepa queda diferido (DEC-124). Propuestas de Claude aceptadas por Jesús como valores iniciales configurables, [sesión 2](/sesiones/sesion-2-respuestas.md), bloque 10. La v1 queda en el historial: [RN-010 v1](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/1c1d4e04d5e5e2401dbb565782bf11061d8813f7/docs/negocio/reglas/RN-010-consulta-responsable.md).
@@ -27,6 +29,7 @@ Que OIP consulte los comercios **sin generar tráfico excesivo, sin ocultarse y 
 - Qué hacer ante errores, lentitud o bloqueos.
 - Desde dónde salen las consultas, tanto en la prueba de concepto como en operación.
 - La postura sobre técnicas para "pasar desapercibido".
+- Las fuentes de la fase 1 distintas del programa de consulta: el navegador de Jesús y los servicios de terceros (§4.6).
 
 **No incluye:**
 - Qué se busca y cómo se decide una oportunidad (RN-001 a RN-009 y RN-011).
@@ -77,9 +80,21 @@ OIP se comporta como un visitante tranquilo: hace pocas consultas, con pausas en
 **4.5 Desde dónde salen las consultas**
 - **Fase 1 (mientras no hay VPS, DEC-348):** las consultas salen del **programa de consulta (Worker) en la computadora autorizada de Jesús**, con la conexión de la casa. Los comercios ven la dirección de la casa. Se aplican los controles extra de §4.3.
 - **Fase 2 (versión final):** toda consulta a un comercio sale desde el **servidor en la nube (VPS)**. Los comercios ven la dirección del servidor, no la de la casa.
-- **En las dos fases:** solo el programa de consulta consulta comercios. El servidor de OIP en la casa (Rocky) y Claude **nunca** consultan comercios.
+- **En las dos fases:** solo el programa de consulta consulta comercios, salvo las fuentes de §4.6 en la fase 1. El servidor de OIP en la casa (Rocky) y Claude en los hilos del proyecto **nunca** consultan comercios.
 - Antes de cada trabajo, el programa de consulta **verifica que corre donde debe** (fase 1: la computadora autorizada; fase 2: la dirección autorizada del VPS). Si no, no consulta nada y avisa.
 - **Modo desarrollo** (opcional): se prueba con datos guardados o simulaciones.
+
+**4.6 Fuentes de la fase 1 para Home Depot (DEC-355)**
+
+Mientras Home Depot bloquee al programa de consulta, la información llega por dos caminos. Lo que traen entra a OIP por el programa de consulta, con el mismo formato sin importar de dónde venga.
+
+| Camino | Qué trae | Controles |
+|---|---|---|
+| **Descubrimiento con el navegador de Jesús** (tarea programada de Claude in Chrome, en su computadora autorizada y con la conexión de la casa) | Las ofertas de las páginas de ofertas por categoría: identificador, modelo, nombre, precio tachado y precio actual, en la tienda de Jesús | Solo en el horario (inicial: 9 a 21 h); una página por categoría por hora y una pausa entre páginas (inicial: 30 s), con un tope por corrida y por día **siempre menor que el tope diario de §4.3**; sin iniciar sesión, sin resolver pruebas de "no soy un robot", sin cambiar la tienda y sin abrir fichas; solo páginas que robots.txt permite. **Al primer bloqueo se detiene** (no reintenta) y no vuelve hasta que Jesús lo reactive; avisa. Todos los valores son configurables |
+| **Seguimiento con un servicio de terceros** (SerpApi) | Por cada producto descubierto que vale la pena: código de barras, precio, precio tachado, tipo de oferta y existencia en la tienda | Un **presupuesto** de consultas al mes y al día (inicial: 250 al mes, plan gratuito); al agotarse, espera al día o al mes siguiente. No sale de la conexión de la casa hacia el comercio, así que no cuenta en el tope diario ni en el horario de §4.3. Cambiar de plan es decisión de Jesús (dinero). Los términos del servicio se revisan como los de un comercio (§4.4) |
+
+- Claude en los hilos del proyecto y los agentes **no** usan estos caminos: la tarea del navegador la programa y la arranca Jesús.
+- La consulta directa del programa de consulta a Home Depot **queda en espera**: se retoma con una decisión de Jesús, por ejemplo con una API oficial.
 
 ## 5. ¿Cómo sabremos que funciona? — Ejemplos con números
 
@@ -136,6 +151,8 @@ OIP se comporta como un visitante tranquilo: hace pocas consultas, con pausas en
 |---|---|
 | El programa de consulta no está disponible (en la computadora de Jesús en la fase 1, o en el VPS en la fase 2) | No consulta comercios; avisa. El servidor de OIP **nunca** consulta como respaldo |
 | La verificación de dirección falla | No consulta; avisa |
+| El navegador de Jesús encuentra un bloqueo al descubrir (fase 1) | Se detiene en esa página, apaga el descubrimiento y avisa; vuelve solo cuando Jesús lo reactive |
+| Se agota el presupuesto del servicio de terceros | No pide más seguimiento hasta el día o el mes siguiente; lo descubierto se sigue guardando |
 | Un comercio está en pausa y llega una búsqueda por artículo | Ese comercio se marca "no consultado (en pausa)" en el resultado; se consultan los demás |
 | Se necesita un dato urgente con el caché vigente | Se usa el caché, salvo en la búsqueda por artículo, que exige datos de 1 hora o menos |
 
@@ -157,6 +174,7 @@ OIP se comporta como un visitante tranquilo: hace pocas consultas, con pausas en
 | 2026-11-16 | El cliente pasa primero; antes de salir a tienda siempre se re-consulta | Jesús (propuesta de Claude) |
 | 2026-12-15 | Fase 1 desde la computadora de Jesús con la conexión de la casa; versión final desde el VPS (DEC-348) | Jesús |
 | 2026-12-15 | En la fase 1: 1.ª pausa hasta autorizar, tope diario y horario (DEC-349) | Jesús (propuesta de Claude) |
+| 2026-12-16 | Fase 1 para Home Depot: descubrimiento con el navegador de Jesús y seguimiento con SerpApi; la consulta directa queda en espera (DEC-355) | Jesús |
 
 ## 14. Revisión de consistencia
 - Última revisión: 2026-11-16 (v2) — APROBADO CON OBSERVACIONES

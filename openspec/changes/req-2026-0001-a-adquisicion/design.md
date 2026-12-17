@@ -6,6 +6,8 @@ Primer cambio de la parte A del REQ-2026-0001 **v2.11** (DEC-347): adquisición 
 
 Decisiones de Jesús del 2026-12-15: **DEC-347** (alcance), **DEC-348** (fase 1: el Worker corre en su máquina personal y consulta con la IP de casa; fase 2: VPS) y **DEC-349** (lote de 16, citado aquí como "DEC-349 n"). Proceso ligero (DEC-349 7): tareas de 8 a 16 h, 1 tarea = 1 PR; las implementa Claude en un hilo por tarea, con autorrevisión y PR para G4 (proceso del 2026-12-14).
 
+**Actualización del 2026-12-16 (DEC-355, §13):** la PoC-A (T68) se cerró con un hallazgo: Home Depot responde 403 al Worker después de la primera página, con `http` y con `browser`. Para Home Depot en la fase 1 manda el **esquema mixto** de §13 (descubrimiento con Claude in Chrome en el navegador de Jesús hacia una página local del Worker, seguimiento por ID con SerpApi); la consulta directa del Worker queda en espera. Lo que §1, §3, §5 y el CMP-70 dicen del descubrimiento y la ficha de Home Depot por consulta directa queda **en espera**, sin borrarse.
+
 Hay **dos repos** (DEC-173): este (Core) y `oip-worker` (nuevo, privado, DEC-349 8). Este `design.md` describe los dos lados; el Worker lleva sus contratos como spec y remite aquí.
 
 ## Goals / Non-Goals
@@ -66,12 +68,15 @@ flowchart LR
 | CMP-62 | `oip/adquisicion/cache.py` | `vigente(ultima_consulta, proposito, ahora, cfg) -> bool`: 6 h automática, 1 h cliente, 0 re-consulta (A5) | Reloj, I/O | CMP-59 |
 | CMP-63 | `oip/adquisicion/planificador.py` | `planificar(catalogo, trabajos, pausas, ahora, cfg) -> list[TrabajoNuevo]`: descubrimiento por comercio y categoría, seguimiento cada 24 h por publicación (tope 300, DEC-349 12), Amazon por producto confirmado, prioridad `REQUEST` > `RECHECK` > `TRACK` > `DISCOVER`, tope diario y horario en fase 1 | Reloj, I/O | CMP-60 a CMP-62 |
 | CMP-64 | `oip/persistencia/adquisicion/` | `RepositorioAdquisicion` (CTR-25): trabajos con transiciones condicionales (DEC-176), barrido de recuperación, bitácora, pausas, recibos del Worker; memoria y PostgreSQL con la misma batería | SQL fuera de aquí | MIG-0009 |
+| CMP-82 | `oip-worker/oip_worker/descubrimiento/` *(DEC-355, T69)* | Página local en `127.0.0.1` (CTR-35 §2), `descubrimiento.toml`, estado de la corrida (`nao`, páginas de hoy, `ALTO`) en SQLite, validación del JSON y paso a la bandeja; entrega con `POST /v1/descubrimientos` | Consultar comercios (salvo robots.txt por `consulta/robots.py`); escuchar fuera de `127.0.0.1`; guardar HTML o cookies | CMP-68 |
+| CMP-83 | `oip-worker/oip_worker/consulta/serpapi.py` *(DEC-355, T69)* | `TRACK` de Home Depot por `item_id` con `home_depot_product` y `store_id`; traduce a contrato 3.1 (§13.4); presupuesto diario y mensual; llave en un archivo de la PC fuera del repo | Llave en código, logs o pruebas; `float` en montos; pasar del presupuesto | CMP-68, CMP-69 |
+| CMP-84 | `oip/ingesta/descubrimientos.py` y `oip/persistencia/descubrimiento/` *(DEC-355, T77)* | `POST /v1/descubrimientos`: guarda páginas y productos descubiertos (TAB-28, TAB-29), aplica el filtro previo (A7) y crea los `TRACK` dentro del tope de SerpApi; aviso 🛑 `DESCUBRIMIENTO_ALTO`; lectura para el tablero | Clientes HTTP; evaluar sin observación | CMP-64, CMP-66 |
 | CMP-65 | `oip/ingesta/app.py` | Servicio FastAPI `oip-ingesta` (CTR-24): token por servicio, tomar trabajo, entregar resultado; un resultado `ok` va a `cargar(...)` como un JSON Lines de un renglón con `recordType: observation`; `blocked`/`error` solo a la bitácora; aplica CMP-60 y CMP-61 al recibir | Clientes HTTP; consultar comercios | CMP-64, cargador |
 | CMP-66 | `oip/adquisicion/servicio.py` | `tick(ahora)`: planifica, barre lo atascado, revisa pausas, detecta Worker caído (sin latido en `worker_silence_minutes`) y deja avisos 🛑 para `oip-avisos` | Reglas propias | CMP-60 a CMP-64 |
 | CMP-67 | `oip/viajes/reconsulta.py` (extiende) | `ReConsultaPorParteA`: encola un `RECHECK` sin caché, con prioridad, y espera su resultado hasta `recheck_timeout_s`; si no llega, `ResultadoReConsulta` fallido (C8 sigue igual) | Clientes HTTP | CMP-64 |
 | CMP-68 | `oip-worker/oip_worker/nucleo/` | Verificador de identidad por fase (A6 b), cliente de ingesta (`urllib`), bandeja de salida en SQLite `PENDIENTE → ENTREGADO` (DEC-175), latido, ciclo "tomar → consultar → entregar" | Consultar sin verificar; guardar cookies | CTR-24 |
 | CMP-69 | `oip-worker/oip_worker/consulta/` | Limitador por dominio (6/min, 1 a la vez, 10-15 s; A1), timeouts 30/60 s, robots.txt, detector de bloqueo (S-19), `BrowserRenderer` con Playwright (stealth nunca) | Stealth, CAPTCHA | CMP-68 |
-| CMP-70 | `oip-worker/oip_worker/spiders/homedepot.py` | Descubrimiento en liquidación y ofertas de `tools` y `home_lighting` con filtro previo (A7); ficha en línea y por sucursal (A8) | Decidir identidad u oportunidad | CMP-69 |
+| CMP-70 | `oip-worker/oip_worker/spiders/homedepot.py` | **En espera (DEC-355).** Descubrimiento y ficha de Home Depot por consulta directa. En la fase 1 lo reemplazan CMP-82 y CMP-83 (§13) | Decidir identidad u oportunidad | CMP-69 |
 | CMP-71 | `oip-worker/oip_worker/spiders/amazon.py` | Búsqueda por GTIN o marca + modelo y lectura de la ficha (A10) | Comprar, iniciar sesión | CMP-69 |
 | CMP-72 | `oip-worker/poc_a/` | PoC-A: robots.txt, escalón por comercio, tasa de bloqueo 7 días, páginas de muestra fuera del repo (DEC-349 9) | Correr fuera de la fase autorizada | CMP-68, CMP-69 |
 | CMP-73 | `deploy/` y runbook | `oip-ingesta.container` (127.0.0.1:8481, sin salida a Internet), secreto `oip_ingesta_token`, rol `oip_ingesta`; en la PC, `worker.toml` fuera del repo y el túnel | — | CMP-65 |
@@ -153,11 +158,12 @@ acquisition:                                 # PAR-17 [RN-010 v3]
 | ID | Contrato | Forma |
 |---|---|---|
 | CTR-23 | Configuración "3" | §8 |
-| CTR-24 | API de `oip-ingesta` v1 (spec en los dos repos, DEC-174) | `Authorization: Bearer <token>`; `POST /v1/trabajos/tomar` → `200 {crawlJobId, kind, retailer, target, storeCode, prefilter, deadlineAt, accessMode}` o `204` (`crawlJobId` es el UUID del trabajo como texto; `accessMode`, el escalón del comercio, o `null`); `POST /v1/resultados` `{crawlJobId, outcome, durationMs, accessMode, errorCode?, observations: [contrato 3.1], candidates: [url]}` → `200 {accepted, rejected: [{idempotencyKey, reason}]}`; `POST /v1/latido {phase, host}` → `200` o `409 IDENTIDAD` (A6 b). Enteros JSON sin `.0` (DEC-248); montos como texto decimal. *(T66)* Otros códigos: `401` sin cuerpo, `404` trabajo desconocido, `413` cuerpo de más de 4 MiB, `422 {error, field}` cuerpo fuera del contrato (campos de más incluidos), `503` sin configuración activa o sin base. Un resultado para un trabajo que ya no está `TOMADO` ni `PENDIENTE` es una repetición: responde lo mismo, con los recibos de TAB-25, sin contar otra consulta. Los `errorCode` sin consulta (`ROBOTS_PROHIBE`, `COMERCIO_DESCONOCIDO`, `ACCESO_NO_PERMITIDO`, `SIN_EXTRACTOR`, `SIN_URL`, `URL_FUERA_DE_DOMINIO`) van solo con `ERROR`, quedan en la bitácora y no cuentan en la tasa ni en el tope diario ni se reintentan |
+| CTR-24 | API de `oip-ingesta` v1 (spec en los dos repos, DEC-174) | `Authorization: Bearer <token>`; `POST /v1/trabajos/tomar` → `200 {crawlJobId, kind, retailer, target, storeCode, prefilter, deadlineAt, accessMode}` o `204` (`crawlJobId` es el UUID del trabajo como texto; `accessMode`, el escalón del comercio, o `null`); `POST /v1/resultados` `{crawlJobId, outcome, durationMs, accessMode, errorCode?, observations: [contrato 3.1], candidates: [url]}` → `200 {accepted, rejected: [{idempotencyKey, reason}]}`; `POST /v1/latido {phase, host}` → `200` o `409 IDENTIDAD` (A6 b). Enteros JSON sin `.0` (DEC-248); montos como texto decimal. *(T66)* Otros códigos: `401` sin cuerpo, `404` trabajo desconocido, `413` cuerpo de más de 4 MiB, `422 {error, field}` cuerpo fuera del contrato (campos de más incluidos), `503` sin configuración activa o sin base. Un resultado para un trabajo que ya no está `TOMADO` ni `PENDIENTE` es una repetición: responde lo mismo, con los recibos de TAB-25, sin contar otra consulta. Los `errorCode` sin consulta (`ROBOTS_PROHIBE`, `COMERCIO_DESCONOCIDO`, `ACCESO_NO_PERMITIDO`, `SIN_EXTRACTOR`, `SIN_URL`, `URL_FUERA_DE_DOMINIO`) van solo con `ERROR`, quedan en la bitácora y no cuentan en la tasa ni en el tope diario ni se reintentan. *(DEC-355, T77)* Agrega, sin romper la v1: `POST /v1/descubrimientos`, `accessMode: "api"` en `resultados` y los códigos de SerpApi (§13.3) |
 | CTR-25 | `RepositorioAdquisicion` (Protocol) | `tomar(retailer, ahora)`, `crear_trabajos`, `cerrar(job, outcome, ahora)`, `reintentar`, `barrer(ahora)`, `consultas_ultima_hora(retailer, ahora)`, `pausas(retailer)`, `guardar_pausa`, `autorizar`, `ultimo_dato(listing)`, `latido`, `avisos_pendientes`; misma batería para memoria y PostgreSQL |
 | CTR-26 | Tablas TAB-21 a TAB-25 | §7 |
 | CTR-27 | CLI | `oip ingesta servir`; `oip adquisicion tick --ahora <ISO>`; `oip adquisicion autorizar <comercio>`; `oip adquisicion estado` |
-| CTR-28 | CLI del Worker | `oip-worker correr` (ciclo), `oip-worker poc-a`, `oip-worker probar --pagina <archivo>` (extrae de una página guardada, sin red) |
+| CTR-28 | CLI del Worker | `oip-worker correr` (ciclo), `oip-worker poc-a`, `oip-worker probar --pagina <archivo>` (extrae de una página guardada, sin red). *(DEC-355, T69)* `oip-worker descubrimiento servir` (página local), `oip-worker descubrimiento reanudar --por <nombre>` (quita un `ALTO`), `oip-worker descubrimiento estado` (JSON) y `oip-worker probar --serpapi <respuesta.json>` (traduce una respuesta guardada de SerpApi, sin red) |
+| CTR-35 *(DEC-355)* | Descubrimiento v1: JSON de formato fijo y página local (spec en los dos repos, DEC-174) | `docs/contratos/ctr-35-descubrimiento-v1.md`; resumen en §13.2 |
 
 ### 10. Seguridad
 
@@ -199,12 +205,94 @@ acquisition:                                 # PAR-17 [RN-010 v3]
 
 Los cambios a ADR-010, 017, 022, 024 y 027 van en la arquitectura **v2.3** en este mismo PR (DEC-349 1).
 
+### 13. Esquema mixto para Home Depot en la fase 1 (DEC-355)
+
+#### 13.1 Topología
+
+```mermaid
+flowchart LR
+    subgraph PC["PC de Jesús (fase 1)"]
+        CH["Claude in Chrome<br/>(tarea programada de Jesús)"]
+        PL["Página local del Worker<br/>127.0.0.1:8491 (CMP-82)"]
+        W["oip-worker<br/>bandeja + ciclo"]
+        SA["Cliente SerpApi (CMP-83)"]
+    end
+    HD["homedepot.com<br/>(páginas de ofertas)"]
+    SAPI["serpapi.com"]
+    subgraph ROCKY["Rocky (Core)"]
+        I["oip-ingesta<br/>/v1/descubrimientos, /v1/trabajos, /v1/resultados"]
+        Q[("oip-db<br/>TAB-28/29 descubiertos, cola")]
+        B["Cargador + motor (parte B)"]
+        T["Tablero"]
+    end
+    CH -->|"1 página por categoría por hora"| HD
+    CH -->|"pide la corrida y entrega JSON (CTR-35)"| PL
+    PL --> W
+    W -->|"túnel SSH"| I
+    I --> Q
+    I -->|"TRACK"| W
+    W --> SA -->|"home_depot_product, store_id 1034"| SAPI
+    SA -->|"observación 3.1"| W
+    I --> B
+    Q --> T
+```
+
+1. **Descubrir:** a cada hora, Claude in Chrome abre `GET /descubrimiento` (o `corrida.json`), abre solo las URLs que le da, lee las tarjetas y manda **un documento por página** (`POST /descubrimiento/pagina`). Al primer bloqueo manda `ALTO` y termina.
+2. **Entregar:** el Worker valida (CTR-35), guarda en la bandeja y entrega con `POST /v1/descubrimientos`.
+3. **Guardar y elegir:** el Core guarda la página y los productos (catálogo de descubiertos, visibles en el tablero), aplica el **filtro previo** (A7: descuento anunciado ≥ `prefilter_min_discount_pct`, marca de la lista cuando exista, `categoria_oip` acordada) y crea `TRACK` para los que pasan, dentro del tope diario de SerpApi.
+4. **Seguir:** el Worker toma el `TRACK`, consulta SerpApi y entrega con `POST /v1/resultados` una observación 3.1 por tienda (§13.4). El cargador de la parte B identifica (UPC → RN-013) y evalúa, como cualquier observación.
+
+#### 13.2 Descubrimiento (CTR-35; CMP-82)
+
+- El JSON tiene formato fijo y **no depende de la fuente** (`fuente: navegador | api`).
+- El Worker lleva el estado (no la fuente): `nao` por categoría, páginas por corrida y por día, `ALTO`. La fuente solo abre lo que la página le dice.
+- Ritmo inicial (en `descubrimiento.toml`, lo edita Jesús): 9 a 21 h, 1 página por categoría por corrida, 30 s entre páginas, 20 por corrida, 130 al día en total (**< 300**, tope de la fase 1).
+- robots.txt: el Worker lo lee una vez al día y solo ofrece URLs permitidas.
+- `ALTO` (CAPTCHA, acceso negado, página en blanco, error, tienda distinta) detiene **todo** el descubrimiento del comercio hasta `oip-worker descubrimiento reanudar --por <nombre>`, y el Core avisa 🛑.
+- Productos de categorías sin `category` de OIP (`categoria_oip = ""`) se guardan y se ven, pero **no** pasan a `TRACK` ni se evalúan (registro §10).
+
+#### 13.3 Cambios a CTR-24 (v1, sin romper; T77 en el Core, T69 en el Worker)
+
+- **`POST /v1/descubrimientos`**: cuerpo = el documento de CTR-35 más, por producto, `urlCanonica` (`https://www.homedepot.com/p/<itemId>`) y, por página, `categoriaOip` (texto o `null`) e `idempotencyKey` = `<comercio>|<pagina.url>|<vistoEn al minuto>`. Respuesta `200 {"aceptados": N, "nuevos": N, "aTrack": N, "rejected": [{"itemId", "reason"}]}`. Repetido → misma respuesta, sin volver a contar. Mismos `401`/`413`/`422`/`503` que `resultados`. Un `ALTO` deja una fila en la bitácora (`outcome: BLOQUEADA`, `access_mode: navegador`, sin trabajo) y un aviso 🛑 `DESCUBRIMIENTO_ALTO`; **no** abre pausa del comercio (el `TRACK` por SerpApi no pasa por la IP de casa).
+- **`accessMode: "api"`** en `resultados` para los `TRACK` resueltos con SerpApi (`extractionMethod: "serpapi:home_depot_product"`). Esas consultas **no** cuentan en la tasa de bloqueo, el tope diario ni el horario de la fase 1 (RN-010 v4 §4.6); sí en la bitácora.
+- **`errorCode` nuevos:** `API_LIMITE` (SerpApi 429 o cuenta sin búsquedas; `ERROR`, consulta hecha), `API_ERROR` (respuesta de error o 5xx de SerpApi; `ERROR`), `PRESUPUESTO_AGOTADO` (el Worker no llamó; `ERROR`, **sin consulta**: no se reintenta, el planificador lo vuelve a crear al día siguiente). `NO_ENCONTRADA` sigue igual (producto que ya no existe: `OK` sin observaciones).
+- `tomar` no cambia. El Core **no** crea `DISCOVER` para un comercio con descubrimiento por fuente externa (configuración, §13.5).
+
+#### 13.4 Seguimiento con SerpApi (CMP-83)
+
+Una llamada `engine=home_depot_product`, `product_id=<itemId>`, `store_id=<storeCode del trabajo>`, `delivery_zip` de la tienda. La respuesta se lee con `parse_float=Decimal` (SerpApi manda `449.0` como número) y se traduce a contrato 3.1:
+
+| Contrato 3.1 | Desde SerpApi (`product_results`) |
+|---|---|
+| `retailerCode`, `storeCode` | `homedepot`, el `storeCode` del trabajo (`1034`) |
+| `productUrl` | URL canónica `https://www.homedepot.com/p/<product_id>` |
+| `title`, `brand`, `model`, `gtin` | `title`, `brand.name`, `model_number`, `upc` (el cargador valida el dígito verificador) |
+| `category` | La `categoria_oip` que el Core mandó en el `target` del trabajo |
+| `price.current`, `price.was` | `price`; `promotion.original` (o `null`), como texto decimal con 2 decimales |
+| `isClearance` | `true` si `promotion.type` es de liquidación (`Clearance`); `Special-Buy` y `New-Lower-Price` quedan en `evidence.promotionType` |
+| `availability` | Por tienda (`purchaseMode: tienda`): `stock_information.store_stock` > 0 → `in_stock` con `quantity` y `scope: store`; 0 → `out_of_stock`; sin dato → `unconfirmed` |
+| `seller`, `condition`, `blocked`, `extractedAt` | `comercio`, `new`, `false`, la hora de la respuesta |
+
+Presupuesto en `parametros.toml` del Worker (`[serpapi] mensual = 250`, `diario = 8`): al llegar al tope del día o del mes no llama y entrega `PRESUPUESTO_AGOTADO`. Ritmo: el limitador de CMP-69 con el dominio `serpapi.com`. La llave en `%USERPROFILE%\oip-worker\serpapi.key` (solo el usuario), ruta en `worker.toml`; nunca en logs, pruebas ni el repo. Las pruebas usan las respuestas guardadas en `informes/parte-a/muestras/` (fuera del repo) copiadas como fixtures **sintéticos recortados**, sin la llave ni los `search_metadata` con URLs firmadas.
+
+#### 13.5 Lado del Core (T77; CMP-84)
+
+- **TAB-28 `discovery_page`** (página vista: comercio, categoría, URL, `nao`, tienda, `seen_at`, estado, motivo, fuente, `idempotency_key`) y **TAB-29 `discovered_item`** (comercio, `item_id`, modelo, nombre, precio anterior y actual de la última vez, categoría, `categoria_oip`, tienda, primera y última vez visto, veces visto, `listing` cuando ya tiene observación). Migración: **la siguiente libre** al implementar T77 (si T72 de la parte D aún no entró, T77 toma la 0010 y D se renumera, como DEC-352). Sin HTML, cookies ni IP.
+- **Configuración** (versión siguiente de CTR-23; la cambia el PR de T77, y `access_mode`/`active` los cambia **solo Jesús**, DEC-195): `acquisition.discovery.homedepot.source: external` (el planificador no crea `DISCOVER`), `acquisition.tracking.homedepot: {via: serpapi, daily_cap: 8, store_codes: ["1034"]}` y `retailers.homedepot.access_mode: api` (G5 de Jesús al activar).
+- **Planificador:** `TRACK` por SerpApi en este orden y hasta `daily_cap`: (1) descubiertos nuevos que pasan el filtro previo y no tienen observación; (2) publicaciones con oportunidad abierta cuyo último dato tiene 24 h o más; (3) las demás seguidas, de la más vieja a la más nueva. `RECHECK` de la parte C también va por SerpApi, sin caché y por encima del tope diario de `TRACK` (pero dentro del presupuesto del Worker).
+- **Tablero:** una lista de "Descubiertos" (lo último visto por categoría, descuento anunciado, si ya tiene seguimiento) por la API de solo lectura.
+
+#### 13.6 Qué no cambia
+
+El cargador de la parte B, la identificación (RN-013) y la evaluación; la cola, las pausas y el latido; A6 (solo el Worker en la PC autorizada entrega; la página local verifica identidad); RN-010 §4.1 a §4.4 para la consulta directa, cuando se retome.
+
 ## Risks / Trade-offs
 
 - **IP de casa (R-A1):** aceptado por Jesús; la primera pausa detiene el comercio hasta que él autorice.
 - **Windows:** Playwright y Scrapy corren en Windows; si Twisted da problemas, el Worker usa el reactor `asyncio` (lo comprueba T67).
 - **El Worker toma trabajos:** latencia de hasta el intervalo de sondeo (10 s, configurable); a cambio, ningún puerto de entrada en casa ni en el VPS salvo WireGuard.
 - **Cambios de página:** la bitácora cuenta errores de extracción por comercio; la PoC-A deja las muestras para reproducir.
+- **Esquema mixto (DEC-355):** depende de que Jesús deje la PC y Chrome abiertos en el horario; si Chrome falla, no hay descubrimiento pero sí seguimiento. SerpApi Free (250 al mes) cubre solo unos 8 productos al día; subir de plan es de Jesús. SerpApi es un tercero: sus términos se revisan como los de un comercio (RN-010 §4.4) y un cambio de su formato se detecta con `oip-worker probar --serpapi`.
 
 ## Migration Plan
 

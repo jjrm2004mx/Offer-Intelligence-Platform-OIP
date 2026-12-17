@@ -16,6 +16,7 @@ Las partes B y C ya evalúan, avisan y muestran, pero sus datos llegan por archi
 - **Core:** cola de trabajos en PostgreSQL con planificador (descubrimiento, seguimiento cada 24 h, prioridad del cliente), caché de 6 h / 1 h, reintentos 1-5-15 min, bitácora de consultas, pausa por bloqueo escalonada y su aviso 🛑, y el servicio `oip-ingesta`, que entrega cada resultado al cargador de la parte B (un solo camino de entrada).
 - **Fase 1 en casa** (DEC-348): el Worker corre en la PC de Jesús y consulta con la IP de casa, con controles extra (DEC-349 punto 2); entrega a Rocky por el túnel SSH. **Fase 2:** el mismo Worker en el VPS por WireGuard, sin cambiar el Core.
 - **Re-consulta de la parte C:** `ReConsultaSinParteA` se reemplaza por la consulta real, con prioridad y sin caché.
+- **Esquema mixto para Home Depot (DEC-355, 2026-12-16):** la PoC-A dio 403 tras la primera página, así que en la fase 1 el descubrimiento lo hace una tarea de Claude in Chrome en el navegador de Jesús, que entrega un JSON de formato fijo (CTR-35) a una página local del Worker, y el seguimiento por ID lo trae el Worker desde SerpApi (plan Free). La consulta directa del Worker a Home Depot queda en espera. Tareas nuevas T77 (Core) y T78 (piloto de 7 días); T69 cambia. Documentos: RN-010 v4, arquitectura v2.5, CTR-24 (sin romper la v1), CTR-35.
 - **Documentos:** REQ v2.11, RN-010 v3 (§4.5, §11), arquitectura v2.3 (§3.4, §3.6, ADR-017, ADR-024) y `CLAUDE.md` §2.1, por DEC-348.
 
 ### Alcance
@@ -30,9 +31,9 @@ Copiado del REQ §2 y §3.1, sin ampliarlo, solo lo de este cambio.
 **No incluye**
 - Walmart, Target, Best Buy, GameStop y Nintendo Store: cambios posteriores sobre el mismo motor (DEC-347).
 - La parte D (búsqueda por artículo): este cambio deja la **prioridad del cliente** en la cola (RN-010 §4.3.1), sin la búsqueda.
-- Keepa, APIs de pago, CAPTCHA con terceros, sesiones con cuentas personales, stealth (REQ §2; RN-010 §4.4).
+- Keepa, APIs de pago (SerpApi entra solo con su plan gratuito; subir de plan es decisión de Jesús, DEC-355), CAPTCHA con terceros, sesiones con cuentas personales, stealth (REQ §2; RN-010 §4.4).
 - El modo túnel de DEC-120 y Puppeteer (DEC-043, DEC-349 puntos 9 y 11 de la v1).
-- Que Claude o el Core consulten comercios (DEC-173, DEC-194).
+- Que Claude o el Core consulten comercios (DEC-173, DEC-194). La única excepción es la tarea de Claude in Chrome que Jesús programa en su navegador (DEC-355).
 
 ### Reglas de negocio que aplican
 
@@ -41,7 +42,7 @@ Copiado del REQ §2 y §3.1, sin ampliarlo, solo lo de este cambio.
 | RN-003 Descuento real y descuentos falsos | v2 | Filtro previo (A7) |
 | RN-004 Demanda en Amazon | v2 | Datos de la ficha (A10) |
 | RN-007 Confianza de la disponibilidad | v2 | Estado de la disponibilidad en la observación (A8) |
-| RN-010 Consulta responsable | **v3** (DEC-348) | Límites, caché, reintentos, pausas, salida de red, prioridad (A1 a A6) |
+| RN-010 Consulta responsable | **v4** (DEC-355; v3 por DEC-348) | Límites, caché, reintentos, pausas, salida de red, prioridad (A1 a A6) |
 | RN-013 Identificación y datos de la observación | v1 | Identificación y los 8 datos (A8, A9) |
 | RN-014 Condición y valor de usados | v1 | Captura de particular sin estado (A11) |
 

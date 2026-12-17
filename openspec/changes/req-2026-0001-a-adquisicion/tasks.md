@@ -1,6 +1,6 @@
 # Tasks
 
-Tareas del primer cambio de la parte A del REQ-2026-0001 v2.11 (`req-2026-0001-a-adquisicion`): Home Depot y ficha de Amazon. **1 tarea = 1 PR**, de **8 a 16 h** (proceso ligero, DEC-349 7; excepción a DEC-228 solo para la parte A). Cada tarea dice qué construye de `design.md` (`CMP`, `CTR`, `MIG`, `TAB`, `RNF`). Numeración del proyecto: **T64** en adelante, hitos desde **H24**. Las tareas del Worker van en el repo `oip-worker` con `Refs: jjrm2004mx/Offer-Intelligence-Platform-OIP#2` (DEC-174).
+Tareas del primer cambio de la parte A del REQ-2026-0001 v2.11 (`req-2026-0001-a-adquisicion`): Home Depot y ficha de Amazon. Desde DEC-355 (2026-12-16), Home Depot va por el esquema mixto de `design.md` §13 (T69, T77, T78). **1 tarea = 1 PR**, de **8 a 16 h** (proceso ligero, DEC-349 7; excepción a DEC-228 solo para la parte A). Cada tarea dice qué construye de `design.md` (`CMP`, `CTR`, `MIG`, `TAB`, `RNF`). Numeración del proyecto: **T64** en adelante, hitos desde **H24**. Las tareas del Worker van en el repo `oip-worker` con `Refs: jjrm2004mx/Offer-Intelligence-Platform-OIP#2` (DEC-174).
 
 ## Cómo se implementa una tarea
 
@@ -13,10 +13,10 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 | H24 Reglas y cola en el Core | La configuración "3" carga; pausas, reintentos, caché y prioridad cumplen A2 a A5 minuto a minuto; la cola guarda y barre trabajos | T64, T65 |
 | H25 Ingesta | `oip-ingesta` corre en Rocky en 127.0.0.1:8481; un resultado sintético llega al cargador y dispara la evaluación (A8, A9, A11) | T66 |
 | H26 Worker y PoC-A | El repo `oip-worker` existe; el Worker se niega a correr fuera de lo autorizado (A6 b); con un sitio sintético respeta el ritmo (A1); la PoC-A corre 7 días desde la PC de Jesús | T67, T68 |
-| H27 Home Depot y Amazon | Observaciones reales de Home Depot (en línea y por sucursal) y fichas de Amazon llegan al Core y se evalúan (A7, A8, A10) | T69, T70 |
+| H27 Home Depot y Amazon | Observaciones reales de Home Depot (por sucursal, esquema mixto de DEC-355) y fichas de Amazon llegan al Core y se evalúan (A7, A8, A10); piloto de 7 días | T69, T77, T78, T70 |
 | H28 Punta a punta | La re-consulta de C usa la parte A; pruebas de host A6; primer recorrido real con aviso | T71 |
 
-**Orden:** T64 → T65 → T66 → T67 → T68 → T69 → T70 → T71. T67 puede empezar en paralelo con T65 (solo necesita CTR-24). **T68 dura 7 días de calendario** (Jesús deja correr la PoC-A); T69 y T70 esperan sus resultados. Total: **8 tareas, 102 h** de trabajo más los 7 días de la PoC-A.
+**Orden:** T64 → T65 → T66 → T67 → T68 → (T69 ∥ T77) → T78 → T70 → T71. T67 puede empezar en paralelo con T65 (solo necesita CTR-24). **T68 se cerró con el hallazgo del 403** (DEC-355): no hubo 7 días de PoC-A. **T69 (Worker) y T77 (Core) van en paralelo** después de G3 de DEC-355; **T78 es el piloto de 7 días** con Home Depot activo; T70 y T71 esperan el piloto. Total: **10 tareas, 122 h** de trabajo más los 7 días del piloto.
 
 **Definition of Done común:** comportamientos con prueba en verde (`scenario("<ID>")` según la matriz); ruff limpio; egress en verde; `openspec validate` en verde; sin secretos ni datos personales; sin `float` en montos; ninguna prueba abre la red hacia afuera de 127.0.0.1; ningún comercio consultado por Claude; commits con `Change: req-2026-0001-a-adquisicion` y `Refs: #2`; PR revisado y fusionado por Jesús (G4).
 
@@ -73,22 +73,23 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - **Objetivo:** medir el escalón de acceso y la tasa de bloqueo de Home Depot y Amazon y dejar las páginas de muestra para los spiders (DEC-044, DEC-349 9).
 - **Escenarios:** ninguno (experimento). **Construye:** CMP-72, CTR-28 (`poc-a`).
 - **Comportamientos esperados:** primero robots.txt (si prohíbe lo necesario, se detiene y lo reporta: G5); `http` y después `browser` sobre ~50 URLs por comercio al día, al ritmo de RN-010 y dentro del tope y el horario; a la primera pausa del Core se detiene hasta que Jesús autorice; guarda las páginas en una carpeta de la PC fuera del repo (sin cookies); informe en `/mnt/project-files/informes/parte-a/poc-a.md`: tasa por escalón y comercio, escalón elegido, URLs de descubrimiento y parámetros de URL canónica (DEC-349 15).
-- **Quién:** Claude prepara y arranca por Remote Control; Jesús deja la PC encendida 7 días. **Depende de:** T66, T67. **Estimación:** 6 h + 7 días.
+- **Quién:** Claude prepara por Remote Control y **Jesús la arranca** (el `CLAUDE.md` del Worker §2.1 prohíbe a Claude correr el Worker); Jesús deja la PC encendida 7 días. **Depende de:** T66, T67. **Estimación:** 6 h + 7 días.
+- **Cierre (2026-12-16, DEC-355):** se cerró **con un hallazgo**, sin los 7 días. En dos pruebas cortas de Jesús (11:30 y 11:54 Tijuana; la 2.ª con las cookies en memoria de DEC-354) robots.txt y `/daily-deals` respondieron bien con `http` y `browser`, y **todas las demás páginas dieron 403 en menos de 1 s** con los dos escalones; el navegador de Jesús en la misma PC e IP sí entra. Ni `http` ni `browser` sirven sin stealth y `browser_stealth` (G5) se descartó (DEC-349 2). Informe fuera del repo: `informes/parte-a/poc-a.md`. URL canónica de Home Depot: `https://www.homedepot.com/p/<item_id>` (DEC-349 15). Amazon no se probó (T70). `access_mode` no se cambió.
 
-- [ ] 68.1 PoC-A lista y arrancada en la PC de Jesús
-- [ ] 68.2 Informe de 7 días con el escalón por comercio y las URLs; `access_mode` lo cambia Jesús (G5)
+- [x] 68.1 PoC-A lista y arrancada en la PC de Jesús (pruebas cortas del 2026-12-16)
+- [x] 68.2 Informe con el escalón por comercio y las URLs: cerrado con el hallazgo del 403 (DEC-355); `access_mode` sin cambio
 
-## 69. T69 — Spider de Home Depot: descubrimiento, ficha y sucursales
+## 69. T69 — Home Depot en el Worker: página local, JSON de descubrimiento y SerpApi (DEC-355)
 
-- **Objetivo:** observaciones reales de Home Depot en línea y por sucursal.
-- **Capacidad:** `adquisicion-home-depot`. **Escenarios:** A7, A8 (equivalente en Home Depot).
-- **Construye:** CMP-70.
-- **Comportamientos esperados:** A7: el taladro al 60.3% de marca de la lista se investiga y el del 30% no; filtro con los datos que manda el trabajo; ficha a contrato 3.1 con los 8 datos, JSON-LD primero; en línea `in_stock_confirmed` con carrito; por sucursal, una observación por tienda de PAR-03 con `storeCode`, `quantity` y `taxLocation`; enteros sin `.0`; URL canónica con los parámetros de la PoC-A.
-- **Pruebas:** páginas sintéticas con la estructura que encontró la PoC-A; en la PC de Jesús, `oip-worker probar` con las páginas guardadas; primer recorrido real corto con `homedepot` activo.
-- **Depende de:** T68. **Estimación:** 16 h.
+- **Objetivo:** que lo que Claude in Chrome ve en el navegador de Jesús llegue al Core con un formato fijo, y que el Worker siga cada producto por ID con SerpApi. **Repo:** `oip-worker`.
+- **Capacidad:** `adquisicion-home-depot`, `salida-de-red`. **Escenarios:** A8 (equivalente en Home Depot, observación de SerpApi), A6 (b) (la página local verifica identidad).
+- **Construye:** CMP-82, CMP-83, CTR-35 (lado del Worker), CTR-24 §13.3 (cliente), CTR-28 (`descubrimiento servir|reanudar|estado`, `probar --serpapi`); `descubrimiento.example.toml`; sección `[serpapi]` de `parametros.toml`; runbook "descubrimiento"; **prompt corto final** para la tarea de Claude in Chrome (abre la página local, abre solo las URLs que le da, entrega un JSON por página, se detiene al primer bloqueo), en el repo y en `informes/parte-a/`.
+- **Comportamientos esperados:** página solo en `127.0.0.1` (puerto ocupado → no arranca); `Host`, `Origin` y token del formulario; identidad antes de aceptar; la corrida respeta horario, `activo`, topes por corrida y por día (`max_paginas_dia_total` < 300 o no carga) y robots.txt; documento fuera de la corrida → `FUERA_DE_CORRIDA` sin avanzar `nao`; `VACIA` → `nao` = 0; `ALTO` detiene todo el comercio hasta `reanudar`; campos de más, montos como número, `itemId` mal formado o "From" → rechazo con su código; bandeja y `POST /v1/descubrimientos` con reintento; `TRACK` con SerpApi traduce a 3.1 (§13.4) con `Decimal`, `accessMode: api`, presupuesto diario y mensual (`PRESUPUESTO_AGOTADO` sin llamar), `API_LIMITE`/`API_ERROR`; la llave nunca sale en logs ni errores; gate de red: solo `consulta/` sale (SerpApi incluido).
+- **Pruebas:** servidor local y cliente de prueba contra `127.0.0.1`; respuestas de SerpApi **sintéticas** con la forma de las muestras (sin llave ni URLs firmadas); servidor falso de `oip-ingesta`. Ninguna prueba llama a SerpApi ni a Home Depot. En la PC de Jesús, `oip-worker probar --serpapi` con las respuestas guardadas.
+- **Depende de:** T68 (cerrada), G3 de DEC-355. **Estimación:** 16 h.
 
-- [ ] 69.1 Descubrimiento y ficha en línea con A7 y A8 en verde
-- [ ] 69.2 Inventario por sucursal y primer recorrido real con observaciones evaluadas
+- [ ] 69.1 Página local, `descubrimiento.toml`, validación de CTR-35 y entrega a la bandeja y a `POST /v1/descubrimientos`
+- [ ] 69.2 Cliente de SerpApi para `TRACK` con A8 (Home Depot) en verde y prompt corto final de Claude in Chrome
 
 ## 70. T70 — Spider de la ficha de Amazon
 
@@ -97,7 +98,7 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - **Construye:** CMP-71.
 - **Comportamientos esperados:** búsqueda por GTIN y, si no, por marca + modelo con coincidencia exacta; A10: "300+", 9 vendedores, ranking 8,500 → 300, 9, 8,500; sin oferta nueva hoy → `buyBoxPrice: null`; sin coincidencia → `OK` sin observación; nunca inicia sesión.
 - **Pruebas:** páginas sintéticas; `oip-worker probar` en la PC; recorrido real solo después de que Jesús registre `terms_reviewed_on` (R-A2).
-- **Depende de:** T68 (T69 para tener productos confirmados). **Estimación:** 12 h.
+- **Depende de:** T78 (piloto; T69 y T77 para tener productos confirmados). La vía de Amazon (consulta directa o API oficial) se confirma con Jesús antes de empezar, con lo que dejó la PoC-A. **Estimación:** 12 h.
 
 - [ ] 70.1 Búsqueda y lectura de la ficha con A10 en verde
 - [ ] 70.2 Recorrido real con Amazon activo y reevaluación de oportunidades
@@ -108,10 +109,32 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - **Capacidad:** `salida-de-red`; parte C. **Escenarios:** A6 (a), (b), (c) (host); C8 con la re-consulta real (regresión).
 - **Construye:** CMP-67; runbook "fase 1" (instalar, túnel, arrancar, autorizar, apagar) y "fase 2" (pendiente de VPS).
 - **Comportamientos esperados:** `oip viaje reconsultar` encola `RECHECK` con prioridad y sin caché y usa el resultado; si no llega en `recheck_timeout_s`, "no se pudo confirmar" (C8); A6 (a) desde Rocky y desde el contenedor `oip-ingesta` a homedepot.com: bloqueado y registrado; A6 (b) Worker con otra fase u otro equipo: no consulta y avisa; A6 (c) Worker apagado: aviso y ninguna consulta desde Rocky; un día completo con descubrimiento, seguimiento, Amazon y al menos un aviso real.
-- **Depende de:** T69, T70. **Estimación:** 12 h.
+- **Depende de:** T69, T70, T77. `RECHECK` de Home Depot va por SerpApi (design §13.5). **Estimación:** 12 h.
 
 - [ ] 71.1 `ReConsultaPorParteA` con C8 en verde
 - [ ] 71.2 Pruebas de host A6 con evidencia en el PR y primer día completo
+
+## 77. T77 — Guardar lo descubierto en el Core (DEC-355)
+
+- **Objetivo:** que los productos descubiertos y las fichas de SerpApi queden en el catálogo y se vean en el tablero. **Repo:** el Core.
+- **Capacidad:** `adquisicion-home-depot`. **Escenarios:** A7 (filtro previo en el Core), A8 (observación de SerpApi por el cargador).
+- **Construye:** CMP-84, CTR-24 §13.3 (servidor: `POST /v1/descubrimientos`, `accessMode: api`, códigos nuevos), TAB-28, TAB-29 y su migración (la siguiente libre), configuración siguiente de CTR-23 (§13.5), aviso 🛑 `DESCUBRIMIENTO_ALTO` (guía de estilo §10), lista "Descubiertos" en el tablero y la API de solo lectura.
+- **Comportamientos esperados:** documento válido → página y productos guardados (último precio, veces visto); repetido → misma respuesta; `ALTO` → bitácora y aviso 🛑, sin pausa del comercio; A7: el taladro al 60.3% de marca de la lista pasa a `TRACK` y el del 30% no; `categoria_oip` vacía → se guarda y no pasa a `TRACK`; planificador sin `DISCOVER` para `source: external` y `TRACK` por SerpApi dentro de `daily_cap` y en el orden de §13.5; resultados con `accessMode: api` fuera de la tasa de bloqueo, del tope diario y del horario; la observación de SerpApi pasa por el cargador (identificación por UPC, evaluación) y enlaza el descubierto con su publicación; `PRESUPUESTO_AGOTADO` sin reintento. `access_mode` y `active` de Home Depot **no** los cambia el PR (los cambia Jesús, G5).
+- **Pruebas:** `TestClient` con repositorios en memoria y PostgreSQL (TimescaleDB); migración con subida y bajada; planificador con reloj falso; gate de egress sin cambios. Migración en Rocky por Remote Control con respaldo y el OK de Jesús.
+- **Depende de:** G3 de DEC-355 (en paralelo con T69). **Estimación:** 16 h.
+
+- [ ] 77.1 `POST /v1/descubrimientos`, TAB-28 y TAB-29, filtro previo (A7) y `TRACK` por SerpApi en el planificador
+- [ ] 77.2 Observación de SerpApi por el cargador (A8), aviso 🛑 `DESCUBRIMIENTO_ALTO` y lista "Descubiertos" en el tablero
+
+## 78. T78 — Piloto de 7 días del esquema mixto (DEC-355)
+
+- **Objetivo:** comprobar con datos reales que el descubrimiento y el seguimiento alcanzan, antes de T70 y T71.
+- **Escenarios:** ninguno (piloto). **Quién:** Jesús activa Home Depot en la configuración (`active: true`, `access_mode: api`, G5), programa la tarea de Claude in Chrome con el prompt corto de T69 y la deja correr 7 días; Claude prepara el informe con la bitácora y el catálogo (sin consultar comercios).
+- **Se mide:** páginas por día y `ALTO` (con su motivo); productos nuevos y repetidos por categoría; cuántos pasan el filtro previo; búsquedas de SerpApi usadas contra el presupuesto; coincidencia de precio entre descubrimiento y SerpApi; oportunidades y avisos que salieron. Con eso Jesús decide el plan de SerpApi y si suma categorías a PAR-04.
+- **Depende de:** T69, T77. **Estimación:** 4 h + 7 días.
+
+- [ ] 78.1 Home Depot activo y la tarea de Claude in Chrome programada (Jesús)
+- [ ] 78.2 Informe de 7 días en `informes/parte-a/piloto.md` con la recomendación de plan y categorías
 
 ## Matriz de cobertura
 
@@ -125,10 +148,10 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 | A4 | consulta-responsable | Reintentos ante error temporal | T64, T67 | RN-010 v3; S-19 |
 | A5 | consulta-responsable | Caché y prioridad del cliente | T64 | RN-010 v3 |
 | A6 (a) | salida-de-red | Solo el Worker autorizado consulta comercios | T71 (host) | RN-010 v3 §4.5 |
-| A6 (b) | salida-de-red | Solo el Worker autorizado consulta comercios | T66, T67, T71 (host) | RN-010 v3 §4.5 |
+| A6 (b) | salida-de-red | Solo el Worker autorizado consulta comercios | T66, T67, T69, T71 (host) | RN-010 v4 §4.5 |
 | A6 (c) | salida-de-red | Solo el Worker autorizado consulta comercios | T65, T71 (host) | RN-010 v3 §4.5 |
-| A7 | adquisicion-home-depot | Descubrimiento con filtro previo | T69 | RN-003 v2; S-04 |
-| A8 | adquisicion-home-depot | Observación completa y disparo de la evaluación | T66, T69 | RN-007 v2; RN-013 v1 |
+| A7 | adquisicion-home-depot | Descubrimiento con filtro previo | T77 (Core, DEC-355) | RN-003 v2; S-04 |
+| A8 | adquisicion-home-depot | Observación completa y disparo de la evaluación | T66, T69, T77 | RN-007 v2; RN-013 v1 |
 | A9 (a) | adquisicion-home-depot | Identificación del producto | T66 | RN-013 v1 |
 | A9 (b) | adquisicion-home-depot | Identificación del producto | T66 | RN-013 v1 |
 | A10 | ficha-de-amazon | Observación de la ficha de Amazon | T66, T70 | RN-004 v2 |
