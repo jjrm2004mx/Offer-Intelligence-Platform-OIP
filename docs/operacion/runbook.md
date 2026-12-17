@@ -36,7 +36,7 @@ Reglas que valen para todos los comandos de este documento:
 |---|---|---|---|---|---|---|
 | `oip-db` | `oip-db.service` (`deploy/quadlet/oip-db.container`) | `docker.io/timescale/timescaledb@sha256:2f190aac…e413843` (`latest-pg16`, fijada por digest) | `127.0.0.1:5432` → `5432` | `oip-core` | `oip-db-datos` → `/var/lib/postgresql/data` | Recibe de `oip-migraciones`, de los comandos de `deploy/oip-contenedor.sh` y de `pytest` en el host (por `127.0.0.1`) |
 | `oip-migraciones` | `oip-migraciones.service` (`deploy/quadlet/oip-migraciones.container`), una sola ejecución | `localhost/oip-core:latest` | ninguno | `oip-core` | ninguno | `oip-db:5432` |
-| efímero (`podman run --rm`) | ninguna: `deploy/oip-contenedor.sh` | `localhost/oip-core:latest` | ninguno | `oip-core` | `config/` del clon → `/app/config` (solo lectura); `OIP_DATOS_DIR` → `/datos` (solo lectura) | `oip-db:5432` |
+| efímero (`podman run --rm`) | ninguna: `deploy/oip-contenedor.sh` | `localhost/oip-core:latest` | ninguno | `oip-core` | `config/` del clon (u `OIP_CONFIG_DIR`) → `/app/config` (solo lectura, `:z`; `OIP_CONFIG` ya apunta a `oip-config.yaml`); `OIP_DATOS_DIR` → `/datos` (solo lectura) | `oip-db:5432` |
 | `oip-api`, `oip-dashboard`, `oip-backup` | — | — | — | — | — | **No desplegados** (parte C: el tablero y la API son `oip-web`, §1.12) |
 | `oip-web` | `oip-web.service` (`deploy/quadlet/oip-web.container`) | `localhost/oip-core:latest` | `127.0.0.1:8480` → `8000` (con la VPN, además la IP de `wg0`, §1.12) | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura) | `oip-db:5432` como `oip_lector` (§1.12) |
 | `oip-avisos` | `oip-avisos.service` (`deploy/quadlet/oip-avisos.container`) | `localhost/oip-core:latest` | ninguno | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura, `:z`) | `oip-db:5432` como `oip_avisos`; fuera de la red, solo Telegram por TCP 443 (`deploy/oip-salida.sh`, §1.13) |
@@ -1265,8 +1265,10 @@ podman exec oip-db psql -U oip -d oip -tAc \
 
 Con `oip-avisos` activo (§1.13) y la imagen nueva, cada aviso pendiente de TAB-24 sale por
 Telegram con 🛑 en el siguiente `tick`. `oip adquisicion estado` (con `OIP_CONFIG` y, desde
-T66, como `oip_ingesta`) dice la fase, los comercios y el último latido. El servicio que recibe al
-Worker es `oip-ingesta` (§1.16).
+T66, como `oip_ingesta`) dice la fase, los comercios y el último latido: se corre dentro del
+servicio, `podman exec oip-ingesta oip adquisicion estado` (`deploy/oip-contenedor.sh` entra
+como `oip` y no tiene el secreto `oip_ingesta_password`). El servicio que recibe al Worker es
+`oip-ingesta` (§1.16).
 
 **Vuelta atrás.** `deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade
 0008_bitacora_bot` borra TAB-21 a TAB-26 y los mensajes `OPERATIVO` de TAB-13 (con sus
@@ -1426,7 +1428,7 @@ que tocan la parte B:
 
 | ID | Trampa | En OIP |
 |---|---|---|
-| T-01 | Bind mount sin `:Z` bajo SELinux | `deploy/oip-contenedor.sh` monta `config/` y `/datos` con `:ro,Z` |
+| T-01 | Bind mount sin `:Z` bajo SELinux | `deploy/oip-contenedor.sh` monta `config/` con `:ro,z` (compartida: `~/oip/config` también lo montan los servicios; con `:Z` dejaban de leerlo) y `/datos` con `:ro,Z` |
 | T-02 | `podman-compose up -d` no recrea | En Rocky se usan Quadlets; `systemctl --user restart` |
 | T-03 | Imágenes colgadas llenan `/home` | `podman image prune -f` en cada despliegue; nunca borrar volúmenes |
 | T-04 | Subred fija en una red | `oip-core.network` sin subred |
