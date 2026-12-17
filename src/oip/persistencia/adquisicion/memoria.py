@@ -13,16 +13,18 @@ from __future__ import annotations
 
 import datetime as dt
 import threading
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Table
 
 from oip.adquisicion.pausas import Consulta, Pausa
-from oip.adquisicion.planificador import Catalogo, Trabajo
+from oip.adquisicion.planificador import Catalogo, DescubiertoPendiente, Trabajo
 from oip.adquisicion.reintentos import SiguienteIntento
-from oip.adquisicion.tipos import EstadoTrabajo, hubo_consulta
+from oip.adquisicion.tipos import MODOS_SIN_TASA, EstadoTrabajo, hubo_consulta
+from oip.catalogos import Resultado as ResultadoEvaluacion
+from oip.entradas.validacion import url_canonica
 from oip.persistencia import tablas as tablas_b
 from oip.persistencia.adquisicion import _catalogo, _filas, tablas
 from oip.persistencia.adquisicion.protocolo import (
@@ -30,11 +32,14 @@ from oip.persistencia.adquisicion.protocolo import (
     ClaseAvisoAdquisicion,
     ConsultaRegistrada,
     Latido,
+    PaginaDescubierta,
+    ProductoDescubierto,
     Recibo,
 )
 from oip.persistencia.repositorios import ErrorDeIntegridad, RepositorioMemoria
 from oip.persistencia.repositorios._checks import _compilar
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
+from oip.persistencia.vigente import vigentes_en_memoria
 
 __all__ = ["RepositorioAdquisicionMemoria"]
 
@@ -232,6 +237,7 @@ class RepositorioAdquisicionMemoria:
                 if f["retailer"] == comercio
                 and inicio <= f["at"] <= fin
                 and hubo_consulta(f["error_code"])
+                and f["access_mode"] not in MODOS_SIN_TASA
             ),
             key=lambda f: (f["at"], f["id"]),
         )
@@ -311,6 +317,77 @@ class RepositorioAdquisicionMemoria:
         )
         return tuple(_filas.recibo_de_fila(f) for f in filas)
 
+    # --- Descubiertos ---------------------------------------------------------------------
+
+    def guardar_descubrimiento(
+        self,
+        pagina: PaginaDescubierta,
+        productos: Sequence[ProductoDescubierto],
+        *,
+        consulta: ConsultaRegistrada | None = None,
+        aviso: AvisoAdquisicion | None = None,
+    ) -> bool:
+        fila_pagina = _filas.fila_pagina(pagina)
+        nuevas = [_filas.fila_producto(p) for p in productos]
+        fila_log = None if consulta is None else _filas.fila_consulta(consulta)
+        fila_aviso = None if aviso is None else _filas.fila_aviso(aviso)
+        with self._mutex:
+            clave = fila_pagina["idempotency_key"]
+            if any(f["idempotency_key"] == clave for f in self._de(tablas.discovery_page)):
+                return False
+            items = self._filas["discovered_item"]
+            escrituras: list[tuple[Table, Fila, bool]] = [
+                (tablas.discovery_page, fila_pagina, False)
+            ]
+            vistas: dict[Clave, Fila] = {}
+            for nueva in nuevas:
+                pk = _pk(tablas.discovered_item, nueva)
+                previa = vistas.get(pk) or items.get(pk)
+                fila = nueva if previa is None else _filas.otra_vista(previa, nueva)
+                vistas[pk] = fila
+            escrituras += [(tablas.discovered_item, f, True) for f in vistas.values()]
+            if fila_log is not None:
+                escrituras.append((tablas.crawl_log, fila_log, False))
+            if fila_aviso is not None:
+                escrituras.append((tablas.acquisition_notice, fila_aviso, False))
+            self._escribir(*escrituras)
+        return True
+
+    def pagina_descubierta(self, clave: str) -> PaginaDescubierta | None:
+        exigir_tipo(clave, str, "clave")
+        for f in self._de(tablas.discovery_page):
+            if f["idempotency_key"] == clave:
+                return _filas.pagina_de_fila(f)
+        return None
+
+    def descubiertos_ya_vistos(self, comercio: str, tienda: str, items: Iterable[str]) -> int:
+        exigir_tipo(comercio, str, "comercio")
+        exigir_tipo(tienda, str, "tienda")
+        with self._mutex:
+            propias = self._filas["discovered_item"]
+            return sum(1 for i in set(items) if (comercio, i, tienda) in propias)
+
+    def descubiertos_pendientes(self) -> tuple[DescubiertoPendiente, ...]:
+        return _catalogo.pendientes(self._de(tablas.discovered_item), self._de(tablas.crawl_job))
+
+    def enlazar_descubiertos(self, comercio: str) -> int:
+        exigir_tipo(comercio, str, "comercio")
+        publicaciones = {
+            (f["canonical_url"], f["store_code"]): f["id"]
+            for f in self._base.filas(tablas_b.listing)
+            if f["retailer_code"] == comercio
+        }
+        with self._mutex:
+            ligadas = [
+                {**f, "listing_id": publicaciones[(url_canonica(f["url"]), f["store_code"])]}
+                for f in self._filas["discovered_item"].values()
+                if f["retailer"] == comercio
+                and f["listing_id"] is None
+                and (url_canonica(f["url"]), f["store_code"]) in publicaciones
+            ]
+            self._escribir(*((tablas.discovered_item, f, True) for f in ligadas))
+        return len(ligadas)
+
     # --- Parte B ------------------------------------------------------------------------
 
     def catalogo(self, ahora: dt.datetime) -> Catalogo:
@@ -321,4 +398,22 @@ class RepositorioAdquisicionMemoria:
             f for f in b.filas(tablas_b.amazon_listing_observation) if f["observed_at"] <= limite
         ]
         publicaciones = [f for f in b.filas(tablas_b.listing) if f["first_seen_at"] <= limite]
-        return _catalogo.armar(publicaciones, precios, fichas)
+        evaluaciones = b.filas(tablas_b.evaluation)
+        vigentes = set(
+            vigentes_en_memoria(
+                evaluaciones,
+                b.filas(tablas_b.price_observation),
+                limite,
+                resultados={ResultadoEvaluacion.NIVEL_ASIGNADO},
+            )
+        )
+        abiertas = {f["listing_id"] for f in evaluaciones if f["id"] in vigentes}
+        categorias = {f["id"]: f["category"] for f in b.filas(tablas_b.product)}
+        return _catalogo.armar(
+            publicaciones,
+            precios,
+            fichas,
+            categorias=categorias,
+            abiertas=abiertas,
+            descubiertos=self.descubiertos_pendientes(),
+        )

@@ -67,19 +67,55 @@ def _migracion():
 # --- Sin base ------------------------------------------------------------------------------
 
 
+#: Lo que ``0010_descubiertos`` (T77) cambió en TAB-21, TAB-22 y TAB-24: renglones del modelo
+#: vigente que 0009 no crea y su forma en 0009.
+_DE_0010 = {
+    "crawl_job": ({"category TEXT"}, {}),
+    "crawl_log": (set(), {"crawl_job_id UUID": "crawl_job_id UUID NOT NULL"}),
+    "acquisition_notice": ({"reason TEXT"}, {}),
+}
+_CHECKS_DE_0010 = (
+    "ck_crawl_job_category_catalogo",
+    "ck_crawl_log_sin_trabajo_solo_navegador",
+    "ck_acquisition_notice_reason_catalogo",
+    "ck_acquisition_notice_motivo_solo_alto",
+)
+
+
+def _como_en_0009(nombre: str, renglones: frozenset[str]) -> frozenset[str]:
+    """El ``CREATE TABLE`` del modelo vigente como lo dejaba 0009 (antes de 0010, T77)."""
+    quitar, cambiar = _DE_0010.get(nombre, (set(), {}))
+    salida = set()
+    for r in renglones:
+        if r in quitar or any(f"CONSTRAINT {c} " in r for c in _CHECKS_DE_0010):
+            continue
+        r = cambiar.get(r, r)
+        r = r.replace(
+            "CONSTRAINT ck_acquisition_notice_comercio_pausa_o_alto CHECK ((kind IN ('PAUSA',"
+            " 'DESCUBRIMIENTO_ALTO')) = (retailer IS NOT NULL))",
+            "CONSTRAINT ck_acquisition_notice_comercio_solo_pausa CHECK ((kind = 'PAUSA') ="
+            " (retailer IS NOT NULL))",
+        )
+        r = r.replace(", 'api', ", ", ").replace(", 'navegador')", ")")
+        r = r.replace(", 'DESCUBRIMIENTO_ALTO')", ")")
+        salida.add(r)
+    return frozenset(salida)
+
+
 def test_0009_crea_las_mismas_tablas_e_indices_que_el_modelo(sql_0009):
     generadas = tm._create_tables(sql_0009)
-    assert set(generadas) == set(tablas.TABLAS) == set(tablas.metadata.tables)
+    assert set(generadas) == set(tablas.TABLAS)
+    assert set(tablas.metadata.tables) == {*tablas.TABLAS, *tablas.TABLAS_0010}
     for nombre in tablas.TABLAS:
         _, esperado = tm._cuerpo(
             str(CreateTable(tablas.metadata.tables[nombre]).compile(dialect=DIALECTO))
         )
-        assert generadas[nombre] == esperado, nombre
+        assert generadas[nombre] == _como_en_0009(nombre, esperado), nombre
     generados = {s for s in tm._sentencias(sql_0009) if s.startswith("CREATE ") and "INDEX" in s}
     assert generados == {
         str(CreateIndex(i).compile(dialect=DIALECTO)).strip()
-        for t in tablas.metadata.tables.values()
-        for i in t.indexes
+        for n in tablas.TABLAS
+        for i in tablas.metadata.tables[n].indexes
     }
     assert _migracion().TABLAS == tablas.TABLAS
 
@@ -178,7 +214,7 @@ def test_0009_sube_baja_y_vuelve_a_subir_y_coincide_con_el_modelo(motor):
 
     ti._con_timescale(motor)
     ti._alembic(motor, command.upgrade, "head")
-    assert ti._revision(motor) == "0009_adquisicion"
+    assert ti._revision(motor) == ti._HEAD
     with motor.connect() as conexion:
         diferencias = compare_metadata(MigrationContext.configure(conexion), tablas.metadata)
     assert set(tablas.TABLAS) <= set(inspect(motor).get_table_names())
@@ -205,7 +241,7 @@ def test_0009_sube_baja_y_vuelve_a_subir_y_coincide_con_el_modelo(motor):
         assert existe.scalar_one() == 1  # los roles son de todo el servidor
     assert not ti._privilegio(motor, "oip_ingesta", "load_run", "SELECT")
     ti._alembic(motor, command.upgrade, "head")
-    assert ti._revision(motor) == "0009_adquisicion"
+    assert ti._revision(motor) == ti._HEAD
 
 
 @pytest.mark.integracion

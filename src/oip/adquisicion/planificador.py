@@ -11,6 +11,21 @@
   ``acquisition.amazon.every_hours`` (6 h), en el comercio con ``amazon_listing``.
 - ``RECHECK`` y ``REQUEST`` no se planifican: los piden las partes C y D.
 
+**Esquema mixto (DEC-355, design.md §13.5; T77):**
+
+- Un comercio con ``discovery.<c>.source: external`` no tiene ``DISCOVER``: sus páginas llegan
+  por ``POST /v1/descubrimientos`` desde la fuente externa.
+- Un comercio con ``tracking.sources.<c>`` (SerpApi) no se sigue por URL como los demás: sus
+  ``TRACK`` salen en este orden, uno por tienda de ``store_codes`` y hasta ``daily_cap`` en el
+  día calendario (contando los ya creados hoy): (1) los descubiertos que pasan el filtro
+  previo y aún no tienen observación (de mayor a menor descuento anunciado), (2) las
+  publicaciones con oportunidad abierta cuyo último dato tiene ``every_hours`` o más, y (3) las
+  demás seguidas, de la de dato más viejo a la más nueva. Cada ``TRACK`` lleva la
+  ``category`` de OIP del producto: sin ella no se crea (el Worker no podría armar la
+  observación).
+- Con ``access_mode: api`` el comercio no tiene horario ni tope diario de la fase 1: SerpApi no
+  sale de la IP de casa hacia el comercio (RN-010 v4 §4.6). Activo y pausa siguen valiendo.
+
 Nunca se planifica para un comercio inactivo, en pausa o que ya tiene ese mismo trabajo abierto
 (``PENDIENTE``, ``TOMADO`` o ``REINTENTO``). En la **fase 1** (DEC-349 punto 2) no se planifica
 nada fuera de ``phase1.hours`` ni para un comercio que llegó a ``phase1.daily_cap`` consultas en
@@ -29,16 +44,18 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from oip.adquisicion.cache import Proposito, vigente
 from oip.adquisicion.pausas import Consulta, Pausa, en_pausa
 from oip.adquisicion.tipos import EstadoTrabajo, TipoTrabajo, a_utc
-from oip.configuracion import Adquisicion, Configuracion
+from oip.configuracion import Adquisicion, Configuracion, ModoAcceso
 
 __all__ = [
     "PRIORIDAD",
     "Catalogo",
+    "DescubiertoPendiente",
     "ProductoConfirmado",
     "PublicacionSeguida",
     "Trabajo",
@@ -48,6 +65,7 @@ __all__ = [
     "elegir",
     "planificar",
     "puede_consultar",
+    "via_api",
 ]
 
 #: Prioridad de cada tipo de trabajo: mayor pasa antes (RN-010 v3 §4.3.1).
@@ -78,6 +96,7 @@ class Trabajo:
     siguiente_intento_en: datetime | None = None
     tomado_en: datetime | None = None  # solo TOMADO (T65)
     plazo: datetime | None = None  # solo TOMADO: después, el barrido lo re-encola (T65)
+    categoria: str | None = None  # category de OIP del TRACK por SerpApi (T77)
 
     @property
     def prioridad(self) -> int:
@@ -92,6 +111,7 @@ class TrabajoNuevo:
     tipo: TipoTrabajo
     objetivo: str
     sucursal: str | None = None
+    categoria: str | None = None
 
     @property
     def prioridad(self) -> int:
@@ -100,12 +120,27 @@ class TrabajoNuevo:
 
 @dataclass(frozen=True, slots=True)
 class PublicacionSeguida:
-    """Una publicación que se sigue y el instante de su último dato (``extractedAt``)."""
+    """Una publicación que se sigue y el instante de su último dato (``extractedAt``), con la
+    ``category`` de OIP de su producto y si tiene una oportunidad abierta (T77)."""
 
     comercio: str
     url: str
     ultimo_dato: datetime | None
     sucursal: str | None = None
+    categoria: str | None = None
+    oportunidad_abierta: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class DescubiertoPendiente:
+    """Un producto descubierto (TAB-29) que pasó el filtro previo y aún no tiene observación ni
+    un ``TRACK`` terminado (T77): su URL canónica, la ``category`` de OIP y el descuento
+    anunciado de la última vez que se vio, en puntos y sin redondear."""
+
+    comercio: str
+    url: str
+    categoria: str
+    descuento: Decimal
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +157,7 @@ class Catalogo:
 
     publicaciones: Sequence[PublicacionSeguida] = field(default_factory=tuple)
     productos: Sequence[ProductoConfirmado] = field(default_factory=tuple)
+    descubiertos: Sequence[DescubiertoPendiente] = field(default_factory=tuple)
 
 
 def _adquisicion(cfg: Configuracion) -> Adquisicion:
@@ -161,6 +197,18 @@ def consultas_del_dia(consultas: Iterable[Consulta], ahora: datetime, cfg: Confi
     )
 
 
+def via_api(comercio: str, cfg: Configuracion) -> bool:
+    """``True`` si ``comercio`` se sigue por un servicio externo (``tracking.sources``) con
+    ``access_mode: api``: sus consultas no salen de la IP de casa hacia el comercio (DEC-355)."""
+    adquisicion = _adquisicion(cfg)
+    datos = cfg.retailers.get(comercio)
+    return (
+        datos is not None
+        and datos.access_mode is ModoAcceso.API
+        and comercio in (adquisicion.tracking.sources or {})
+    )
+
+
 def puede_consultar(
     comercio: str,
     pausas: Mapping[str, Sequence[Pausa]],
@@ -176,7 +224,7 @@ def puede_consultar(
         return False
     if en_pausa(pausas.get(comercio, ()), ahora):
         return False
-    if adquisicion.phase == 1:
+    if adquisicion.phase == 1 and not via_api(comercio, cfg):
         if not dentro_de_horario(ahora, cfg):
             return False
         if consultas_hoy.get(comercio, 0) >= adquisicion.phase1.daily_cap:
@@ -190,6 +238,45 @@ def _toca(ultimo: datetime | None, cada_horas: int, ahora: datetime, cfg: Adquis
     if vigente(ultimo, Proposito.AUTOMATICA, ahora, cfg):
         return False
     return ahora - a_utc(ultimo, "ultimo") >= timedelta(hours=cada_horas)
+
+
+def _candidatos_externos(
+    comercio: str,
+    tiendas: Sequence[str],
+    descubiertos: Iterable[DescubiertoPendiente],
+    publicaciones: Sequence[PublicacionSeguida],
+    pedidos_hoy: set[str],
+    ahora: datetime,
+    adquisicion: Adquisicion,
+) -> list[TrabajoNuevo]:
+    """Los ``TRACK`` de un comercio seguido por un servicio externo, en el orden de
+    design.md §13.5 y sin tope (lo aplica ``planificar``). Sin ``category`` no hay ``TRACK``."""
+    candidatos: list[TrabajoNuevo] = []
+    propios = sorted(
+        (d for d in descubiertos if d.comercio == comercio and d.url not in pedidos_hoy),
+        key=lambda d: (-d.descuento, d.url),
+    )
+    for d in propios:
+        candidatos += [
+            TrabajoNuevo(comercio, TipoTrabajo.TRACK, d.url, t, d.categoria) for t in tiendas
+        ]
+    tocan = [
+        p
+        for p in publicaciones
+        if p.categoria is not None
+        and p.sucursal in tiendas
+        and _toca(p.ultimo_dato, adquisicion.tracking.every_hours, ahora, adquisicion)
+    ]
+    abiertas = [p for p in tocan if p.oportunidad_abierta]
+    demas = sorted(
+        (p for p in tocan if not p.oportunidad_abierta),
+        key=lambda p: (p.ultimo_dato is not None, p.ultimo_dato or ahora),
+    )
+    candidatos += [
+        TrabajoNuevo(comercio, TipoTrabajo.TRACK, p.url, p.sucursal, p.categoria)
+        for p in (*abiertas, *demas)
+    ]
+    return candidatos
 
 
 def planificar(
@@ -227,13 +314,15 @@ def planificar(
         return puede_consultar(comercio, pausas, consultas_hoy, ahora, cfg)
 
     for comercio, descubrimiento in adquisicion.discovery.items():
-        if not disponible(comercio):
+        if descubrimiento.source == "external" or not disponible(comercio):
             continue
         for categoria in descubrimiento.categories:
             if (comercio, categoria.value) not in descubiertos_hoy:
                 agregar(TrabajoNuevo(comercio, TipoTrabajo.DISCOVER, categoria.value))
 
+    externos = adquisicion.tracking.sources or {}
     seguidas: dict[str, int] = {}
+    por_externo: dict[str, list[PublicacionSeguida]] = {c: [] for c in externos}
     for publicacion in catalogo.publicaciones:
         comercio = publicacion.comercio
         datos = cfg.retailers.get(comercio)
@@ -242,10 +331,39 @@ def planificar(
         seguidas[comercio] = seguidas.get(comercio, 0) + 1
         if seguidas[comercio] > adquisicion.tracking.max_listings or not disponible(comercio):
             continue
+        if comercio in externos:
+            por_externo[comercio].append(publicacion)
+            continue
         if _toca(publicacion.ultimo_dato, adquisicion.tracking.every_hours, ahora, adquisicion):
             agregar(
                 TrabajoNuevo(comercio, TipoTrabajo.TRACK, publicacion.url, publicacion.sucursal)
             )
+
+    for comercio, externo in externos.items():
+        if not disponible(comercio):
+            continue
+        de_hoy = [
+            t
+            for t in trabajos
+            if t.comercio == comercio
+            and t.tipo is TipoTrabajo.TRACK
+            and _dia_local(t.creado_en, cfg) == hoy
+        ]
+        cupo = externo.daily_cap - len(de_hoy)
+        for candidato in _candidatos_externos(
+            comercio,
+            externo.store_codes,
+            catalogo.descubiertos,
+            por_externo[comercio],
+            {t.objetivo for t in de_hoy},
+            ahora,
+            adquisicion,
+        ):
+            if cupo <= 0:
+                break
+            antes = len(nuevos)
+            agregar(candidato)
+            cupo -= len(nuevos) - antes
 
     fichas = [c for c, datos in cfg.retailers.items() if datos.amazon_listing]
     for comercio in fichas:

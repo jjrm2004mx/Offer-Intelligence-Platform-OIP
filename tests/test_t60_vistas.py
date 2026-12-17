@@ -341,6 +341,7 @@ def test_la_navegacion_lleva_viajes_y_tiendas(cliente):
         "Artículos",
         "Viajes",
         "Tiendas",
+        "Descubiertos",  # T77 (DEC-355)
         "Revisión manual",
         "Cargas",
     ]

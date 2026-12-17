@@ -1,10 +1,12 @@
 """Servicio FastAPI ``oip-ingesta`` (CMP-65; CTR-24 v1; T66).
 
-Tres rutas, todas ``POST`` y todas con ``Authorization: Bearer <token>``:
+Cuatro rutas, todas ``POST`` y todas con ``Authorization: Bearer <token>``:
 
 - ``/v1/latido`` → ``200 {}`` o ``409 {"error": "IDENTIDAD"}`` (A6 b).
 - ``/v1/trabajos/tomar`` → ``200`` con el trabajo o ``204`` sin cuerpo.
 - ``/v1/resultados`` → ``200 {"accepted", "rejected"}``.
+- ``/v1/descubrimientos`` → ``200 {"aceptados", "nuevos", "aTrack", "rejected"}`` (DEC-355,
+  CTR-35; T77).
 
 Reglas:
 
@@ -182,6 +184,13 @@ def crear_app(
     @app.post("/v1/resultados")
     async def resultados(request: Request) -> Response:
         respuesta, error = await _atender(request, recepcion.resultados)
+        if error is not None:
+            return error
+        return _json(200, respuesta)
+
+    @app.post("/v1/descubrimientos")
+    async def descubrimientos(request: Request) -> Response:
+        respuesta, error = await _atender(request, recepcion.descubrimientos)
         if error is not None:
             return error
         return _json(200, respuesta)

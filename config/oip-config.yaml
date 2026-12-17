@@ -15,7 +15,7 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-16.4"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
+version: "2026-12-17.1"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
 schemaVersion: "3"                    # [a-adquisicion design.md §8] "3" = esquema "2" + acquisition y consulta responsable por comercio
 
 general:                              # PAR-01
@@ -331,9 +331,14 @@ acquisition:                          # PAR-17 [RN-010 v3; a-adquisicion design.
   block: {window_minutes: 60, min_requests: 10, max_blocked_pct: 20, steps_hours: [24, 48],
           escalation_days: 7, phase1_first_step_until_authorized: true}   # [RN-010 v3 §4.3; S-19; S-20; DEC-349 2]
   phase1: {daily_cap: 300, hours: "08:00-22:00"}   # [RN-010 v3 §4.3; DEC-349 2] tope diario por comercio y horario (general.timezone)
-  tracking: {every_hours: 24, max_listings: 300}  # [REQ §3.1 punto 2; DEC-349 12]
+  tracking:                           # [REQ §3.1 punto 2; DEC-349 12]
+    every_hours: 24
+    max_listings: 300
+    sources:                          # [DEC-355; design.md §13.5] seguimiento por ID con un servicio de terceros
+      homedepot: {via: serpapi, daily_cap: 8, store_codes: ["1034"]}   # SerpApi Free (250 al mes); 1034 = Otay Mesa
   amazon: {every_hours: 6}            # [RN-010 v3 §4.2] ficha de Amazon por producto confirmado (DEC-349 13)
   worker_silence_minutes: 30          # [design.md §8] sin latido en 30 min → aviso WORKER_CAIDO
   recheck_timeout_s: 300              # [design.md §8] espera de la re-consulta antes de "no se pudo confirmar" (C8)
   discovery:                          # [DEC-349 12] liquidación y ofertas; las URLs las fija la PoC-A (T68)
-    homedepot: {categories: [tools, home_lighting], prefilter_min_discount_pct: 40, urls: {}}
+    homedepot: {categories: [tools, home_lighting], prefilter_min_discount_pct: 40, urls: {},
+                source: external}     # [DEC-355] las páginas llegan por POST /v1/descubrimientos (Claude in Chrome de Jesús): sin DISCOVER

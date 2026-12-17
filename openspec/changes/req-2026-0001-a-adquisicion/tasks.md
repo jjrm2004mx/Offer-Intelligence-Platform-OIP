@@ -123,8 +123,8 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - **Pruebas:** `TestClient` con repositorios en memoria y PostgreSQL (TimescaleDB); migración con subida y bajada; planificador con reloj falso; gate de egress sin cambios. Migración en Rocky por Remote Control con respaldo y el OK de Jesús.
 - **Depende de:** G3 de DEC-355 (en paralelo con T69). **Estimación:** 16 h.
 
-- [ ] 77.1 `POST /v1/descubrimientos`, TAB-28 y TAB-29, filtro previo (A7) y `TRACK` por SerpApi en el planificador
-- [ ] 77.2 Observación de SerpApi por el cargador (A8), aviso 🛑 `DESCUBRIMIENTO_ALTO` y lista "Descubiertos" en el tablero
+- [x] 77.1 `POST /v1/descubrimientos`, TAB-28 y TAB-29, filtro previo (A7) y `TRACK` por SerpApi en el planificador
+- [x] 77.2 Observación de SerpApi por el cargador (A8), aviso 🛑 `DESCUBRIMIENTO_ALTO` y lista "Descubiertos" en el tablero
 
 ## 78. T78 — Piloto de 7 días del esquema mixto (DEC-355)
 

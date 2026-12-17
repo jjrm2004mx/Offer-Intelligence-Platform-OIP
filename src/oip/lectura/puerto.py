@@ -29,6 +29,7 @@ from oip.lectura.modelos import (
     AvisoDeTiendaLeido,
     AvisoNoEntregado,
     CapturasArticulo,
+    DescubiertoLeido,
     DetalleArticulo,
     DetalleCarga,
     DetalleEvaluacion,
@@ -174,4 +175,9 @@ class ConsultasLectura(Protocol):
 
     def avisos_de_tienda(self, al: datetime) -> tuple[AvisoDeTiendaLeido, ...]:
         """Los avisos de tienda abiertos a ``al`` (precios distintos y sin distancia; C14)."""
+        ...
+
+    def descubiertos(self, al: datetime) -> tuple[DescubiertoLeido, ...]:
+        """El catálogo de descubiertos (TAB-29; DEC-355, T77): lo último visto por comercio y
+        categoría, con el descuento anunciado y en qué va su seguimiento."""
         ...

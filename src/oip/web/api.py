@@ -587,6 +587,18 @@ def avisos_de_tienda(solicitud: Request) -> Response:
     return _json({"al": a_json(al), "filas": a_json(filas)})
 
 
+# --- Descubiertos (T77; DEC-355) -------------------------------------------------------------
+
+
+@router.get("/descubiertos")
+def descubiertos(solicitud: Request) -> Response:
+    """El catálogo de descubiertos (TAB-29): lo último visto por comercio y categoría."""
+    parametros = _Parametros(solicitud, _SOLO_AL)
+    al = parametros.al(solicitud)
+    filas = _consultas(solicitud).descubiertos(al)
+    return _json({"al": a_json(al), "filas": a_json(filas)})
+
+
 @router.get("/configuraciones/{id_texto}")
 def configuracion(solicitud: Request, id_texto: str) -> Response:
     _Parametros(solicitud, _NINGUNO)

@@ -4,7 +4,11 @@ TAB-21 ``crawl_job`` (cola), TAB-22 ``crawl_log`` (bitácora de consultas), TAB-
 ``retailer_pause`` (pausas), TAB-24 ``acquisition_notice`` (avisos 🛑 pendientes), TAB-25
 ``worker_receipt`` (recibos del Worker) y TAB-26 ``worker_heartbeat`` (último latido aceptado y
 último rechazado del Worker; lo pide ``latido`` de CTR-25 y no tenía tabla en design.md §7),
-creadas por ``0009_adquisicion`` (MIG-0009).
+creadas por ``0009_adquisicion`` (MIG-0009). ``0010_descubiertos`` (MIG-0010; DEC-355, T77)
+agrega TAB-28 ``discovery_page`` (páginas de ofertas recibidas) y TAB-29 ``discovered_item``
+(catálogo de descubiertos), la ``category`` de OIP de un ``TRACK`` (``crawl_job.category``),
+la bitácora sin trabajo del ``ALTO`` de la fuente externa (``crawl_log`` con ``access_mode`` =
+``navegador``), el escalón ``api`` y el aviso ``DESCUBRIMIENTO_ALTO`` con su motivo.
 
 Van en su **propio** ``MetaData``, como las de la parte C: los metadatos de B y C, sus copias
 congeladas y sus pruebas no cambian. Este módulo es la **fuente** de los metadatos; la
@@ -34,18 +38,31 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     SmallInteger,
     Text,
+    UniqueConstraint,
 )
 
-from oip.adquisicion.tipos import EstadoTrabajo, Resultado, TipoTrabajo
+from oip.adquisicion.tipos import (
+    EstadoPagina,
+    EstadoTrabajo,
+    FuenteDescubrimiento,
+    MotivoAlto,
+    Resultado,
+    TipoTrabajo,
+)
+from oip.catalogos import Categoria
 from oip.configuracion import ModoAcceso
 from oip.persistencia.adquisicion.protocolo import ClaseAvisoAdquisicion
-from oip.persistencia.tablas import CONVENCION_NOMBRES, ID, TIEMPO, _en, _tabla
+from oip.persistencia.tablas import CONVENCION_NOMBRES, ID, MONTO, TEXTOS, TIEMPO, _en, _tabla
 
 __all__ = [
+    "MODOS_BITACORA",
     "TABLAS",
+    "TABLAS_0010",
     "acquisition_notice",
     "crawl_job",
     "crawl_log",
+    "discovered_item",
+    "discovery_page",
     "metadata",
     "retailer_pause",
     "worker_heartbeat",
@@ -53,6 +70,10 @@ __all__ = [
 ]
 
 metadata = MetaData(naming_convention=CONVENCION_NOMBRES)
+
+#: ``crawl_log.access_mode``: los escalones de ``ModoAcceso`` y ``navegador``, el de la fuente
+#: externa de descubrimiento (solo en el ``ALTO``, sin trabajo; T77).
+MODOS_BITACORA = (*(m.value for m in ModoAcceso), FuenteDescubrimiento.NAVEGADOR.value)
 
 # --- TAB-21 crawl_job ------------------------------------------------------------------
 
@@ -70,8 +91,10 @@ crawl_job = _tabla(
     Column("taken_at", TIEMPO),
     Column("deadline_at", TIEMPO),
     Column("created_at", TIEMPO, nullable=False),
+    Column("category", Text),  # T77: la category de OIP de un TRACK por SerpApi
     _en("kind", TipoTrabajo),
     _en("state", EstadoTrabajo),
+    _en("category", Categoria),
     CheckConstraint("attempts >= 0", name="attempts_no_negativo"),
     CheckConstraint(
         f"(state = '{EstadoTrabajo.TOMADO.value}') = (taken_at IS NOT NULL)",
@@ -97,7 +120,7 @@ Index(
 crawl_log = _tabla(
     "crawl_log",
     Column("id", ID, primary_key=True),
-    Column("crawl_job_id", ID, ForeignKey("crawl_job.id"), nullable=False),
+    Column("crawl_job_id", ID, ForeignKey("crawl_job.id")),
     Column("retailer", Text, nullable=False),
     Column("at", TIEMPO, nullable=False),
     Column("outcome", Text, nullable=False),
@@ -106,9 +129,14 @@ crawl_log = _tabla(
     Column("access_mode", Text),
     Column("error_code", Text),
     _en("outcome", Resultado),
-    _en("access_mode", ModoAcceso),
+    _en("access_mode", MODOS_BITACORA),
     CheckConstraint("phase IN (1, 2)", name="phase_catalogo"),
     CheckConstraint("duration_ms >= 0", name="duration_ms_no_negativo"),
+    # T77: solo el ALTO de la fuente externa de descubrimiento va sin trabajo.
+    CheckConstraint(
+        "(crawl_job_id IS NULL) = (access_mode IS NOT DISTINCT FROM 'navegador')",
+        name="sin_trabajo_solo_navegador",
+    ),
     md=metadata,
 )
 Index("ix_crawl_log_retailer_at", crawl_log.c.retailer, crawl_log.c.at)
@@ -151,10 +179,17 @@ acquisition_notice = _tabla(
     Column("blocked", Integer),
     Column("total", Integer),
     Column("alert_id", ID),
+    Column("reason", Text),  # T77: el motivo de un DESCUBRIMIENTO_ALTO
     _en("kind", ClaseAvisoAdquisicion),
+    _en("reason", MotivoAlto),
     CheckConstraint(
-        f"(kind = '{ClaseAvisoAdquisicion.PAUSA.value}') = (retailer IS NOT NULL)",
-        name="comercio_solo_pausa",
+        f"(kind IN ('{ClaseAvisoAdquisicion.PAUSA.value}',"
+        f" '{ClaseAvisoAdquisicion.DESCUBRIMIENTO_ALTO.value}')) = (retailer IS NOT NULL)",
+        name="comercio_pausa_o_alto",
+    ),
+    CheckConstraint(
+        f"(kind = '{ClaseAvisoAdquisicion.DESCUBRIMIENTO_ALTO.value}') = (reason IS NOT NULL)",
+        name="motivo_solo_alto",
     ),
     CheckConstraint(
         f"(kind = '{ClaseAvisoAdquisicion.PAUSA.value}')"
@@ -194,7 +229,81 @@ worker_heartbeat = _tabla(
     md=metadata,
 )
 
-#: TAB-21 a TAB-26, en el orden en que se crean.
+# --- TAB-28 discovery_page (T77) ------------------------------------------------------
+
+discovery_page = _tabla(
+    "discovery_page",
+    Column("id", ID, primary_key=True),
+    Column("idempotency_key", Text, nullable=False),
+    Column("retailer", Text, nullable=False),
+    Column("source", Text, nullable=False),
+    Column("category", Text, nullable=False),  # la clave de descubrimiento.toml del Worker
+    Column("oip_category", Text),
+    Column("url", Text, nullable=False),
+    Column("nao", Integer, nullable=False),
+    Column("store_code", Text, nullable=False),
+    Column("seen_at", TIEMPO, nullable=False),
+    Column("state", Text, nullable=False),
+    Column("reason", Text),
+    Column("received_at", TIEMPO, nullable=False),
+    Column("accepted", Integer, nullable=False),
+    Column("new_items", Integer, nullable=False),
+    Column("to_track", Integer, nullable=False),
+    Column("rejected", TEXTOS, nullable=False),  # "itemId|motivo"
+    _en("source", FuenteDescubrimiento),
+    _en("oip_category", Categoria),
+    _en("state", EstadoPagina),
+    _en("reason", MotivoAlto),
+    CheckConstraint("nao >= 0", name="nao_no_negativo"),
+    CheckConstraint(
+        f"(state = '{EstadoPagina.ALTO.value}') = (reason IS NOT NULL)", name="motivo_solo_alto"
+    ),
+    CheckConstraint(
+        "accepted >= 0 AND new_items >= 0 AND new_items <= accepted AND to_track >= 0"
+        " AND to_track <= accepted",
+        name="cuentas_coherentes",
+    ),
+    CheckConstraint(f"state = '{EstadoPagina.OK.value}' OR accepted = 0", name="productos_solo_ok"),
+    UniqueConstraint("idempotency_key"),
+    md=metadata,
+)
+Index("ix_discovery_page_retailer_seen_at", discovery_page.c.retailer, discovery_page.c.seen_at)
+
+# --- TAB-29 discovered_item (T77) ------------------------------------------------------
+
+discovered_item = _tabla(
+    "discovered_item",
+    Column("retailer", Text, nullable=False),
+    Column("item_id", Text, nullable=False),
+    Column("store_code", Text, nullable=False),
+    Column("url", Text, nullable=False),  # la URL canónica (CTR-35 §1)
+    Column("model", Text),
+    Column("name", Text, nullable=False),
+    Column("price_was", MONTO),
+    Column("price_current", MONTO, nullable=False),
+    Column("category", Text, nullable=False),
+    Column("oip_category", Text),
+    Column("passes_prefilter", Boolean, nullable=False),
+    Column("first_seen_at", TIEMPO, nullable=False),
+    Column("last_seen_at", TIEMPO, nullable=False),
+    Column("times_seen", Integer, nullable=False),
+    Column("last_page_id", ID, ForeignKey("discovery_page.id"), nullable=False),
+    Column("listing_id", ID),  # TAB-04, sin FOREIGN KEY: la parte A se baja sin tocar B
+    PrimaryKeyConstraint("retailer", "item_id", "store_code"),
+    _en("oip_category", Categoria),
+    CheckConstraint("item_id ~ '^[0-9]{9}$'", name="item_id_9_digitos"),
+    CheckConstraint("price_current > 0", name="precio_positivo"),
+    CheckConstraint("price_was IS NULL OR price_was > 0", name="precio_anterior_positivo"),
+    CheckConstraint("last_seen_at >= first_seen_at", name="vista_ordenada"),
+    CheckConstraint("times_seen >= 1", name="vista_al_menos_una"),
+    CheckConstraint(
+        "NOT passes_prefilter OR oip_category IS NOT NULL", name="filtro_con_categoria"
+    ),
+    md=metadata,
+)
+Index("ix_discovered_item_url", discovered_item.c.url)
+
+#: TAB-21 a TAB-26 (MIG-0009), en el orden en que se crean.
 TABLAS = (
     "crawl_job",
     "crawl_log",
@@ -203,3 +312,5 @@ TABLAS = (
     "worker_receipt",
     "worker_heartbeat",
 )
+#: TAB-28 y TAB-29 (MIG-0010), en el orden en que se crean.
+TABLAS_0010 = ("discovery_page", "discovered_item")
