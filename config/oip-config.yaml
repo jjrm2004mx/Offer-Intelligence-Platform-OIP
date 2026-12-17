@@ -15,7 +15,7 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-17.2"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
+version: "2026-12-17.3"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
 schemaVersion: "3"                    # [a-adquisicion design.md §8] "3" = esquema "2" + acquisition y consulta responsable por comercio
 
 general:                              # PAR-01
@@ -340,5 +340,5 @@ acquisition:                          # PAR-17 [RN-010 v3; a-adquisicion design.
   worker_silence_minutes: 30          # [design.md §8] sin latido en 30 min → aviso WORKER_CAIDO
   recheck_timeout_s: 300              # [design.md §8] espera de la re-consulta antes de "no se pudo confirmar" (C8)
   discovery:                          # [DEC-349 12] liquidación y ofertas; las URLs las fija la PoC-A (T68)
-    homedepot: {categories: [tools, home_lighting], prefilter_min_discount_pct: 40, urls: {},
+    homedepot: {categories: [tools, home_lighting], prefilter_min_discount_pct: 5, urls: {},   # [JESÚS 2026-12-17] 5% temporal para ver pantallas con datos reales (el diseño dice 40; volver a 40 al terminar)
                 source: external}     # [DEC-355] las páginas llegan por POST /v1/descubrimientos (Claude in Chrome de Jesús): sin DISCOVER

@@ -136,15 +136,17 @@ def ing() -> Ingesta77:
 # --- Configuración (CTR-23 siguiente; DEC-355) ----------------------------------------------
 
 
-def test_la_configuracion_de_produccion_trae_la_fuente_externa_sin_activar_home_depot():
+def test_la_configuracion_de_produccion_trae_la_fuente_externa_y_el_g5_de_home_depot():
     cfg = cargar_configuracion(t66.Path(__file__).parent.parent / "config" / "oip-config.yaml")
     contenido = cfg.contenido
     externo = contenido.acquisition.tracking.sources[HD]
     assert (externo.via, externo.daily_cap, externo.store_codes) == ("serpapi", 8, ("1034",))
     assert contenido.acquisition.discovery[HD].source == "external"
-    # access_mode y active los cambia solo Jesús (G5, DEC-195): este PR no los toca.
-    assert contenido.retailers[HD].active is False
-    assert contenido.retailers[HD].access_mode.value == "browser"
+    # access_mode y active los cambió Jesús (G5 del 2026-12-16, DEC-195).
+    assert contenido.retailers[HD].active is True
+    assert contenido.retailers[HD].access_mode.value == "api"
+    # Filtro previo temporal de 5% para ver pantallas con datos reales (Jesús, 2026-12-17).
+    assert contenido.acquisition.discovery[HD].prefilter_min_discount_pct == 5
 
 
 @pytest.mark.parametrize(

@@ -71,8 +71,10 @@ def test_la_configuracion_real_es_3_con_todos_los_comercios_apagados():
     assert contenido.general.rn_versions["RN-010"] == 3
     assert contenido.acquisition.phase == 1
     assert contenido.acquisition.authorized_host == "HTIJROSALESJJ"
-    assert all(not c.active and not c.stealth for c in contenido.retailers.values())
-    assert contenido.retailers["homedepot"].access_mode is ModoAcceso.BROWSER
+    # G5 de Jesús (2026-12-16, DEC-355): solo Home Depot activo y por API; los demás apagados.
+    assert all(not c.stealth for c in contenido.retailers.values())
+    assert [k for k, c in contenido.retailers.items() if c.active] == ["homedepot"]
+    assert contenido.retailers["homedepot"].access_mode is ModoAcceso.API
     assert contenido.retailers["amazon"].access_mode is ModoAcceso.BROWSER
     assert list(contenido.acquisition.discovery) == ["homedepot"]
     # Conserva las secciones del "2".
