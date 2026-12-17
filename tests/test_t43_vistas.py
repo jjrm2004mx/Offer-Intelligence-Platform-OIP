@@ -344,7 +344,7 @@ def test_las_pantallas_llevan_las_cabeceras_de_seguridad_y_no_store(hacer):
         assert h["cache-control"] == "no-store"
         assert "script-src 'self'" in h["content-security-policy"]
         assert h["x-content-type-options"] == "nosniff" and h["x-frame-options"] == "DENY"
-        assert h["referrer-policy"] == "no-referrer" and h["x-robots-tag"] == "noindex"
+        assert h["referrer-policy"] == "same-origin" and h["x-robots-tag"] == "noindex"
 
 
 # --- Instante, enlaces y fechas ---------------------------------------------------------------

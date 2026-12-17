@@ -99,6 +99,6 @@ mapa, registro de visitas sin señal) o una app nativa. Entonces React o React N
 - `htmx` y la librería de la gráfica **servidos por OIP**, con versión y huella fijas, sin CDN
   (como Inter, DEC-190); licencias revisadas al fijar la versión.
 - Un `.css` con los tokens de la guía §2.3; plantillas con escape automático y `StrictUndefined`.
-- Cabeceras: `Content-Security-Policy` sin `unsafe-inline` y `Referrer-Policy: no-referrer`.
+- Cabeceras: `Content-Security-Policy` sin `unsafe-inline` y `Referrer-Policy: same-origin`.
 - `scripts/check-egress.sh` ampliado a las plantillas y a los `.js` propios: ningún dominio de
   comercio en la UI; los enlaces salen del dato (`listing.canonical_url`).
