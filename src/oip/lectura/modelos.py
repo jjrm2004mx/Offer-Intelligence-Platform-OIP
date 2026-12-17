@@ -130,6 +130,10 @@ class FilaEvaluacion:
     # decisión de aviso; si no, ``None``.
     viaje: ViajeDeFila | None = None
     aviso: AvisoDeFila | None = None
+    # DEC-356: el precio "antes" de la oferta y la publicación de Amazon del producto (la de su
+    # ficha más reciente a ``al``), para la pantalla; no son columnas de CTR-10.
+    antes: Monto | None = None
+    enlace_amazon: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +230,9 @@ class DetalleEvaluacion:
     ya_no_recomendada: bool
     id_carga: UUID | None
     renglon: int | None
+    # DEC-356: como en ``FilaEvaluacion``.
+    antes: Monto | None = None
+    enlace_amazon: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

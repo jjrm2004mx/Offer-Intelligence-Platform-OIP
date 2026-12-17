@@ -12,7 +12,7 @@ from fastapi.responses import Response
 
 from oip.catalogos import CalidadPrecio, Canal, Categoria, Confianza, Motivo, Nivel, Resultado
 from oip.lectura import textos
-from oip.lectura.columnas import COLUMNAS_EVALUACIONES, iso_utc
+from oip.lectura.columnas import iso_utc
 from oip.lectura.filtros import (
     CLAVES_EVALUACIONES,
     ORDEN_EVALUACIONES,
@@ -28,9 +28,8 @@ from oip.web.vistas._comun import (
     _Formulario,
     _pantalla,
     _responder,
-    _Tabla,
-    _tabla,
     _url,
+    enlace_seguro,
 )
 
 router = APIRouter()
@@ -58,15 +57,6 @@ _ORDENES = (
     ("-descuento", "Descuento real"),
     ("-evaluada", "Más reciente"),
 )
-# Clave de orden -> clave de la columna que lleva ``aria-sort``; las demás claves no tienen
-# columna propia.
-_COLUMNA_DE_ORDEN = {
-    "nivel": "nivel",
-    "descuento": "descuento_real",
-    "observada": "observada",
-    "evaluada": "evaluada",
-}
-_CLAVES_NUMERICAS = frozenset({"precio", "descuento_real"})
 
 
 @dataclass(frozen=True)
@@ -117,19 +107,85 @@ def _leer_solicitud(solicitud: Request) -> _Solicitud:
     return _Solicitud(filtro, orden, pagina, al, pares)
 
 
+# Columnas de la pantalla (DEC-356): las de la maqueta aprobada más el viaje y el aviso
+# (CTR-19). El CSV sigue con todas las de CTR-10 (``COLUMNAS_EVALUACIONES``).
+COLUMNAS_PANTALLA: tuple[tuple[str, str, bool], ...] = (
+    ("producto", "Producto", False),
+    ("comercio", "Comercio · suc.", False),
+    ("precio", "Precio", True),
+    ("descuento_real", "Desc. real", True),
+    ("canal", "Canal", False),
+    ("margen_ajustado", "Margen aj.", True),
+    ("rendimiento", "Rinde/mes", True),
+    ("unidades", "U.", True),
+    ("nivel", "Nivel", False),
+    ("calidad", "Calidad", False),
+    ("confianza", "Conf.", False),
+    ("observada", "Hace", False),
+    ("viaje", "Viaje", False),
+    ("aviso", "Aviso", False),
+)
+# Clave de orden -> columna de la pantalla que lleva ``aria-sort``.
+_COLUMNA_DE_ORDEN_PANTALLA = {
+    "nivel": "nivel",
+    "rendimiento": "rendimiento",
+    "descuento": "descuento_real",
+    "observada": "observada",
+}
+
+
+@dataclass(frozen=True)
+class _FilaPantalla:
+    """Una evaluación tal como la pinta Oportunidades: la fila y el canal del nivel (el del
+    aviso; sin aviso, el elegido), cuyas cifras van en Margen aj., Rinde/mes y U."""
+
+    f: Any
+    canal: Any
+    elegido_distinto: Any
+    enlace_comercio: str | None
+    enlace_amazon: str | None
+
+
+def _fila_pantalla(fila: Any) -> _FilaPantalla:
+    codigo = fila.canal_del_nivel or fila.canal_elegido
+    canal = None
+    if codigo is not None:
+        canal = fila.amazon if codigo.codigo == Canal.AMAZON.value else fila.local
+    elegido = fila.canal_elegido
+    distinto = (
+        elegido
+        if elegido is not None and codigo is not None and elegido.codigo != codigo.codigo
+        else None
+    )
+    return _FilaPantalla(
+        fila,
+        canal,
+        distinto,
+        enlace_seguro(fila.enlace_comercio),
+        enlace_seguro(getattr(fila, "enlace_amazon", None)),
+    )
+
+
 def _tabla_evaluaciones(
     filas: tuple[Any, ...], orden: Orden, vacio: str, siguiente: str | None = None
-) -> _Tabla:
-    return _tabla(
-        COLUMNAS_EVALUACIONES,
-        filas,
-        orden,
-        vacio,
-        siguiente,
-        columna_de_orden=_COLUMNA_DE_ORDEN,
-        numericas=_CLAVES_NUMERICAS,
-        enlace=lambda fila: f"/evaluaciones/{fila.id}",
-    )
+) -> dict[str, Any]:
+    clave, descendente = orden.claves[0]
+    ordenada = _COLUMNA_DE_ORDEN_PANTALLA.get(clave)
+    sentido = "descending" if descendente else "ascending"
+    return {
+        "titulos": [
+            {
+                "clave": c,
+                "encabezado": encabezado,
+                "num": num,
+                "aria_sort": sentido if c == ordenada else None,
+            }
+            for c, encabezado, num in COLUMNAS_PANTALLA
+        ],
+        "filas": [_fila_pantalla(f) for f in filas],
+        "vacio": vacio,
+        "siguiente": siguiente,
+    }
 
 
 def _opciones(consultas: Any, filtro: FiltroEvaluaciones) -> list[dict[str, Any]]:

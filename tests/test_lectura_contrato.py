@@ -1349,3 +1349,22 @@ def test_viajes_y_avisos_abren_una_transaccion_de_solo_lectura(lectura_postgres)
             assert sentencias.count("SET TRANSACTION READ ONLY") == 1
     finally:
         event.remove(motor, "before_cursor_execute", registrar)
+
+
+# --- DEC-356: precio "antes" y enlace a Amazon de la pantalla Oportunidades ------------------
+
+
+def test_la_fila_y_el_detalle_traen_el_precio_antes_y_el_enlace_a_amazon(articulos):
+    consultas = articulos.consultas
+    filtro = FiltroEvaluaciones(resultados={NIVEL_ASIGNADO})
+    filas = {
+        f.id: f for f in consultas.evaluaciones(filtro, ORDEN_EVALUACIONES, Pagina(50), AL).filas
+    }
+    b1 = filas[B1]
+    assert b1.antes is not None and b1.antes.texto == "$129.00"
+    # La ficha de Amazon más reciente del producto a AL (la de AL + 1 h todavía no existe).
+    assert b1.enlace_amazon == datos_articulos.URL_FICHA
+    detalle = consultas.evaluacion(B1, al=AL)
+    assert detalle.antes == b1.antes and detalle.enlace_amazon == datos_articulos.URL_FICHA
+    # Sin ficha de Amazon del producto: sin enlace.
+    assert filas[B2].enlace_amazon is None

@@ -9,6 +9,7 @@ traducido con ``traducir_error`` (sin SQL, URL ni valores). La vigente sale de
 """
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import Any, Literal, TypeVar
@@ -204,16 +205,27 @@ class _Fuentes:
         self.del_nivel = _K.alias("del_nivel")
         # Si el menor ``observed_at`` es posterior a ``al``, todos lo son: sin fila.
         self.oferta = (
-            select(_O.c.observed_at, _O.c.price, _O.c.title)
+            select(_O.c.observed_at, _O.c.price, _O.c.title, _O.c.was_price)
             .where(_O.c.observation_id == _E.c.offer_observation_id, _O.c.observed_at <= al)
             .order_by(_O.c.observed_at)
             .limit(1)
             .lateral("oferta")
         )
+        # DEC-356: la publicación de Amazon de la ficha más reciente del producto a ``al``.
+        publicacion_amazon = _L.alias("publicacion_amazon")
+        self.amazon_enlace = (
+            select(publicacion_amazon.c.canonical_url)
+            .select_from(_A.join(publicacion_amazon, publicacion_amazon.c.id == _A.c.listing_id))
+            .where(_A.c.product_id == _E.c.product_id, _A.c.observed_at <= al)
+            .order_by(_A.c.observed_at.desc())
+            .limit(1)
+            .lateral("amazon_enlace")
+        )
         self.union = (
             _E.join(_L, _L.c.id == _E.c.listing_id)
             .join(_P, _P.c.id == _E.c.product_id)
             .outerjoin(self.oferta, true())
+            .outerjoin(self.amazon_enlace, true())
             .outerjoin(
                 self.amazon,
                 and_(self.amazon.c.evaluation_id == _E.c.id, self.amazon.c.channel == _AMAZON),
@@ -243,6 +255,8 @@ class _Fuentes:
             self.oferta.c.observed_at.label("o_observed_at"),
             self.oferta.c.price.label("o_price"),
             self.oferta.c.title.label("o_title"),
+            self.oferta.c.was_price.label("o_was_price"),
+            self.amazon_enlace.c.canonical_url.label("x_amazon_url"),
             *_planas(self.amazon, "am_"),
             *_planas(self.local, "lo_"),
         ]
@@ -447,13 +461,20 @@ class ConsultasLecturaPostgres:
             observada=None if oferta is None else self._momento(oferta["observed_at"], al),
             evaluada=self._momento(e["evaluated_at"], al),
             enlace_comercio=_enlace(f["l_canonical_url"]),
+            antes=None if oferta is None else _monto(oferta["was_price"]),
+            enlace_amazon=_enlace(f["x_amazon_url"]),
         )
 
     @staticmethod
     def _oferta(f: Fila) -> Fila | None:
         if f["o_observed_at"] is None:
             return None
-        return {"observed_at": f["o_observed_at"], "price": f["o_price"], "title": f["o_title"]}
+        return {
+            "observed_at": f["o_observed_at"],
+            "price": f["o_price"],
+            "title": f["o_title"],
+            "was_price": f["o_was_price"],
+        }
 
     def _canal(self, c: Fila, elegido: bool) -> CanalLeido:
         return CanalLeido(
@@ -611,12 +632,12 @@ class ConsultasLecturaPostgres:
             registro = evaluacion_de_filas(fila, canales)
             version = self._version(c, fila["config_version_id"], referencia)
             if isinstance(registro, RegistroRechazo):
-                return referencia, fila, canales, registro, version, None, None, None, None
+                return referencia, fila, canales, registro, version, None, None, None, None, None
             oferta = (
                 None
                 if fila["offer_observation_id"] is None
                 else c.execute(
-                    select(_O.c.observed_at, _O.c.price, _O.c.title)
+                    select(_O.c.observed_at, _O.c.price, _O.c.title, _O.c.was_price)
                     .where(
                         _O.c.observation_id == fila["offer_observation_id"],
                         _O.c.observed_at <= referencia,
@@ -641,6 +662,18 @@ class ConsultasLecturaPostgres:
             if limite is not None:
                 siguiente = siguiente.where(_E.c.evaluated_at <= limite)
             id_siguiente = c.execute(siguiente.order_by(_E.c.id).limit(1)).scalar_one_or_none()
+            # DEC-356: la publicación de la ficha de Amazon más reciente del producto.
+            amazon_url = (
+                None
+                if registro.id_producto is None
+                else c.execute(
+                    select(_L.c.canonical_url)
+                    .select_from(_A.join(_L, _L.c.id == _A.c.listing_id))
+                    .where(_A.c.product_id == registro.id_producto, _A.c.observed_at <= referencia)
+                    .order_by(_A.c.observed_at.desc())
+                    .limit(1)
+                ).scalar_one_or_none()
+            )
             return (
                 referencia,
                 fila,
@@ -651,20 +684,35 @@ class ConsultasLecturaPostgres:
                 publicacion,
                 producto,
                 id_siguiente,
+                amazon_url,
             )
 
         leido = self._correr(tx)
         if leido is None:
             return None
-        referencia, fila, canales, registro, version, oferta, publicacion, producto, siguiente = (
-            leido
-        )
+        (
+            referencia,
+            fila,
+            canales,
+            registro,
+            version,
+            oferta,
+            publicacion,
+            producto,
+            siguiente,
+            amazon_url,
+        ) = leido
         if isinstance(registro, RegistroRechazo):
             return self._detalle_rechazo(registro, referencia, version)
         if not isinstance(registro, RegistroEvaluacion):
             return None
-        return self._detalle(
+        detalle = self._detalle(
             registro, fila, canales, version, oferta, publicacion, producto, siguiente, referencia
+        )
+        return replace(
+            detalle,
+            antes=None if oferta is None else _monto(oferta["was_price"]),
+            enlace_amazon=_enlace(amazon_url),
         )
 
     def _detalle_rechazo(

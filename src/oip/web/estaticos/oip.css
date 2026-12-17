@@ -1449,3 +1449,69 @@ details.plegable .body-sm {
 table.canales tbody th {
   white-space: nowrap;
 }
+
+/* Tabla de Oportunidades (DEC-356): enlaces al comercio y a Amazon, precio "antes" tachado y
+   notas bajo la celda. */
+.enlaces-externos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.enlaces-externos a {
+  color: var(--info);
+  white-space: nowrap;
+}
+
+#resultados td .antes {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+#resultados td .bajo {
+  display: block;
+  margin-top: 0.125rem;
+  white-space: nowrap;
+}
+
+#resultados td.fuerte,
+#resultados td[data-encabezado="Precio"] {
+  font-weight: 600;
+}
+
+#resultados thead th.num {
+  text-align: right;
+}
+
+#resultados tbody td {
+  white-space: nowrap;
+}
+
+.hace::before {
+  content: "\25F7";
+  margin-right: 0.3rem;
+  color: var(--text-tertiary);
+}
+
+#resultados th[aria-sort="descending"]::after {
+  content: " \2193";
+}
+
+#resultados th[aria-sort="ascending"]::after {
+  content: " \2191";
+}
+
+.acciones-detalle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#resultados thead th,
+#resultados tbody td {
+  padding-inline: 0.625rem;
+}

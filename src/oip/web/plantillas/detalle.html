@@ -44,8 +44,11 @@
 {{ t(d.comercio) }}{% if d.sucursal %} · {{ d.sucursal }}{% endif %} · <strong>{{ t(d.precio) }}</strong>{% if d.observada %} · <span class="relativo" title="{{ d.observada.texto }}">{{ d.observada.relativo }}</span>{% endif %}
 </p>
 </div>
-{% if enlace %}
-<a class="boton boton-contorno" href="{{ enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>
+{% if enlace or enlace_amazon %}
+<div class="acciones-detalle">
+{% if enlace %}<a class="boton boton-contorno" href="{{ enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>{% endif %}
+{% if enlace_amazon %}<a class="boton boton-contorno" href="{{ enlace_amazon }}" rel="noopener noreferrer" target="_blank">Ver en Amazon ↗</a>{% endif %}
+</div>
 {% endif %}
 </div>
 <div class="insignias insignias-grandes">
@@ -95,6 +98,7 @@
 <h2 class="eyebrow" id="eje-1">Eje 1 · el precio</h2>
 <dl class="datos datos-renglones">
 {{ fila("Precio de oferta", t(d.precio)) }}
+{{ fila("Precio “antes”", t(d.antes)) }}
 {{ fila("Descuento anunciado", t(d.descuento_anunciado)) }}
 {{ fila("Descuento real", t(d.descuento_real)) }}
 {{ fila("Costo de compra", t(d.costo_compra)) }}

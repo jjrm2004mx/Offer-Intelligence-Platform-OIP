@@ -262,11 +262,13 @@ def test_aria_sort_solo_en_la_columna_de_la_primera_clave_del_orden(hacer):
     assert re.findall(r'data-clave="(\w+)" aria-sort="(\w+)"', por_omision) == [
         ("nivel", "ascending")
     ]
-    reciente = cliente.get("/oportunidades", params={"orden": "-evaluada"}).text
-    assert re.findall(r'data-clave="(\w+)" aria-sort="(\w+)"', reciente) == [
-        ("evaluada", "descending")
+    descuento = cliente.get("/oportunidades", params={"orden": "-descuento"}).text
+    assert re.findall(r'data-clave="(\w+)" aria-sort="(\w+)"', descuento) == [
+        ("descuento_real", "descending")
     ]
-    assert "aria-sort" not in cliente.get("/oportunidades", params={"orden": "-ganancia"}).text
+    # Sin columna propia en la pantalla (DEC-356): sin aria-sort.
+    for orden in ("-ganancia", "-evaluada"):
+        assert "aria-sort" not in cliente.get("/oportunidades", params={"orden": orden}).text
 
 
 def test_los_chips_son_casillas_marcadas_sin_aria_pressed(hacer):
@@ -584,3 +586,24 @@ def test_el_detalle_pone_los_canales_lado_a_lado_y_pliega_datos_e_historia(hacer
     assert '<table class="canales">' in texto
     assert '<details class="plegable">\n<summary><h2>Datos usados</h2>' in texto
     assert "<summary><h2>Historia y versión</h2>" in texto
+
+
+def test_la_fila_enlaza_al_comercio_y_a_amazon_y_tacha_el_precio_antes(hacer):
+    fila = _fila(
+        antes=_monto("129.00"),
+        enlace_comercio="https://tienda.example.com/p/1",
+        enlace_amazon="https://tienda.example.com/dp/1",
+    )
+    texto = hacer(Doble([fila])).get("/oportunidades").text
+    assert '<s class="antes">$129.00</s>' in texto
+    assert (
+        'href="https://tienda.example.com/p/1" rel="noopener noreferrer" target="_blank"' in texto
+    )
+    assert (
+        'href="https://tienda.example.com/dp/1" rel="noopener noreferrer" target="_blank">Amazon ↗'
+        in texto
+    )
+    # Un enlace que no es http(s) no se pinta.
+    malo = _fila(enlace_comercio="javascript:alert(1)", enlace_amazon="ftp://x")
+    texto = hacer(Doble([malo])).get("/oportunidades").text
+    assert "javascript:" not in texto and "ftp://" not in texto

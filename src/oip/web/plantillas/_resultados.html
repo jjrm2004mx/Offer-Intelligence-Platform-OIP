@@ -13,14 +13,14 @@
 </div>
 <a class="boton boton-contorno" href="{{ exportar }}">Exportar CSV</a>
 </div>
-{% with tabla = principal, id_tabla = "tabla-evaluaciones", ver_enlace = "Ver cómo se evaluó ›" %}
-{% include "_tabla.html" %}
+{% with tabla = principal, id_tabla = "tabla-evaluaciones" %}
+{% include "_tabla_oportunidades.html" %}
 {% endwith %}
 {% if ya_no %}
 <section class="bloque" aria-labelledby="ya-no-recomendadas">
 <h2 id="ya-no-recomendadas">Ya no recomendadas</h2>
-{% with tabla = ya_no, id_tabla = "tabla-ya-no-recomendadas", ver_enlace = "Ver cómo se evaluó ›" %}
-{% include "_tabla.html" %}
+{% with tabla = ya_no, id_tabla = "tabla-ya-no-recomendadas" %}
+{% include "_tabla_oportunidades.html" %}
 {% endwith %}
 </section>
 {% elif mostrar_ya_no %}
