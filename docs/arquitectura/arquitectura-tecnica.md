@@ -2,8 +2,8 @@
 
 ## Arquitectura técnica
 
-**Versión:** 2.4 — texto **consolidado** (DEC-191). La v2.4 precisa ADR-002: el Worker del primer cambio de la parte A **no usa Scrapy** (`urllib` + Playwright síncrono, DEC-352). La v2.3 agrega la **fase 1** de la adquisición (DEC-348, DEC-349): el Worker corre en la PC de Jesús y consulta con la IP de casa mientras no hay VPS; el Worker **toma** trabajos del Core en lugar de recibirlos por Scrapyd. Lo demás, igual que la v2.2.
-**Fecha:** 16 de diciembre de 2026
+**Versión:** 2.5 — texto **consolidado** (DEC-191). La v2.5 agrega el **esquema mixto de Home Depot en la fase 1** (DEC-355, §3.4.3): descubrimiento con Claude in Chrome en el navegador de Jesús hacia una página local del Worker y seguimiento por ID con SerpApi; la consulta directa del Worker a Home Depot queda en espera. La v2.4 precisa ADR-002: el Worker del primer cambio de la parte A **no usa Scrapy** (`urllib` + Playwright síncrono, DEC-352). La v2.3 agrega la **fase 1** de la adquisición (DEC-348, DEC-349): el Worker corre en la PC de Jesús y consulta con la IP de casa mientras no hay VPS; el Worker **toma** trabajos del Core en lugar de recibirlos por Scrapyd. Lo demás, igual que la v2.2.
+**Fecha:** 16 de diciembre de 2026 (v2.5: 17 de diciembre)
 **Estado:** Línea base aprobada para construir por incrementos; las decisiones marcadas "PoC" se cierran con datos
 **Tipo de producto:** Herramienta interna, uso propio, operación todo el año
 **Idioma:** Español
@@ -12,7 +12,8 @@
 >
 > | Versión | Fecha | Dónde |
 > |---|---|---|
-> | **v2.4** (vigente) | 2026-12-16 | Este archivo (Worker sin Scrapy en el primer cambio de A, DEC-352) |
+> | **v2.5** (vigente) | 2026-12-17 | Este archivo (esquema mixto de Home Depot en la fase 1, DEC-355) |
+> | v2.4 | 2026-12-16 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/1f89dc2/docs/arquitectura/arquitectura-tecnica.md) — Worker sin Scrapy en el primer cambio de A (DEC-352) |
 > | v2.3 | 2026-12-15 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/de1b13b/docs/arquitectura/arquitectura-tecnica.md) — fase 1 de la adquisición desde la PC de Jesús; el Worker toma trabajos |
 > | v2.2 | 2026-11-17 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/ef22939/docs/arquitectura/arquitectura-tecnica.md) — (redondeo de DEC-207; nivel del aviso; contrato de ingesta 3.1 con `listed`, `pickupLocation` y capturas por `recordType`) |
 > | v2.1 | 2026-11-17 | [enlace permanente](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/da87f9d08b291db35d25f8be5c760884ca7c7660/docs/arquitectura/arquitectura-tecnica.md) — contrato de ingesta 3.0 con `taxLocation` y códigos cerrados; funcionalidades F1 y F2 |
@@ -84,6 +85,7 @@ Historial de cambios desde la v1.0. Los ID se conservan; la sección donde qued�
 | C-46 | *(v2.3)* **Fase 1 de la adquisición:** mientras no hay VPS, el Worker corre en la PC autorizada de Jesús y consulta con la IP de casa, con controles extra (1.ª pausa hasta autorizar, tope diario, horario); la versión final sale del VPS. El Core en Rocky y Claude nunca consultan comercios (nueva §3.4.2). | DEC-348, DEC-349; precisa ADR-017, ADR-022 y ADR-024. |
 | C-47 | *(v2.3)* **El Worker toma trabajos** del Core (`oip-ingesta`, solo `127.0.0.1` o la interfaz WireGuard) y entrega resultados; el Core nunca abre conexiones hacia el Worker. Scrapyd no se usa en la fase 1 (§8). | DEC-349; precisa ADR-010 y ADR-027. |
 | C-48 | *(v2.4)* **El Worker no usa Scrapy** en el primer cambio de la parte A: cliente `urllib` (escalón `http`) y Playwright síncrono (escalón `browser`), con su propio limitador, robots.txt y detector de bloqueo (`oip-worker`, T67). Scrapy, scrapy-playwright y Scrapyd quedan para cuando un comercio o el volumen lo pidan (con un PR que lo diga). | DEC-352 (Jesús, 2026-12-16, en T67): el diseño ya pide limitador, robots.txt, reintentos y detector propios, así que Scrapy casi no aporta, y su reactor (una vez por proceso) complica en Windows el ciclo de un trabajo a la vez. Precisa ADR-002. |
+| C-49 | *(v2.5)* **Esquema mixto de Home Depot en la fase 1** (§3.4.3): el descubrimiento lo hace una tarea de Claude in Chrome en el navegador de Jesús, que entrega un JSON de formato fijo (CTR-35) a una página local del Worker en `127.0.0.1`; el seguimiento por ID lo trae el Worker desde SerpApi (`accessMode: api`). Todo entra al Core por `oip-ingesta` (CTR-24 v1 con `POST /v1/descubrimientos`). La consulta directa del Worker a Home Depot queda en espera. | DEC-355 (Jesús, 2026-12-16): la PoC-A dio 403 tras la primera página; precisa DEC-194 y DEC-349 2 solo para la fase 1. |
 
 ---
 
@@ -339,6 +341,16 @@ Mientras no hay VPS, el Worker corre en la **PC autorizada de Jesús** (proceso 
 - **Canal:** túnel SSH desde la PC hacia `oip-ingesta` en `127.0.0.1:8481` de Rocky. Sin puertos de entrada en casa.
 - **Controles extra** (RN-010 v3 §4.3): la 1.ª pausa por bloqueo ya espera la autorización de Jesús, tope diario por comercio y horario.
 - **Paso a la fase 2:** el mismo Worker en el VPS, con WireGuard (Rocky como cliente que sale hacia el VPS); solo cambia la configuración.
+
+#### 3.4.3 Fase 1 para Home Depot: esquema mixto (DEC-355)
+
+La PoC-A (T68) mostró que Home Depot responde 403 al Worker después de la primera página, con `http` y con `browser`. Mientras tanto:
+
+- **Descubrimiento:** una tarea programada de Claude in Chrome en el navegador de Jesús (su PC autorizada) abre una página de ofertas por categoría cada hora, en el horario, y entrega lo visto a la **página local del Worker** (`127.0.0.1`, solo la PC). La página dice qué URL abrir, valida el JSON de formato fijo (CTR-35) y lo pasa a la bandeja de salida; el Worker lo entrega a `oip-ingesta` (`POST /v1/descubrimientos`). Al primer bloqueo la tarea se detiene y el Worker apaga el descubrimiento hasta que Jesús lo reactive.
+- **Seguimiento por ID:** el Worker toma trabajos `TRACK` y los resuelve con SerpApi (`home_depot_product`, `store_id` de la tienda), con un presupuesto al día y al mes. La salida es hacia `serpapi.com`, no hacia el comercio; la llave vive en la PC fuera del repo.
+- **El formato fijo no depende de la fuente:** en la fase 2 lo puede llenar una API o un servicio de terceros desde el VPS sin tocar el Core.
+- **En espera, no descartado:** la consulta directa del Worker (escalones `http` y `browser` de §3.4.2) se conserva para otros comercios o APIs oficiales.
+- Claude en los hilos del proyecto sigue sin consultar comercios (DEC-194); la excepción es solo la tarea de Jesús en su navegador.
 
 ### 3.5 Consulta responsable (RN-010)
 
@@ -898,7 +910,7 @@ En casa solo se prueba en `modo_red: desarrollo` contra la lista permitida.
 | ADR-014 | Podman rootless + Quadlets en Rocky Linux | Aprobada |
 | ADR-015 | PriceGhost descartado | Aprobada |
 | ADR-016 | Acceso por fuente con escalera `api_feed → http → browser → browser_stealth`; las APIs oficiales entran como `api_feed`; comparadores solo como señal; stealth solo por decisión manual con datos (G5) | Aprobada (precisada por DEC-133 y DEC-154) |
-| ADR-017 | La IP doméstica nunca consulta comercios: fail-closed, verificación de IP por trabajo | Aprobada (precisada por ADR-022: el scraping corre en el VPS) (precisada por DEC-348: en la fase 1 el Worker consulta desde la PC de Jesús) |
+| ADR-017 | La IP doméstica nunca consulta comercios: fail-closed, verificación de IP por trabajo | Aprobada (precisada por ADR-022: el scraping corre en el VPS) (precisada por DEC-348: en la fase 1 el Worker consulta desde la PC de Jesús) (precisada por DEC-355: en la fase 1, Home Depot se descubre con el navegador de Jesús y se sigue con SerpApi) |
 | ADR-018 | Oportunidades evaluadas **por canal** con margen ajustado, canal elegido por ganancia total del lote y orden por rendimiento mensual | Aprobada (precisada por DEC-140, DEC-151 y DEC-170) |
 | ADR-019 | Disponibilidad en tienda con confianza, antigüedad, llamada y re-consulta previas al viaje | Aprobada |
 | ADR-020 | Interfaz de renderizado (`BrowserRenderer`) con motor por fuente; Puppeteer como servicio Node aparte, solo si la PoC-A lo justifica | Aprobada (implementación condicional) |
