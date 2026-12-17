@@ -608,6 +608,14 @@ Origen: hallazgo de T66 (pendiente de §10). Jesús eligió en una tarjeta del h
 |---|---|---|---|---|
 | DEC-353 | **A9 (b): cuando llega una observación con un GTIN ya conocido y contenido distinto del producto guardado, no se junta con él**: queda como `COINCIDENCIA NO CONFIRMADA` (RN-013 §4.1, fila 3) y va a la revisión manual (RN-009) con un aviso; el producto nuevo lo da de alta Jesús al revisarla. El GTIN sigue único en TAB-03 (sin migración). Cómo se compara el contenido lo fija T69 con los datos reales del extractor | VIGENTE (Jesús, 2026-12-16) | Cumple A9 (b) sin tocar el esquema de producción; es un caso raro y es mejor que lo vea Jesús que crear productos que nadie revisa | Cargador de la parte B (`oip.entradas.cargador`), T69; escenario A9 (b) |
 
+## 9.34 Parte A: cookies del comercio solo en memoria (2026-12-16)
+
+Origen: prueba corta de la PoC-A (T68) que Jesús corrió en su PC el 2026-12-16: la primera página de Home Depot respondió OK con `http` y `browser`, y todas las siguientes dieron 403 con los dos escalones, aunque el navegador de Jesús abre la misma página. Jesús eligió en una tarjeta del hilo la opción recomendada.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-354 | **El Worker guarda las cookies que manda el comercio solo en memoria mientras corre el proceso** (`consulta.cookies_en_memoria` en `parametros.toml` del Worker): `http` con un `CookieJar` en memoria y `browser` con un contexto por comercio que se cierra al terminar. Nunca en disco, sin `storage_state` ni contexto persistente; el agente sigue diciendo quién es (DEC-116) y sigue sin stealth. Precisa design.md §10 de `req-2026-0001-a-adquisicion` ("un contexto nuevo por consulta") | VIGENTE (Jesús, 2026-12-16) | El anti-bots deja una cookie en la primera visita y rechaza la que llega sin ella; DEC-349 2 prohíbe las cookies persistentes, no las de la sesión en curso | Worker: `consulta/http.py`, `consulta/navegador.py` (oip-worker PR #4); T68 a T70 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |
