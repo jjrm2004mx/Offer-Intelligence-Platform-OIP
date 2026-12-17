@@ -22,6 +22,8 @@
 {% if c.grupo %}
 <span class="linea">{{ pieza(c.partes[0]) }}</span>
 <span class="linea">{% for p in c.partes[1:] %}<span class="num">{{ pieza(p) }}</span>{% endfor %}</span>
+{% elif ver_enlace and c.partes[0].href %}
+<a class="producto" href="{{ c.partes[0].href }}"><span class="nombre">{{ c.partes[0].texto }}</span><span class="ver">{{ ver_enlace }}</span></a>
 {% else %}
 {{ pieza(c.partes[0]) }}
 {% endif %}

@@ -235,6 +235,8 @@ def oportunidades(solicitud: Request) -> Response:
         "exportar": _url(_RUTA_API_EVALUACIONES, pares, al=al, formato="csv"),
         "principal": principal,
         "ya_no": ya_no,
+        # El bloque "Ya no recomendadas" sale aunque esté vacío, solo donde se consulta.
+        "mostrar_ya_no": es_oportunidades and filtro.vista == "vigentes",
         "en_espera": en_espera,
         "no_entregados": no_entregados,
         "no_se_pudo_confirmar": textos.NO_SE_PUDO_CONFIRMAR,
