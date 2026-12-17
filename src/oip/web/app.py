@@ -40,7 +40,10 @@ _CSP = (
 _CABECERAS = {
     "content-security-policy": _CSP,
     "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
+    # same-origin y no no-referrer: con no-referrer el navegador manda `Origin: null` en el POST
+    # de /entrar y /salir y origen_permitido lo rechaza (403). Hacia los comercios no sale nada
+    # igual: same-origin no manda Referer fuera del servicio (los enlaces llevan noreferrer).
+    "referrer-policy": "same-origin",
     "x-frame-options": "DENY",
     "x-robots-tag": "noindex",
 }

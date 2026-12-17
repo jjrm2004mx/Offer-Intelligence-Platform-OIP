@@ -266,7 +266,7 @@ reescribe (design.md §10 punto 6).
 | Accesos denegados | Se registran: hora, ruta y causa (sin credencial, credencial inválida); nunca el token ni la contraseña | REQ §10; C13; DEC-181 |
 | Base de datos | Rol propio de solo lectura (`oip_lector`, nombre por decidir): `SELECT` solo en lo que lee la API, `default_transaction_read_only`, `statement_timeout`, límite de conexiones; nunca el dueño `oip`. Antes, el `REVOKE ... FROM PUBLIC` en `oip` que quedó pendiente en la nota del Inc. 1 | DEC-180; `docs/incrementos/inc1-ver-el-motor.md` |
 | Escritura | Solo rutas `GET`, y el rol no puede escribir: dos capas | — |
-| HTML | Títulos y enlaces vienen de los comercios: no son confiables. Escape automático; solo enlaces `http`/`https`; `rel="noopener noreferrer"`; `Referrer-Policy: no-referrer`; CSP sin `unsafe-inline` | Arquitectura §10 (SSRF y validación de URL) |
+| HTML | Títulos y enlaces vienen de los comercios: no son confiables. Escape automático; solo enlaces `http`/`https`; `rel="noopener noreferrer"`; `Referrer-Policy: same-origin` (con `no-referrer` el navegador manda `Origin: null` y el formulario de entrada se rechaza; fuera del servicio no sale `Referer` igual); CSP sin `unsafe-inline` | Arquitectura §10 (SSRF y validación de URL) |
 | CSV | Una celda que empieza con `=`, `+`, `-`, `@` o tabulador se exporta con un apóstrofo delante (inyección de fórmulas en hojas de cálculo) | — |
 | Errores y logs | Sin SQL, sin valores, sin trazas al usuario | RNF-8, DEC-181 |
 | Datos personales | Clientes solo por alias (la parte D no entra en el MVP); de un particular, solo la publicación | R-20, DEC-150 |
