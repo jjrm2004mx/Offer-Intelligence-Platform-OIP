@@ -1515,3 +1515,9 @@ table.canales tbody th {
 #resultados tbody td {
   padding-inline: 0.625rem;
 }
+
+/* DEC-357: búsquedas de un identificador en la ficha, junto a su valor. */
+.datos dd .busquedas {
+  display: inline-flex;
+  margin-left: 0.75rem;
+}

@@ -233,6 +233,8 @@ class DetalleEvaluacion:
     # DEC-356: como en ``FilaEvaluacion``.
     antes: Monto | None = None
     enlace_amazon: str | None = None
+    # DEC-357: los identificadores del producto (para buscarlo), en el orden de Artículos.
+    identificadores: "tuple[IdentificadorLeido, ...]" = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -483,6 +485,8 @@ class FilaArticulo:
     disponibilidad: Codigo | None
     ultima_evaluacion: EvaluacionDeArticulo | None
     visto: Momento
+    # DEC-357: la publicación del precio más bajo, para la pantalla; no es columna de CTR-10.
+    enlace_comercio: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

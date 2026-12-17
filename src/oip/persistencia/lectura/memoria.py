@@ -29,6 +29,7 @@ from oip.lectura.filtros import (
     FiltroRevision,
     Orden,
     codificar_cursor,
+    dominio_ficha_amazon,
     leer_cursor,
     lista_de_comercios,
     validar_serie,
@@ -609,6 +610,11 @@ class ConsultasLecturaMemoria:
             renglon=None,
             antes=None if oferta is None else _monto(oferta["was_price"]),
             enlace_amazon=vista.enlace_amazon(r.id_producto),
+            identificadores=identificadores_leidos(
+                i
+                for i in self._repo.filas(tablas.product_identifier)
+                if r.id_producto is not None and i["product_id"] == r.id_producto
+            ),
         )
 
     def _en_una_frase(
@@ -1066,6 +1072,9 @@ class ConsultasLecturaMemoria:
     def comercios(self) -> tuple[Codigo, ...]:
         return tuple(Codigo.de_comercio(c) for c in lista_de_comercios(self._config))
 
+    def dominio_ficha_amazon(self) -> str | None:
+        return dominio_ficha_amazon(self._config)
+
 
 def _nombre(producto: Fila, oferta: Fila | None) -> str:
     """Marca y modelo si existen los dos; si no, el título de la oferta (DEC-342)."""
@@ -1096,6 +1105,22 @@ def _referencias(refs: Referencias | None) -> ReferenciasLeidas | None:
 # --- Artículos (T47) -----------------------------------------------------------------------
 
 _POSICION_CLASE = {clase: i for i, clase in enumerate(tablas.CLASES_IDENTIFICADOR)}
+
+
+def identificadores_leidos(filas: Iterable[Fila]) -> tuple[IdentificadorLeido, ...]:
+    """Los identificadores de un producto (filas de ``product_identifier``) en el orden de
+    design.md §10 punto 7: por clase y después por valor."""
+    ordenadas = sorted(
+        filas, key=lambda i: (_POSICION_CLASE.get(i["kind"], len(_POSICION_CLASE)), i["value"])
+    )
+    return tuple(
+        IdentificadorLeido(
+            Codigo(codigo=i["kind"], texto=textos.clase_de_identificador(i["kind"])), i["value"]
+        )
+        for i in ordenadas
+    )
+
+
 _NIVEL_ASIGNADO = Resultado.NIVEL_ASIGNADO.value
 _REVISION_MANUAL = Resultado.REVISION_MANUAL.value
 
@@ -1298,20 +1323,11 @@ class _MotorArticulos:
             ),
             ultima_evaluacion=None if ultima is None else self._evaluacion(ultima),
             visto=self._momento(self._ultima_observacion_visto(id_producto), self._al),
+            enlace_comercio=_enlace(publicaciones[mas_bajo]["canonical_url"]),
         )
 
     def _identificadores_de(self, id_producto: UUID) -> tuple[IdentificadorLeido, ...]:
-        filas = sorted(
-            self._identificadores.get(id_producto, ()),
-            key=lambda i: (_POSICION_CLASE.get(i["kind"], len(_POSICION_CLASE)), i["value"]),
-        )
-        return tuple(
-            IdentificadorLeido(
-                Codigo(codigo=i["kind"], texto=textos.clase_de_identificador(i["kind"])),
-                i["value"],
-            )
-            for i in filas
-        )
+        return identificadores_leidos(self._identificadores.get(id_producto, ()))
 
     def _evaluacion(self, e: Fila) -> EvaluacionDeArticulo:
         return EvaluacionDeArticulo(

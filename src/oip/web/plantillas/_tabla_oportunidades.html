@@ -22,10 +22,11 @@
 <tr>
 <td data-encabezado="Producto">
 <a class="producto" href="/evaluaciones/{{ f.id }}"><span class="nombre">{{ f.producto }}</span><span class="ver">Ver cómo se evaluó ›</span></a>
-{% if r.enlace_comercio or r.enlace_amazon %}
+{% if r.enlace_comercio or r.enlace_amazon or r.buscar %}
 <span class="enlaces-externos">
 {%- if r.enlace_comercio %}<a href="{{ r.enlace_comercio }}" rel="noopener noreferrer" target="_blank">{{ f.comercio.texto }} ↗</a>{% endif -%}
 {%- if r.enlace_amazon %}<a href="{{ r.enlace_amazon }}" rel="noopener noreferrer" target="_blank">Amazon ↗</a>{% endif -%}
+{%- if r.buscar %}<a href="{{ r.buscar }}" rel="noopener noreferrer" target="_blank">Buscar ↗</a>{% endif -%}
 </span>
 {% endif %}
 </td>

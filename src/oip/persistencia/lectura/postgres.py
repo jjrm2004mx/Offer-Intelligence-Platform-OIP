@@ -50,6 +50,7 @@ from oip.lectura.filtros import (
     FiltroRevision,
     Orden,
     codificar_cursor,
+    dominio_ficha_amazon,
     leer_cursor,
     lista_de_comercios,
     validar_serie,
@@ -101,6 +102,7 @@ from oip.persistencia.lectura.memoria import (
     _porcentaje,
     _referencias,
     _uuid,
+    identificadores_leidos,
     tope_de_serie,
 )
 from oip.persistencia.repositorios._evaluaciones import evaluacion_de_filas
@@ -674,6 +676,17 @@ class ConsultasLecturaPostgres:
                     .limit(1)
                 ).scalar_one_or_none()
             )
+            # DEC-357: los identificadores del producto, para buscarlo.
+            identificadores = (
+                []
+                if registro.id_producto is None
+                else _filas(
+                    c,
+                    select(_I.c.kind, _I.c.value, _I.c.product_id).where(
+                        _I.c.product_id == registro.id_producto
+                    ),
+                )
+            )
             return (
                 referencia,
                 fila,
@@ -685,6 +698,7 @@ class ConsultasLecturaPostgres:
                 producto,
                 id_siguiente,
                 amazon_url,
+                identificadores,
             )
 
         leido = self._correr(tx)
@@ -701,6 +715,7 @@ class ConsultasLecturaPostgres:
             producto,
             siguiente,
             amazon_url,
+            identificadores,
         ) = leido
         if isinstance(registro, RegistroRechazo):
             return self._detalle_rechazo(registro, referencia, version)
@@ -713,6 +728,7 @@ class ConsultasLecturaPostgres:
             detalle,
             antes=None if oferta is None else _monto(oferta["was_price"]),
             enlace_amazon=_enlace(amazon_url),
+            identificadores=identificadores_leidos(identificadores),
         )
 
     def _detalle_rechazo(
@@ -1448,3 +1464,6 @@ class ConsultasLecturaPostgres:
 
     def comercios(self) -> tuple[Codigo, ...]:
         return tuple(Codigo.de_comercio(c) for c in lista_de_comercios(self._config))
+
+    def dominio_ficha_amazon(self) -> str | None:
+        return dominio_ficha_amazon(self._config)

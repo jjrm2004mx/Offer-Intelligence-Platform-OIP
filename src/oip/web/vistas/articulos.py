@@ -21,6 +21,7 @@ from oip.lectura.modelos import (
     SerieDisponibilidad,
 )
 from oip.web.api import _P_ARTICULOS, _existe, _uuid
+from oip.web.busqueda import busqueda_rapida, busquedas, codigo_para_buscar, marca_y_modelo
 from oip.web.grafica import grafica_de_precios
 from oip.web.vistas._comun import (
     _consultas,
@@ -32,6 +33,7 @@ from oip.web.vistas._comun import (
     _responder,
     _tabla,
     _url,
+    dominio_amazon,
     enlace_seguro,
 )
 
@@ -56,6 +58,8 @@ _CASILLAS = (
     ("en_revision", "En revisión manual"),
 )
 _RANGOS = (7, 30, 60, 90)
+# DEC-357: qué búsqueda va junto a cada clase de identificador en la ficha.
+_POR_CLASE = {"gtin": "código de barras", "brand_model": "marca y modelo"}
 _RANGO_POR_OMISION = 60
 
 
@@ -103,6 +107,7 @@ def articulos(solicitud: Request) -> Response:
         numericas=_CLAVES_NUMERICAS,
         enlace=lambda fila: f"{_RUTA}/{fila.id}",
         columna_enlace="nombre",
+        externos=_externos,
     )
     contexto: dict[str, Any] = {
         "tabla": tabla,
@@ -135,6 +140,18 @@ def articulos(solicitud: Request) -> Response:
         )
     respuesta.headers["Vary"] = "HX-Request, HX-History-Restore-Request"
     return respuesta
+
+
+def _externos(fila: Any) -> tuple[tuple[str, str], ...]:
+    """DEC-357: debajo del nombre, el comercio del precio más bajo y el atajo "Buscar"."""
+    salida: list[tuple[str, str]] = []
+    comercio = enlace_seguro(getattr(fila, "enlace_comercio", None))
+    if comercio is not None and fila.comercio_mas_bajo is not None:
+        salida.append((fila.comercio_mas_bajo.texto, comercio))
+    buscar = busqueda_rapida(fila.nombre, fila.identificadores)
+    if buscar is not None:
+        salida.append(("Buscar", buscar))
+    return tuple(salida)
 
 
 # --- Ficha -----------------------------------------------------------------------------------
@@ -224,11 +241,33 @@ def articulo(solicitud: Request, id_texto: str) -> Response:
         for r in _RANGOS
     ]
     evaluaciones = sorted(modelo.evaluaciones, key=lambda e: e.evaluada.utc, reverse=True)
+    # DEC-357: cada identificador como se lee y se busca, con sus búsquedas.
+    dominio = dominio_amazon(consultas)
+    identificadores = []
+    for ident in modelo.identificadores:
+        if ident.clase.codigo == "gtin":
+            valor = codigo_para_buscar(ident.valor)
+        elif ident.clase.codigo == "brand_model":
+            valor = marca_y_modelo(ident.valor, modelo.nombre)
+        else:
+            valor = ident.valor
+        identificadores.append(
+            {
+                "clase": ident.clase.texto,
+                "valor": valor,
+                "busquedas": [
+                    b
+                    for b in busquedas(modelo.nombre, (ident,), dominio)
+                    if b.por == _POR_CLASE.get(ident.clase.codigo)
+                ],
+            }
+        )
     return _responder(
         solicitud,
         "articulo.html",
         activa="articulos",
         a=modelo,
+        identificadores=identificadores,
         rango=rango,
         rangos=rangos,
         al=al_texto,

@@ -226,6 +226,13 @@ def enlace_seguro(enlace: str | None) -> str | None:
     return None
 
 
+def dominio_amazon(consultas: Any) -> str | None:
+    """El dominio de la ficha de Amazon de la configuración (DEC-357); ``None`` si el puerto
+    no lo da."""
+    leer = getattr(consultas, "dominio_ficha_amazon", None)
+    return None if leer is None else leer()
+
+
 def texto_de(valor: Any) -> str:
     """El texto de pantalla de un valor del modelo de lectura; ``—`` si falta."""
     if valor is None:
@@ -273,6 +280,9 @@ class _Tabla:
     vacio: str
     # Solo en pantalla: el enlace seguro de cada fila; `None` si la tabla no lleva la columna.
     comercio: tuple[str | None, ...] | None = None
+    # DEC-357, solo en pantalla: los enlaces externos de cada fila (texto, dirección), que van
+    # debajo del nombre en la primera columna; `None` si la tabla no los lleva.
+    externos: tuple[tuple[tuple[str, str], ...], ...] | None = None
 
 
 def _titulos(
@@ -325,11 +335,13 @@ def _tabla(
     enlace: Callable[[Any], str | None] | None = None,
     columna_enlace: str = "producto",
     enlace_comercio: Callable[[Any], str | None] | None = None,
+    externos: Callable[[Any], tuple[tuple[str, str], ...]] | None = None,
 ) -> _Tabla:
     """La tabla de una pantalla. ``columna_de_orden`` da la columna de cada clave de orden (la
     que lleva ``aria-sort``), ``numericas`` las claves de columna que se alinean como cifras y
     ``enlace`` el enlace de una fila, que se pone en ``columna_enlace`` (``None``: sin enlace).
-    ``enlace_comercio`` agrega la columna de pantalla "Ver en el comercio" (no es de CTR-10)."""
+    ``enlace_comercio`` agrega la columna de pantalla "Ver en el comercio" (no es de CTR-10) y
+    ``externos``, los enlaces de cada fila debajo del nombre (DEC-357)."""
     return _Tabla(
         _titulos(columnas, orden, columna_de_orden),
         tuple(
@@ -339,4 +351,5 @@ def _tabla(
         siguiente,
         vacio,
         None if enlace_comercio is None else tuple(enlace_comercio(fila) for fila in filas),
+        None if externos is None else tuple(externos(fila) for fila in filas),
     )

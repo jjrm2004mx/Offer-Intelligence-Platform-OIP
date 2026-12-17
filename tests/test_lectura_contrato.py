@@ -1368,3 +1368,32 @@ def test_la_fila_y_el_detalle_traen_el_precio_antes_y_el_enlace_a_amazon(articul
     assert detalle.antes == b1.antes and detalle.enlace_amazon == datos_articulos.URL_FICHA
     # Sin ficha de Amazon del producto: sin enlace.
     assert filas[B2].enlace_amazon is None
+
+
+# --- DEC-357: identificadores del detalle, enlace del precio más bajo y dominio de Amazon ----
+
+
+def test_dec357_el_detalle_trae_los_identificadores_del_producto(articulos):
+    consultas = articulos.consultas
+    detalle = consultas.evaluacion(B1, al=AL)
+    ficha = next(
+        consultas.articulo(id_, AL)
+        for id_ in _articulos(articulos)
+        if any(e.id == B1 for e in consultas.articulo(id_, AL).evaluaciones)
+    )
+    assert detalle.identificadores and detalle.identificadores == ficha.identificadores
+
+
+def test_dec357_la_fila_de_articulo_trae_el_enlace_del_precio_mas_bajo(articulos):
+    consultas = articulos.consultas
+    filas = consultas.articulos(FiltroArticulos(), ORDEN_ARTICULOS, Pagina(50), AL).filas
+    assert filas
+    for fila in filas:
+        ficha = consultas.articulo(fila.id, AL)
+        enlaces = {p.enlace for p in ficha.publicaciones if p.precio == fila.precio_mas_bajo}
+        assert fila.enlace_comercio in enlaces
+
+
+def test_dec357_el_dominio_de_amazon_sale_de_la_configuracion(articulos):
+    dominio = articulos.consultas.dominio_ficha_amazon()
+    assert dominio is None or (dominio and "/" not in dominio)

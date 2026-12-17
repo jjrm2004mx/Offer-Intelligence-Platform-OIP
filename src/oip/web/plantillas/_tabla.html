@@ -16,6 +16,7 @@
 </thead>
 <tbody>
 {% for fila in tabla.filas %}
+{% set i_fila = loop.index0 %}
 <tr>
 {% for c in fila %}
 <td data-encabezado="{{ c.encabezado }}"{% if c.clase %} class="{{ c.clase }}"{% endif %}>
@@ -24,6 +25,11 @@
 <span class="linea">{% for p in c.partes[1:] %}<span class="num">{{ pieza(p) }}</span>{% endfor %}</span>
 {% else %}
 {{ pieza(c.partes[0]) }}
+{% endif %}
+{% if loop.first and tabla.externos and tabla.externos[i_fila] %}
+<span class="enlaces-externos">
+{%- for texto, href in tabla.externos[i_fila] %}<a href="{{ href }}" rel="noopener noreferrer" target="_blank">{{ texto }} ↗</a>{% endfor -%}
+</span>
 {% endif %}
 </td>
 {% endfor %}

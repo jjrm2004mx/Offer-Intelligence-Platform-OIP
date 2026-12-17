@@ -122,6 +122,16 @@ def lista_de_comercios(configuracion: ConfiguracionVersionada) -> tuple[str, ...
     return (*sorted(configuracion.contenido.retailers), COMERCIO_PARTICULAR)
 
 
+def dominio_ficha_amazon(configuracion: ConfiguracionVersionada) -> str | None:
+    """El primer dominio autorizado del comercio de la ficha de Amazon (``amazon_listing``)
+    de PAR-02; ``None`` si no hay (DEC-357: solo para armar búsquedas que abre Jesús)."""
+    for codigo in sorted(configuracion.contenido.retailers):
+        comercio = configuracion.contenido.retailers[codigo]
+        if comercio.amazon_listing and comercio.domains:
+            return str(comercio.domains[0])
+    return None
+
+
 def _comercios_en(
     parametro: str, comercios: frozenset[str], configuracion: ConfiguracionVersionada
 ) -> None:

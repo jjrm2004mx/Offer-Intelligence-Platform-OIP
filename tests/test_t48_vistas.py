@@ -204,7 +204,9 @@ def test_la_ficha_de_sierra_muestra_series_publicaciones_amazon_y_evaluaciones(c
     assert r.status_code == 200
     texto = r.text
     assert "<h1>MarcaT T-38A</h1>" in texto and "Herramientas" in texto
-    assert "Marca y modelo" in texto and "marcat|t-38a" in texto
+    # DEC-357: la marca y el modelo como se leen, no la clave interna.
+    assert "Marca y modelo" in texto and "MarcaT · T-38A" in texto
+    assert "marcat|t-38a" not in texto
     assert "Precio por comercio (60 días)" in texto
     assert '<svg viewBox="0 0 720 260" role="img" aria-labelledby="g-titulo g-desc"' in texto
     assert 'class="serie serie-1"' in texto and 'class="serie serie-2"' in texto
@@ -360,3 +362,43 @@ def test_la_ficha_no_lleva_script_ni_estilos_en_linea_ni_colores(cliente):
     assert not re.search(r"\s(fill|stroke|style|on[a-z]+)\s*=", svg)
     assert "<script" not in svg
     assert texto.count("<script") == 1  # solo htmx.min.js
+
+
+# --- Búsquedas del artículo (DEC-357) ------------------------------------------------------
+
+
+def test_dec357_la_ficha_lleva_busquedas_junto_a_cada_identificador(cliente, datos):
+    texto = html.unescape(_ficha(cliente).text)
+    dominio = datos.consultas.dominio_ficha_amazon()
+    assert "https://www.google.com/search?q=MarcaT+T-38A" in texto
+    if dominio is not None:
+        assert f"https://www.{dominio}/s?k=MarcaT+T-38A" in texto
+    assert "Identificación: Confirmada" in texto and "confirmed" not in texto
+    detalle = datos.consultas.articulo(SIERRA, AL)
+    for i in detalle.identificadores:
+        if i.clase.codigo == "gtin":
+            codigo = i.valor.lstrip("0").rjust(12, "0")
+            assert f"<dd>{codigo}" in texto
+            assert f"https://www.google.com/search?q={codigo}" in texto
+
+
+def test_dec357_la_lista_lleva_el_comercio_y_el_atajo_buscar(cliente):
+    texto = html.unescape(cliente.get("/articulos", params={"al": AL_TEXTO}).text)
+    assert 'class="enlaces-externos"' in texto
+    assert "Buscar ↗" in texto
+    assert "https://www.google.com/search?q=" in texto
+    for enlace in re.findall(r'<span class="enlaces-externos">(.*?)</span>', texto, re.S):
+        for href in re.findall(r'href="([^"]+)"', enlace):
+            assert href.startswith(("http://", "https://"))
+
+
+def test_dec357_el_detalle_ofrece_buscar_sin_ficha_de_amazon(cliente, datos):
+    detalle = datos.consultas.articulo(SIERRA, AL)
+    id_ = detalle.evaluaciones[0].id
+    texto = html.unescape(cliente.get(f"/evaluaciones/{id_}", params={"al": AL_TEXTO}).text)
+    assert "Buscar en Google ↗" in texto
+    evaluacion = datos.consultas.evaluacion(id_, al=AL)
+    if evaluacion.enlace_amazon is None and datos.consultas.dominio_ficha_amazon():
+        assert "Buscar en Amazon ↗" in texto
+    elif evaluacion.enlace_amazon is not None:
+        assert "Ver en Amazon ↗" in texto and "Buscar en Amazon ↗" not in texto

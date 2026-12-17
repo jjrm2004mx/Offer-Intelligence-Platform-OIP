@@ -18,6 +18,7 @@ from oip.catalogos import (
     Confianza,
     EstadoCanal,
     EstadoDisponibilidad,
+    Identificacion,
     Marca,
     Motivo,
     MotivoRechazo,
@@ -79,6 +80,11 @@ _ETIQUETAS: dict[type[StrEnum], dict[StrEnum, str]] = {
         CalidadPrecio.NO_APLICA: "No aplica (usado)",
     },
     Confianza: {Confianza.ALTA: "Alta", Confianza.MEDIA: "Media", Confianza.BAJA: "Baja"},
+    # DEC-357: la coincidencia del producto (RN-013) en español.
+    Identificacion: {
+        Identificacion.CONFIRMED: "Confirmada",
+        Identificacion.UNCONFIRMED: "No confirmada",
+    },
     Canal: {Canal.AMAZON: "Amazon", Canal.LOCAL: "Venta local"},
     EstadoCanal: {
         EstadoCanal.DISPONIBLE: "Disponible",

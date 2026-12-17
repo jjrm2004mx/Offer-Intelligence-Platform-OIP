@@ -11,11 +11,13 @@ from oip.catalogos import Resultado
 from oip.lectura.desglose import desglose
 from oip.lectura.modelos import DetalleEvaluacion
 from oip.web.api import _existe, _uuid
+from oip.web.busqueda import busquedas
 from oip.web.vistas._comun import (
     _consultas,
     _Formulario,
     _pantalla,
     _responder,
+    dominio_amazon,
     enlace_seguro,
 )
 
@@ -44,6 +46,18 @@ def detalle(solicitud: Request, id_texto: str) -> Response:
     cifras = None if rechazada else desglose(consultas.entrada(id_), modelo)
     # Los enlaces a otras evaluaciones conservan el instante que se pidió.
     sufijo = f"?{urlencode({'al': parametros.uno('al')})}" if al is not None else ""
+    # DEC-357: buscar el artículo; la primera de cada sitio (por código de barras si lo hay).
+    todas = (
+        ()
+        if rechazada
+        else busquedas(
+            modelo.producto,
+            getattr(modelo, "identificadores", ()),
+            dominio_amazon(consultas),
+        )
+    )
+    buscar_google = next((b for b in todas if b.donde == "Google"), None)
+    buscar_amazon = next((b for b in todas if b.donde == "Amazon"), None)
     return _responder(
         solicitud,
         "detalle.html",
@@ -55,5 +69,7 @@ def detalle(solicitud: Request, id_texto: str) -> Response:
         mezcla=mezcla,
         enlace=enlace_seguro(modelo.enlace_comercio),
         enlace_amazon=enlace_seguro(modelo.enlace_amazon),
+        buscar_google=buscar_google,
+        buscar_amazon=buscar_amazon,
         sufijo=sufijo,
     )

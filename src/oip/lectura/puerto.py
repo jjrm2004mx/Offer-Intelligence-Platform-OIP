@@ -147,6 +147,11 @@ class ConsultasLectura(Protocol):
         orden alfabético, y ``particular`` al final (T42)."""
         ...
 
+    def dominio_ficha_amazon(self) -> str | None:
+        """El dominio del comercio de la ficha de Amazon de la configuración activa, para las
+        búsquedas que abre Jesús (DEC-357); ``None`` si no hay."""
+        ...
+
     # --- Registros de Jesús (T53) ---
 
     def resultados_reales(self, al: datetime) -> tuple[ResultadoRealLeido, ...]:

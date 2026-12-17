@@ -44,10 +44,12 @@
 {{ t(d.comercio) }}{% if d.sucursal %} · {{ d.sucursal }}{% endif %} · <strong>{{ t(d.precio) }}</strong>{% if d.observada %} · <span class="relativo" title="{{ d.observada.texto }}">{{ d.observada.relativo }}</span>{% endif %}
 </p>
 </div>
-{% if enlace or enlace_amazon %}
+{% if enlace or enlace_amazon or buscar_amazon or buscar_google %}
 <div class="acciones-detalle">
 {% if enlace %}<a class="boton boton-contorno" href="{{ enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>{% endif %}
-{% if enlace_amazon %}<a class="boton boton-contorno" href="{{ enlace_amazon }}" rel="noopener noreferrer" target="_blank">Ver en Amazon ↗</a>{% endif %}
+{% if enlace_amazon %}<a class="boton boton-contorno" href="{{ enlace_amazon }}" rel="noopener noreferrer" target="_blank">Ver en Amazon ↗</a>
+{%- elif buscar_amazon %}<a class="boton boton-contorno" href="{{ buscar_amazon.href }}" rel="noopener noreferrer" target="_blank" title="Sin ficha de Amazon: busca por {{ buscar_amazon.por }}">Buscar en Amazon ↗</a>{% endif %}
+{% if buscar_google %}<a class="boton boton-contorno" href="{{ buscar_google.href }}" rel="noopener noreferrer" target="_blank" title="Busca por {{ buscar_google.por }}">Buscar en Google ↗</a>{% endif %}
 </div>
 {% endif %}
 </div>
