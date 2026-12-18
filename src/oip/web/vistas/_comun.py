@@ -94,6 +94,13 @@ _CLASES: dict[str, str] = {
     "ACUMULADO": _NEUTRA,
     "PRECIOS_DISTINTOS": _AVISO,
     "SIN_DISTANCIA": _AVISO,
+    # Búsqueda por artículo (T74): estado de la búsqueda y resultado de la lista.
+    "BUSCANDO": _NEUTRA,
+    "PARCIAL": _AVISO,
+    "LISTA": _EXITO,
+    "CON_OPCIONES": _EXITO,
+    "SIN_DISPONIBLES": _AVISO,
+    "SIN_RESULTADOS": _PELIGRO,
 }
 
 

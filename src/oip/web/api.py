@@ -38,6 +38,7 @@ from oip.lectura.columnas import (
     COLUMNAS_EVALUACIONES,
     COLUMNAS_RECHAZOS,
     COLUMNAS_REVISION,
+    COLUMNAS_SOLICITUDES_OPCIONES,
     Columna,
     iso_utc,
 )
@@ -55,6 +56,7 @@ from oip.lectura.filtros import (
     FiltroEvaluaciones,
     FiltroInvalido,
     FiltroRevision,
+    FiltroSolicitudes,
     Orden,
 )
 from oip.lectura.filtros import Pagina as PedidoDePagina
@@ -82,6 +84,7 @@ _API_DE_CAMPO = {
     "canales_por_revisar": "canal_por_revisar",
     "formatos": "formato_archivo",
     "texto": "q",
+    "estados": "estado",
 }
 
 _COMUNES_LISTA = {"orden", "limite", "despues_de", "al", "formato"}
@@ -113,6 +116,8 @@ _P_ARTICULOS = frozenset(
 _P_SERIE_COMERCIO = frozenset({"desde", "hasta", "comercio", "al"})
 _P_SERIE_AMAZON = frozenset({"desde", "hasta", "al"})
 _SOLO_AL = frozenset({"al"})
+_P_SOLICITUDES = frozenset({"desde", "hasta", "estado", "al", "formato"})
+_P_SOLICITUD = frozenset({"al", "formato"})
 
 _ENTERO_MAXIMO = 2**31 - 1  # el de un entero de PostgreSQL: más grande no puede existir
 
@@ -597,6 +602,61 @@ def descubiertos(solicitud: Request) -> Response:
     al = parametros.al(solicitud)
     filas = _consultas(solicitud).descubiertos(al)
     return _json({"al": a_json(al), "filas": a_json(filas)})
+
+
+# --- Solicitudes (T74; parte D, CTR-34) ------------------------------------------------------
+
+#: Lo que la API y el CSV no llevan de una solicitud (d-busqueda-articulo design.md §9): el
+#: alias del cliente y su código postal solo se ven en la pantalla.
+_SOLO_EN_PANTALLA = ("alias", "codigo_postal")
+
+
+def _sin_datos_del_cliente(modelo: Any) -> dict[str, Any]:
+    contenido = a_json(modelo)
+    for campo in _SOLO_EN_PANTALLA:
+        contenido.pop(campo, None)
+    return contenido
+
+
+def filtro_solicitudes(parametros: _Parametros, desde: Any, hasta: Any) -> FiltroSolicitudes:
+    return FiltroSolicitudes(desde=desde, hasta=hasta, estados=parametros.varios("estado"))
+
+
+def filas_csv_solicitudes(detalles: Any) -> list[tuple[Any, Any]]:
+    """Una fila por opción (TAB-31), búsqueda por búsqueda."""
+    return [(d, o) for d in detalles for o in d.opciones]
+
+
+@router.get("/solicitudes")
+def solicitudes(solicitud: Request) -> Response:
+    """Las búsquedas de clientes (TAB-30) con su recomendada; ``formato=csv`` da una fila por
+    opción (TAB-31). Sin alias ni código postal."""
+    parametros = _Parametros(solicitud, _P_SOLICITUDES)
+    filtro = filtro_solicitudes(parametros, parametros.fecha("desde"), parametros.fecha("hasta"))
+    al = parametros.al(solicitud)
+    if parametros.formato() == "csv":
+        maximo = solicitud.app.state.ajustes.csv_max_filas
+        detalles = _consultas(solicitud).solicitudes_detalle(filtro, al, maximo)
+        filas = filas_csv_solicitudes(detalles)
+        return _csv("solicitudes", COLUMNAS_SOLICITUDES_OPCIONES, filas, al, maximo)
+    filas = _consultas(solicitud).solicitudes(filtro, al)
+    return _json({"al": a_json(al), "filas": [_sin_datos_del_cliente(f) for f in filas]})
+
+
+@router.get("/solicitudes/{numero_texto}")
+def solicitud_detalle(solicitud: Request, numero_texto: str) -> Response:
+    """Una búsqueda con sus dos grupos, el par, los comercios sin opciones, el ahorro y los
+    costos aparte; ``formato=csv`` da sus opciones (TAB-31)."""
+    parametros = _Parametros(solicitud, _P_SOLICITUD)
+    al = parametros.al(solicitud)
+    formato = parametros.formato()
+    detalle = _existe(_consultas(solicitud).solicitud(_entero(numero_texto), al))
+    if formato == "csv":
+        maximo = solicitud.app.state.ajustes.csv_max_filas
+        filas = filas_csv_solicitudes((detalle,))
+        nombre = f"solicitud-{detalle.numero}"
+        return _csv(nombre, COLUMNAS_SOLICITUDES_OPCIONES, filas, al, maximo)
+    return _json({"al": a_json(al), **_sin_datos_del_cliente(detalle)})
 
 
 @router.get("/configuraciones/{id_texto}")

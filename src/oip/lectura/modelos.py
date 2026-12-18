@@ -19,12 +19,14 @@ __all__ = [
     "AvisoNoEntregado",
     "CanalLeido",
     "CapturasArticulo",
+    "ComercioSinOpciones",
     "DescubiertoLeido",
     "ComparableLeido",
     "DemandaLeida",
     "DetalleArticulo",
     "DetalleCarga",
     "DetalleEvaluacion",
+    "DetalleSolicitud",
     "DisponibilidadLeida",
     "EsperaLeida",
     "EstimadoLeido",
@@ -35,9 +37,11 @@ __all__ = [
     "FilaEvaluacion",
     "FilaRechazo",
     "FilaRevision",
+    "FilaSolicitud",
     "IdentificadorLeido",
     "MsrpLeido",
     "ObservacionUsadaLeida",
+    "OpcionLeida",
     "OportunidadLeida",
     "Pagina",
     "PublicacionLeida",
@@ -447,6 +451,113 @@ class DescubiertoLeido:
     veces: int
     seguimiento: Codigo
     url: str
+
+
+# --- Solicitudes (T74; parte D, CMP-79) ------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class FilaSolicitud:
+    """Una búsqueda de una solicitud de cliente en la lista (TAB-30). ``alias`` es solo para el
+    tablero de Jesús: la API y el CSV no lo llevan (d-busqueda-articulo design.md §9).
+    ``recomendada`` es "comercio · sucursal" (o "en línea") y ``total`` su precio total."""
+
+    numero: int
+    alias: str
+    articulos: tuple[str, ...]
+    fecha: Momento
+    estado: Codigo
+    resultado: Codigo | None
+    recomendada: str | None
+    total: Monto | None
+    terminada: Momento | None
+
+
+@dataclass(frozen=True, slots=True)
+class OpcionLeida:
+    """Una opción de la lista de una búsqueda (TAB-31). En las dos partes de un par, ``total``,
+    ``impuesto``, ``ahorro`` y ``ahorro_pct`` son los del par; ``piezas``, las de su parte.
+    ``ahorro``, ``viaje`` y ``entrega`` van en la recomendada. ``articulo`` es el producto del
+    catálogo de su observación (la ficha en Artículos), si se puede leer."""
+
+    posicion: int
+    grupo: str  # DISPONIBLE, OTRA o PAR
+    recomendada: bool
+    item: str | None
+    comercio: Codigo
+    cadena: Codigo
+    sucursal: str | None
+    vendedor: Codigo
+    estado: Codigo
+    modo_compra: Codigo
+    precio: Monto
+    envio: Monto
+    piezas: int
+    disponibles: int | None
+    total: Monto
+    impuesto: Monto
+    disponibilidad: Codigo
+    confianza: Codigo | None
+    calidad: Codigo | None
+    consultada: Momento
+    url: str
+    motivo: str | None
+    marcas: tuple[str, ...]
+    ahorro: Monto | None
+    ahorro_pct: Porcentaje | None
+    viaje: Monto | None
+    entrega: Monto | None
+    observaciones: tuple[UUID, ...]
+    articulo: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class ComercioSinOpciones:
+    """Un comercio de la búsqueda sin ninguna opción y por qué (DEC-351 19)."""
+
+    comercio: Codigo
+    texto: str
+
+
+@dataclass(frozen=True, slots=True)
+class DetalleSolicitud:
+    """El detalle de una búsqueda: la solicitud (``alias`` y ``codigo_postal`` solo en el
+    tablero), las opciones disponibles (la primera es la recomendada), las otras con su motivo,
+    las dos partes del par si hay, cada comercio sin opciones con su texto, el ahorro y los
+    costos aparte de "Jesús compra y entrega" (``costos`` = viaje + entrega, sin distancia
+    ``None``)."""
+
+    numero: int
+    alias: str
+    articulos: tuple[str, ...]
+    cantidad: int
+    estados_aceptados: tuple[Codigo, ...]
+    modalidad: Codigo
+    modalidad_sugerida: Codigo | None
+    codigo_postal: str | None
+    estado: Codigo
+    resultado: Codigo | None
+    aviso: str | None
+    iniciada: Momento
+    terminada: Momento | None
+    tasa_impuesto: Porcentaje | None
+    disponibles: tuple[OpcionLeida, ...]
+    otras: tuple[OpcionLeida, ...]
+    par: tuple[OpcionLeida, ...]
+    sin_opciones: tuple[ComercioSinOpciones, ...]
+    ahorro: Monto | None
+    viaje: Monto | None
+    entrega: Monto | None
+    costos: Monto | None
+
+    @property
+    def recomendada(self) -> OpcionLeida | None:
+        return self.disponibles[0] if self.disponibles else None
+
+    @property
+    def opciones(self) -> tuple[OpcionLeida, ...]:
+        """Todas las filas de TAB-31, por posición (el CSV)."""
+        return tuple(sorted((*self.disponibles, *self.otras, *self.par), key=lambda o: o.posicion))
 
 
 # --- Artículos (T47) -------------------------------------------------------------------------

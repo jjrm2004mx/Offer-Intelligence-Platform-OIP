@@ -1,5 +1,6 @@
 """Pantallas del tablero (CMP-38; design.md §10): Oportunidades, Detalle "cómo se evaluó",
-Artículos, Viajes y Tiendas (T60), Descubiertos (T77), Revisión manual y Cargas.
+Artículos, Viajes y Tiendas (T60), Descubiertos (T77), Solicitudes (T74), Revisión manual y
+Cargas.
 
 Cada pantalla vive en su módulo; aquí se juntan sus rutas en un solo ``router``.
 """
@@ -17,6 +18,7 @@ from oip.web.vistas import (
     detalle,
     oportunidades,
     revision,
+    solicitudes,
     viajes,
 )
 from oip.web.vistas._comun import _ENTORNO, clase_de, texto_de
@@ -24,7 +26,16 @@ from oip.web.vistas._comun import _ENTORNO, clase_de, texto_de
 __all__ = ["router"]
 
 router = APIRouter()
-for modulo in (oportunidades, detalle, articulos, viajes, descubiertos, revision, cargas):
+for modulo in (
+    oportunidades,
+    detalle,
+    articulos,
+    viajes,
+    descubiertos,
+    solicitudes,
+    revision,
+    cargas,
+):
     # Una a una (no ``include_router``): ``app.py`` las recorre como ``APIRoute``.
     for ruta in modulo.router.routes:
         router.add_api_route(

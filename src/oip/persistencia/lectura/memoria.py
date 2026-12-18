@@ -27,6 +27,7 @@ from oip.lectura.filtros import (
     FiltroCargas,
     FiltroEvaluaciones,
     FiltroRevision,
+    FiltroSolicitudes,
     Orden,
     codificar_cursor,
     leer_cursor,
@@ -46,6 +47,7 @@ from oip.lectura.modelos import (
     DetalleArticulo,
     DetalleCarga,
     DetalleEvaluacion,
+    DetalleSolicitud,
     DisponibilidadLeida,
     EstimadoLeido,
     EvaluacionDeArticulo,
@@ -55,6 +57,7 @@ from oip.lectura.modelos import (
     FilaEvaluacion,
     FilaRechazo,
     FilaRevision,
+    FilaSolicitud,
     IdentificadorLeido,
     MsrpLeido,
     ObservacionUsadaLeida,
@@ -75,7 +78,7 @@ from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.avisos.memoria import RepositorioAvisosMemoria
-from oip.persistencia.lectura import _avisos, _descubiertos
+from oip.persistencia.lectura import _avisos, _descubiertos, _solicitudes
 from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.repositorios import RegistroRechazo, RepositorioMemoria
 from oip.persistencia.vigente import vigentes_en_memoria
@@ -208,7 +211,8 @@ class ConsultasLecturaMemoria:
     (nombre IANA o ``tzinfo``) para el texto de las fechas. ``avisos`` es el repositorio de
     avisos y viajes (TAB-13 a TAB-19, T60); sin él, no hay viajes ni avisos que leer.
     ``adquisicion`` es el repositorio de la parte A (TAB-21 y TAB-29, T77); sin él, no hay
-    descubiertos que leer."""
+    descubiertos que leer. ``busqueda`` es el de la parte D (TAB-30 y TAB-31, T74); sin él, no
+    hay solicitudes que leer."""
 
     def __init__(
         self,
@@ -218,6 +222,7 @@ class ConsultasLecturaMemoria:
         *,
         avisos: RepositorioAvisosMemoria | None = None,
         adquisicion: Any = None,
+        busqueda: Any = None,
     ) -> None:
         if not isinstance(repo, RepositorioMemoria):
             raise TypeError("repo: se esperaba un RepositorioMemoria")
@@ -226,6 +231,7 @@ class ConsultasLecturaMemoria:
         self._repo = repo
         self._avisos = avisos
         self._adquisicion = adquisicion
+        self._busqueda = busqueda
         self._config = config
         self._zona = ZoneInfo(zona) if isinstance(zona, str) else zona
 
@@ -1064,6 +1070,108 @@ class ConsultasLecturaMemoria:
             and f["created_at"] <= al
         ]
         return _descubiertos.armar(filas, abiertos, lambda m: self._momento(m, al))
+
+    # --- Solicitudes (T74) -----------------------------------------------------------------
+
+    def _busquedas(self, filtro: FiltroSolicitudes, al: datetime) -> list[Fila]:
+        if self._busqueda is None:
+            return []
+        from oip.persistencia.busqueda import tablas as tablas_d
+
+        if not isinstance(filtro, FiltroSolicitudes):
+            raise TypeError("filtro: se esperaba un FiltroSolicitudes")
+        filas = [
+            f
+            for f in self._busqueda.filas(tablas_d.client_search)
+            if _solicitudes.cumple(f, filtro, al)
+        ]
+        filas.sort(key=lambda f: -f["id"])
+        return filas[: _solicitudes.MAX_SOLICITUDES]
+
+    def _opciones_de(self, numeros: set[int]) -> dict[int, list[Fila]]:
+        from oip.persistencia.busqueda import tablas as tablas_d
+
+        salida: dict[int, list[Fila]] = {}
+        for f in self._busqueda.filas(tablas_d.client_search_option):
+            if f["search_id"] in numeros:
+                salida.setdefault(f["search_id"], []).append(f)
+        return salida
+
+    def _solicitudes_de(self, busquedas: list[Fila]) -> dict[UUID, Fila]:
+        ids = {b["client_request_id"] for b in busquedas}
+        return {
+            f["id"]: {c: f[c] for c in _solicitudes.COLUMNAS_SOLICITUD}
+            for f in self._repo.filas(tablas.client_request)
+            if f["id"] in ids
+        }
+
+    def _productos_de(self, observaciones: set[UUID]) -> dict[UUID, UUID]:
+        return {
+            f["observation_id"]: f["product_id"]
+            for f in self._repo.filas(tablas.price_observation)
+            if f["observation_id"] in observaciones
+        }
+
+    def solicitudes(self, filtro: FiltroSolicitudes, al: datetime) -> tuple[FilaSolicitud, ...]:
+        al = _con_zona(al, "al")
+        busquedas = self._busquedas(filtro, al)
+        if not busquedas:
+            return ()
+        opciones = self._opciones_de({b["id"] for b in busquedas})
+        recomendadas = {n: o for n, fs in opciones.items() for o in fs if o["recommended"]}
+        return _solicitudes.armar_filas(
+            busquedas,
+            self._solicitudes_de(busquedas),
+            recomendadas,
+            lambda m: self._momento(m, al),
+        )
+
+    def solicitudes_detalle(
+        self, filtro: FiltroSolicitudes, al: datetime, maximo: int
+    ) -> tuple[DetalleSolicitud, ...]:
+        al = _con_zona(al, "al")
+        if not isinstance(maximo, int) or isinstance(maximo, bool) or maximo < 1:
+            raise ValueError("maximo: se esperaba un entero positivo")
+        return self._detalles(self._busquedas(filtro, al), al, maximo)
+
+    def solicitud(self, numero: int, al: datetime) -> DetalleSolicitud | None:
+        al = _con_zona(al, "al")
+        if not isinstance(numero, int) or isinstance(numero, bool):
+            raise TypeError("numero: se esperaba un entero")
+        if self._busqueda is None:
+            return None
+        from oip.persistencia.busqueda import tablas as tablas_d
+
+        busquedas = [
+            f
+            for f in self._busqueda.filas(tablas_d.client_search)
+            if f["id"] == numero and f["started_at"] <= al
+        ]
+        detalles = self._detalles(busquedas, al, None)
+        return detalles[0] if detalles else None
+
+    def _detalles(
+        self, busquedas: list[Fila], al: datetime, maximo: int | None
+    ) -> tuple[DetalleSolicitud, ...]:
+        if not busquedas:
+            return ()
+        opciones = self._opciones_de({b["id"] for b in busquedas})
+        if maximo is not None and sum(len(o) for o in opciones.values()) > maximo:
+            raise DemasiadasFilas
+        solicitudes = self._solicitudes_de(busquedas)
+        productos = self._productos_de(
+            _solicitudes.observaciones_de(o for fs in opciones.values() for o in fs)
+        )
+        return tuple(
+            _solicitudes.armar_detalle(
+                b,
+                solicitudes.get(b["client_request_id"]),
+                opciones.get(b["id"], ()),
+                productos,
+                lambda m: self._momento(m, al),
+            )
+            for b in busquedas
+        )
 
     # --- Comunes --------------------------------------------------------------------------
 
