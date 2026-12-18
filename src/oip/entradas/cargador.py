@@ -642,6 +642,9 @@ class _Proceso:
         self.config = version.configuracion.contenido
         self.instante = instante
         self.zona = ZoneInfo(self.config.general.timezone)
+        # DEC-246 (CTR-29): con la configuración "4", los estados por defecto de client_request.
+        busqueda = self.config.client_search
+        self._condiciones_por_defecto = None if busqueda is None else busqueda.default_conditions
         self.dia = dia
         self.id_carga = id_carga
         self.nuevo_id = nuevo_id
@@ -869,7 +872,13 @@ class _Proceso:
 
     def _captura(self, numero: int, tipo: TipoRegistro, datos: dict[str, Any]) -> None:
         try:
-            captura = leer_captura(tipo, datos, zona=self.zona, dia_de_carga=self.dia)
+            captura = leer_captura(
+                tipo,
+                datos,
+                zona=self.zona,
+                dia_de_carga=self.dia,
+                condiciones_por_defecto=self._condiciones_por_defecto,
+            )
         except RegistroInvalido as error:
             self._rechazar(numero, tipo, error.motivo, error.campo)
             return

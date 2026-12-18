@@ -29,19 +29,19 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - **Pruebas:** `tests/test_t72_*.py` con `scenario("D1")`… y los límites.
 - **Depende de:** —. **Estimación:** 14 h.
 
-- [ ] 72.1 Configuración "4" y modelos de la búsqueda (CMP-76)
-- [ ] 72.2 Motor de opciones con D1 a D6 en verde
+- [x] 72.1 Configuración "4" y modelos de la búsqueda (CMP-76)
+- [x] 72.2 Motor de opciones con D1 a D6 en verde
 
-## 73. T73 — MIG-0010, servicio de búsqueda y avisos
+## 73. T73 — MIG-0011, servicio de búsqueda y avisos
 
 - **Objetivo:** que cada solicitud cargada se convierta en una búsqueda que pide sus datos a la parte A, se cierre y avise.
 - **Capacidad:** `busqueda-por-articulo`. **Escenarios:** D7, D8 (a), D8 (b).
-- **Construye:** CMP-75, CMP-77, CMP-78, MIG-0010, TAB-26, TAB-27, CTR-30, CTR-31, CTR-33, RNF-1, RNF-2, RNF-3.
-- **Comportamientos esperados:** cargar un archivo con 1 `client_request` crea 1 búsqueda `BUSCANDO`; una observación de 59 min se reutiliza y una de 61 min pide un `REQUEST`; D7: Walmart en pausa → "no consultado (en pausa)" y el `REQUEST` de Target sale antes que el siguiente `TRACK`; comercio con `active: false` → "no consultado (sin adquisición)"; tope agotado → "no consultado (tope diario)"; D8 (a) sin observaciones en ningún comercio → "sin resultados, revisar el modelo"; D8 (b) a los 60 min `PARCIAL` y un 🛑 (no se repite), y al llegar lo que falta `LISTA` y 🔎. Mensajes sin alias. `oip solicitud buscar` crea una búsqueda nueva. MIG-0010 sube y baja limpia.
+- **Construye:** CMP-75, CMP-77, CMP-78, MIG-0011, TAB-30, TAB-31, CTR-30, CTR-31, CTR-33, RNF-1, RNF-2, RNF-3.
+- **Comportamientos esperados:** cargar un archivo con 1 `client_request` crea 1 búsqueda `BUSCANDO`; una observación de 59 min se reutiliza y una de 61 min pide un `REQUEST`; D7: Walmart en pausa → "no consultado (en pausa)" y el `REQUEST` de Target sale antes que el siguiente `TRACK`; comercio con `active: false` → "no consultado (sin adquisición)"; tope agotado → "no consultado (tope diario)"; D8 (a) sin observaciones en ningún comercio → "sin resultados, revisar el modelo"; D8 (b) a los 60 min `PARCIAL` y un 🛑 (no se repite), y al llegar lo que falta `LISTA` y 🔎. Mensajes sin alias. `oip solicitud buscar` crea una búsqueda nueva. MIG-0011 sube y baja limpia.
 - **Pruebas:** `tests/test_t73_*.py`; batería del repositorio en memoria y PostgreSQL.
 - **Depende de:** T72; T65 y T66 de la parte A. **Estimación:** 16 h.
 
-- [ ] 73.1 MIG-0010 y `RepositorioBusqueda` (memoria y PostgreSQL)
+- [ ] 73.1 MIG-0011 y `RepositorioBusqueda` (memoria y PostgreSQL)
 - [ ] 73.2 Servicio (disparo, planear, cierre, re-armado) y avisos 🔎 y 🛑 con D7 y D8 en verde
 
 ## 74. T74 — Tablero: Solicitudes, CSV y API
@@ -49,7 +49,7 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - **Objetivo:** que Jesús vea y exporte cada búsqueda para responder al cliente.
 - **Capacidad:** `busqueda-por-articulo`, `opciones-por-articulo`. **Escenarios:** D1 (presentación del resultado guardado).
 - **Construye:** CMP-79, CTR-34, RNF-7.
-- **Comportamientos esperados:** menú "Solicitudes"; lista con número, alias, fecha, estado, recomendada y total, con filtros por fecha y estado; detalle con los dos grupos, el par si hay, cada comercio sin opciones con su texto, ahorro, costos aparte e impuesto; enlaces a la ficha; "hace N min"; CSV con las columnas de TAB-27; API JSON con montos como texto; cifras con el formato de la guía §11; estados de la guía §7.3.
+- **Comportamientos esperados:** menú "Solicitudes"; lista con número, alias, fecha, estado, recomendada y total, con filtros por fecha y estado; detalle con los dos grupos, el par si hay, cada comercio sin opciones con su texto, ahorro, costos aparte e impuesto; enlaces a la ficha; "hace N min"; CSV con las columnas de TAB-31; API JSON con montos como texto; cifras con el formato de la guía §11; estados de la guía §7.3.
 - **Pruebas:** `tests/test_t74_*.py` con `TestClient`.
 - **Depende de:** T73. **Estimación:** 12 h.
 

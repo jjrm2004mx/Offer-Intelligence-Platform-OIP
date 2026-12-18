@@ -77,7 +77,7 @@ def _errores(texto: str) -> tuple[str, ...]:
 
 
 def test_esquemas_soportados():
-    assert ESQUEMAS_SOPORTADOS == ("1", "2", "3")
+    assert ESQUEMAS_SOPORTADOS == ("1", "2", "3", "4")
 
 
 def test_la_configuracion_real_trae_las_secciones_de_c_con_stores_vacio():
@@ -143,7 +143,7 @@ def test_con_1_la_sucursal_no_trae_distancia(campo):
 
 
 def test_otra_version_de_esquema_se_rechaza():
-    errores = _errores(_texto_v2().replace('schemaVersion: "2"', 'schemaVersion: "4"', 1))
+    errores = _errores(_texto_v2().replace('schemaVersion: "2"', 'schemaVersion: "5"', 1))
     assert any(e.startswith("schemaVersion:") for e in errores)
 
 

@@ -15,7 +15,7 @@ Sin la búsqueda por artículo "no existe el servicio a clientes" (REQ §1; DEC-
 - **Core, servicio de búsqueda:** cada `client_request` cargado crea una búsqueda; usa la caché de 1 h y pide lo demás a la parte A como trabajos `REQUEST`, junta los resultados, cierra la búsqueda o la marca parcial a la hora, y avisa (🔎 lista, 🛑 si pasa la hora).
 - **Worker (`oip-worker`):** trabajo `REQUEST` de Home Depot (buscador por GTIN o modelo, fichas candidatas, en línea y hasta 5 tiendas de Zonas 1 y 2) y la ficha de Amazon con prioridad de cliente.
 - **Tablero:** página **Solicitudes** (lista y detalle), exportación CSV y `GET /api/v1/solicitudes` de solo lectura.
-- **Datos y configuración:** MIG-0010 (`client_search`, `client_search_option`), `schemaVersion` "4" con `client_search` (PAR-18).
+- **Datos y configuración:** MIG-0011 (`client_search`, `client_search_option`), `schemaVersion` "4" con `client_search` (PAR-18).
 - **Documentos:** REQ v2.12 (§3.4 punto 1, §11) y la guía de estilo §10.1 (🔎), por DEC-351.
 
 ### Alcance
@@ -67,7 +67,7 @@ Ninguna en `openspec/specs/`.
 - Core: `oip.busqueda` (motor y servicio), `oip.persistencia.busqueda`, extensiones de `oip.entradas.cargador` (disparo), `oip.adquisicion` (trabajo `REQUEST` con `query`), `oip.avisos` (🔎 y 🛑), `oip.web` (Solicitudes) y `oip.cli`.
 - Worker: `oip_worker/spiders/homedepot.py` y `amazon.py` (modo búsqueda de cliente). CTR-24 sube a v1.1 (campo `query` en el trabajo, compatible).
 - Configuración: `schemaVersion` "4" con `client_search`.
-- Base de datos: MIG-0010.
+- Base de datos: MIG-0011.
 - Despliegue: sin contenedores nuevos; `oip-web`, `oip-ingesta` y `oip-avisos` se actualizan.
 
 ## Requisitos no funcionales
