@@ -32,6 +32,7 @@ __all__ = [
     "CLAVES_EVALUACIONES",
     "CLAVES_REVISION",
     "COMERCIO_PARTICULAR",
+    "ESTADOS_BUSQUEDA",
     "ORDEN_ARTICULOS",
     "ORDEN_EVALUACIONES",
     "ORDEN_REVISION",
@@ -40,6 +41,7 @@ __all__ = [
     "FiltroEvaluaciones",
     "FiltroInvalido",
     "FiltroRevision",
+    "FiltroSolicitudes",
     "Orden",
     "Pagina",
     "codificar_cursor",
@@ -225,6 +227,26 @@ class FiltroCargas:
         if self.con_rechazos is not None and not isinstance(self.con_rechazos, bool):
             raise FiltroInvalido("con_rechazos")
         _fijar(self, formatos=_codigos("formatos", self.formatos, _FORMATOS_ARCHIVO))
+
+
+#: Estados de una búsqueda (TAB-30 ``client_search.state``; parte D). Escritos aquí para no
+#: importar la persistencia desde la lectura; ``tests/test_t74_solicitudes.py`` comprueba que
+#: coinciden con ``EstadoBusqueda``.
+ESTADOS_BUSQUEDA = frozenset({"BUSCANDO", "PARCIAL", "LISTA"})
+
+
+@dataclass(frozen=True, slots=True)
+class FiltroSolicitudes:
+    """Filtros de la lista de Solicitudes (T74; CTR-34): fechas de inicio de la búsqueda y
+    estado (``BUSCANDO``, ``PARCIAL``, ``LISTA``)."""
+
+    desde: datetime | None = None
+    hasta: datetime | None = None
+    estados: frozenset[str] = frozenset()
+
+    def __post_init__(self) -> None:
+        _rango(self.desde, self.hasta)
+        _fijar(self, estados=_codigos("estados", self.estados, ESTADOS_BUSQUEDA))
 
 
 @dataclass(frozen=True, slots=True)

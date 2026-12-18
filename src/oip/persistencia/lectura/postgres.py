@@ -48,6 +48,7 @@ from oip.lectura.filtros import (
     FiltroCargas,
     FiltroEvaluaciones,
     FiltroRevision,
+    FiltroSolicitudes,
     Orden,
     codificar_cursor,
     leer_cursor,
@@ -65,12 +66,14 @@ from oip.lectura.modelos import (
     DetalleArticulo,
     DetalleCarga,
     DetalleEvaluacion,
+    DetalleSolicitud,
     EvaluacionDeCarga,
     FilaArticulo,
     FilaCarga,
     FilaEvaluacion,
     FilaRechazo,
     FilaRevision,
+    FilaSolicitud,
     ObservacionUsadaLeida,
     Pagina,
     PuntoAmazon,
@@ -86,7 +89,7 @@ from oip.lectura.modelos import (
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
 from oip.persistencia.avisos import tablas as tablas_avisos
-from oip.persistencia.lectura import _avisos
+from oip.persistencia.lectura import _avisos, _solicitudes
 from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.lectura.memoria import (
     _codigo,
@@ -1456,6 +1459,133 @@ class ConsultasLecturaPostgres:
 
         filas, abiertos = self._correr(tx)
         return _descubiertos.armar(filas, abiertos, lambda m: self._momento(m, al))
+
+    # --- Solicitudes (T74) -----------------------------------------------------------------
+
+    def _leer_busquedas(
+        self, c: Connection, al: datetime, filtro: FiltroSolicitudes | None, numero: int | None
+    ) -> list[Fila]:
+        from oip.persistencia.busqueda import tablas as tablas_d
+
+        cs = tablas_d.client_search
+        condiciones = [cs.c.started_at <= al]
+        if numero is not None:
+            condiciones.append(cs.c.id == numero)
+        if filtro is not None:
+            if filtro.desde is not None:
+                condiciones.append(cs.c.started_at >= filtro.desde)
+            if filtro.hasta is not None:
+                condiciones.append(cs.c.started_at <= filtro.hasta)
+            if filtro.estados:
+                condiciones.append(cs.c.state.in_(sorted(filtro.estados)))
+        return _filas(
+            c,
+            select(*cs.c)
+            .where(*condiciones)
+            .order_by(cs.c.id.desc())
+            .limit(_solicitudes.MAX_SOLICITUDES),
+        )
+
+    @staticmethod
+    def _leer_opciones(
+        c: Connection, numeros: list[int], *, solo_recomendadas: bool = False
+    ) -> dict[int, list[Fila]]:
+        from oip.persistencia.busqueda import tablas as tablas_d
+
+        cso = tablas_d.client_search_option
+        if not numeros:
+            return {}
+        consulta = select(*cso.c).where(cso.c.search_id.in_(numeros))
+        if solo_recomendadas:
+            consulta = consulta.where(cso.c.recommended.is_(True))
+        salida: dict[int, list[Fila]] = {}
+        for f in _filas(c, consulta.order_by(cso.c.search_id, cso.c.position)):
+            salida.setdefault(f["search_id"], []).append(f)
+        return salida
+
+    @staticmethod
+    def _leer_solicitudes(c: Connection, busquedas: list[Fila]) -> dict[UUID, Fila]:
+        ids = sorted({b["client_request_id"] for b in busquedas})
+        if not ids:
+            return {}
+        cr = tablas.client_request
+        columnas = [cr.c[n] for n in _solicitudes.COLUMNAS_SOLICITUD]
+        return {f["id"]: f for f in _filas(c, select(*columnas).where(cr.c.id.in_(ids)))}
+
+    @staticmethod
+    def _leer_productos(c: Connection, observaciones: set[UUID]) -> dict[UUID, UUID]:
+        if not observaciones:
+            return {}
+        consulta = (
+            select(_O.c.observation_id, _O.c.product_id)
+            .where(_O.c.observation_id.in_(sorted(observaciones)))
+            .distinct()
+        )
+        return {r.observation_id: r.product_id for r in c.execute(consulta)}
+
+    def solicitudes(self, filtro: FiltroSolicitudes, al: datetime) -> tuple[FilaSolicitud, ...]:
+        al = _con_zona(al, "al")
+        if not isinstance(filtro, FiltroSolicitudes):
+            raise TypeError("filtro: se esperaba un FiltroSolicitudes")
+
+        def tx(c: Connection) -> tuple[list[Fila], dict[UUID, Fila], dict[int, Fila]]:
+            busquedas = self._leer_busquedas(c, al, filtro, None)
+            opciones = self._leer_opciones(c, [b["id"] for b in busquedas], solo_recomendadas=True)
+            recomendadas = {n: fs[0] for n, fs in opciones.items()}
+            return busquedas, self._leer_solicitudes(c, busquedas), recomendadas
+
+        busquedas, solicitudes, recomendadas = self._correr(tx)
+        return _solicitudes.armar_filas(
+            busquedas, solicitudes, recomendadas, lambda m: self._momento(m, al)
+        )
+
+    def _detalles(
+        self,
+        al: datetime,
+        filtro: FiltroSolicitudes | None,
+        numero: int | None,
+        maximo: int | None,
+    ) -> tuple[DetalleSolicitud, ...]:
+        def tx(
+            c: Connection,
+        ) -> tuple[list[Fila], dict[int, list[Fila]], dict[UUID, Fila], dict[UUID, UUID]]:
+            busquedas = self._leer_busquedas(c, al, filtro, numero)
+            opciones = self._leer_opciones(c, [b["id"] for b in busquedas])
+            if maximo is not None and sum(len(o) for o in opciones.values()) > maximo:
+                raise DemasiadasFilas
+            productos = self._leer_productos(
+                c, _solicitudes.observaciones_de(o for fs in opciones.values() for o in fs)
+            )
+            return busquedas, opciones, self._leer_solicitudes(c, busquedas), productos
+
+        busquedas, opciones, solicitudes, productos = self._correr(tx)
+        return tuple(
+            _solicitudes.armar_detalle(
+                b,
+                solicitudes.get(b["client_request_id"]),
+                opciones.get(b["id"], ()),
+                productos,
+                lambda m: self._momento(m, al),
+            )
+            for b in busquedas
+        )
+
+    def solicitudes_detalle(
+        self, filtro: FiltroSolicitudes, al: datetime, maximo: int
+    ) -> tuple[DetalleSolicitud, ...]:
+        al = _con_zona(al, "al")
+        if not isinstance(filtro, FiltroSolicitudes):
+            raise TypeError("filtro: se esperaba un FiltroSolicitudes")
+        if not isinstance(maximo, int) or isinstance(maximo, bool) or maximo < 1:
+            raise ValueError("maximo: se esperaba un entero positivo")
+        return self._detalles(al, filtro, None, maximo)
+
+    def solicitud(self, numero: int, al: datetime) -> DetalleSolicitud | None:
+        al = _con_zona(al, "al")
+        if not isinstance(numero, int) or isinstance(numero, bool):
+            raise TypeError("numero: se esperaba un entero")
+        detalles = self._detalles(al, None, numero, None)
+        return detalles[0] if detalles else None
 
     # --- Comunes --------------------------------------------------------------------------
 

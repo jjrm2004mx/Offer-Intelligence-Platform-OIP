@@ -19,7 +19,13 @@ from typing import Any
 
 from oip.lectura import textos as _textos
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
-from oip.lectura.modelos import CanalLeido, FilaArticulo, FilaRevision
+from oip.lectura.modelos import (
+    CanalLeido,
+    DetalleSolicitud,
+    FilaArticulo,
+    FilaRevision,
+    OpcionLeida,
+)
 
 __all__ = [
     "COLUMNAS_ARTICULOS",
@@ -27,6 +33,8 @@ __all__ = [
     "COLUMNAS_EVALUACIONES",
     "COLUMNAS_RECHAZOS",
     "COLUMNAS_REVISION",
+    "COLUMNAS_SOLICITUDES",
+    "COLUMNAS_SOLICITUDES_OPCIONES",
     "Columna",
     "celdas_csv",
     "encabezados_csv",
@@ -296,4 +304,77 @@ COLUMNAS_RECHAZOS: tuple[Columna, ...] = (
     _hoja("motivo", "Motivo"),
     _hoja("campo", "Campo"),
     _hoja("que_significa", "Qué significa"),
+)
+
+
+# --- Solicitudes (T74; parte D, CTR-34) ------------------------------------------------------
+
+
+def _articulos(fila: Any) -> str:
+    return " · ".join(fila.articulos)
+
+
+#: La lista de la pantalla Solicitudes: una fila por búsqueda (``FilaSolicitud``).
+COLUMNAS_SOLICITUDES: tuple[Columna, ...] = (
+    _hoja("numero", "Número"),
+    _hoja("alias", "Cliente"),
+    _hoja("articulos", "Artículos", _articulos),
+    _hoja("fecha", "Fecha"),
+    _hoja("estado", "Estado"),
+    _hoja("resultado", "Resultado"),
+    _hoja("recomendada", "Recomendada"),
+    _hoja("total", "Total"),
+)
+
+_GRUPOS = {"DISPONIBLE": "Disponible", "OTRA": "Otra opción", "PAR": "Juntar piezas"}
+
+FilaOpcionCsv = tuple[DetalleSolicitud, OpcionLeida]
+
+
+def _de_busqueda(atributo: str) -> Callable[[FilaOpcionCsv], Any]:
+    return lambda fila: getattr(fila[0], atributo)
+
+
+def _de_opcion(atributo: str) -> Callable[[FilaOpcionCsv], Any]:
+    return lambda fila: getattr(fila[1], atributo)
+
+
+def _hoja_opcion(clave: str, encabezado: str) -> Columna:
+    return Columna(clave, encabezado, extraer=_de_opcion(clave))
+
+
+#: El CSV de Solicitudes: una fila por opción de TAB-31 (``client_search_option``), con su
+#: búsqueda delante. Sin el alias del cliente ni su código postal (design.md §9).
+COLUMNAS_SOLICITUDES_OPCIONES: tuple[Columna, ...] = (
+    Columna("busqueda", "Búsqueda", extraer=_de_busqueda("numero")),
+    Columna("estado_busqueda", "Estado de la búsqueda", extraer=_de_busqueda("estado")),
+    Columna("iniciada", "Iniciada", extraer=_de_busqueda("iniciada")),
+    _hoja_opcion("posicion", "Posición"),
+    Columna("grupo", "Grupo", extraer=lambda fila: _GRUPOS.get(fila[1].grupo, fila[1].grupo)),
+    _hoja_opcion("recomendada", "Recomendada"),
+    _hoja_opcion("item", "Artículo de la solicitud"),
+    _hoja_opcion("comercio", "Comercio"),
+    _hoja_opcion("cadena", "Cadena"),
+    _hoja_opcion("sucursal", "Sucursal"),
+    _hoja_opcion("vendedor", "Vendedor"),
+    _hoja_opcion("estado", "Estado"),
+    _hoja_opcion("modo_compra", "Modo de compra"),
+    _hoja_opcion("precio", "Precio"),
+    _hoja_opcion("envio", "Envío"),
+    _hoja_opcion("piezas", "Piezas"),
+    _hoja_opcion("disponibles", "Piezas disponibles"),
+    _hoja_opcion("total", "Total"),
+    _hoja_opcion("impuesto", "Impuesto estimado"),
+    _hoja_opcion("disponibilidad", "Disponibilidad"),
+    _hoja_opcion("confianza", "Confianza"),
+    _hoja_opcion("calidad", "Calidad del precio"),
+    _hoja_opcion("consultada", "Consultada"),
+    _hoja_opcion("url", "Enlace"),
+    _hoja_opcion("motivo", "Motivo"),
+    _hoja_opcion("marcas", "Marcas"),
+    _hoja_opcion("ahorro", "Ahorro"),
+    _hoja_opcion("ahorro_pct", "Ahorro (%)"),
+    _hoja_opcion("viaje", "Viaje"),
+    _hoja_opcion("entrega", "Entrega"),
+    _hoja_opcion("observaciones", "Observaciones"),
 )

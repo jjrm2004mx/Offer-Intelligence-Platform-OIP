@@ -53,8 +53,8 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - **Pruebas:** `tests/test_t74_*.py` con `TestClient`.
 - **Depende de:** T73. **Estimación:** 12 h.
 
-- [ ] 74.1 Vistas y plantillas de Solicitudes
-- [ ] 74.2 CSV y `GET /api/v1/solicitudes`
+- [x] 74.1 Vistas y plantillas de Solicitudes
+- [x] 74.2 CSV y `GET /api/v1/solicitudes`
 
 ## 75. T75 — Worker: búsqueda de cliente en Home Depot y Amazon (repo `oip-worker`)
 

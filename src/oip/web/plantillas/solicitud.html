@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% from "_macros.html" import insignia %}
+{% block titulo %}Búsqueda {{ d.numero }} · {{ titulos["solicitudes"] }}{% endblock %}
+{% block ancho %} contenedor-ancho{% endblock %}
+{% macro fila(concepto, valor) %}
+<dt>{{ concepto }}</dt><dd>{{ valor }}</dd>
+{% endmacro %}
+{% macro cuando(m) -%}
+{%- if m -%}{{ m.texto }} <span class="data-xs relativo" title="{{ m.texto }}">{{ m.relativo }}</span>{%- else -%}<span class="ausente">{{ ausente }}</span>{%- endif -%}
+{%- endmacro %}
+{% macro opciones(id_tabla, lista, con_motivo) %}
+<div class="tabla">
+<table id="{{ id_tabla }}">
+<thead>
+<tr>
+<th scope="col" class="th">Comercio</th>
+<th scope="col" class="th">Vendedor</th>
+<th scope="col" class="th">Estado</th>
+<th scope="col" class="th">Precio</th>
+<th scope="col" class="th">Envío</th>
+<th scope="col" class="th">Piezas</th>
+<th scope="col" class="th">Total</th>
+<th scope="col" class="th">Impuesto estimado</th>
+<th scope="col" class="th">Disponibilidad</th>
+<th scope="col" class="th">Confianza</th>
+<th scope="col" class="th">Calidad del precio</th>
+<th scope="col" class="th">Consultada</th>
+{% if con_motivo %}<th scope="col" class="th">Motivo</th>{% endif %}
+<th scope="col" class="th">Enlaces</th>
+</tr>
+</thead>
+<tbody>
+{% for o in lista %}
+<tr data-posicion="{{ o.posicion }}"{% if o.recomendada %} class="recomendada"{% endif %}>
+<td data-encabezado="Comercio"><span class="data-strong">{{ o.cadena.texto }}</span> <span class="data-xs">{% if o.sucursal %}{{ o.sucursal }} · {% endif %}{{ o.modo_compra.texto }}</span>
+{%- if o.recomendada %} <span class="ins ins-exito">Recomendada</span>{% endif %}
+{%- for m in o.marcas %} <span class="ins ins-aviso">{{ m }}</span>{% endfor %}</td>
+<td data-encabezado="Vendedor">{% if o.vendedor.codigo == "externo" %}<span class="ins ins-aviso">{{ o.vendedor.texto }}</span>{% else %}{{ o.vendedor.texto }}{% endif %}</td>
+<td data-encabezado="Estado">{{ o.estado.texto }}</td>
+<td data-encabezado="Precio" class="num">{{ o.precio.texto }}</td>
+<td data-encabezado="Envío" class="num">{{ o.envio.texto }}</td>
+<td data-encabezado="Piezas" class="num">{{ o.piezas }}{% if o.disponibles is not none %} <span class="data-xs">(hay {{ o.disponibles }})</span>{% endif %}</td>
+<td data-encabezado="Total" class="num data-strong">{{ o.total.texto }}</td>
+<td data-encabezado="Impuesto estimado" class="num">{{ o.impuesto.texto }}</td>
+<td data-encabezado="Disponibilidad">{{ insignia(o.disponibilidad) }}</td>
+<td data-encabezado="Confianza">{% if o.confianza %}{{ insignia(o.confianza) }}{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
+<td data-encabezado="Calidad del precio">{% if o.calidad %}{{ insignia(o.calidad) }}{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
+<td data-encabezado="Consultada"><span class="relativo" title="{{ o.consultada.texto }}">{{ o.consultada.relativo }}</span></td>
+{% if con_motivo %}<td data-encabezado="Motivo">{{ o.motivo or ausente }}</td>{% endif %}
+<td data-encabezado="Enlaces"><span class="enlaces-externos">
+{%- if enlace(o.url) %}<a href="{{ enlace(o.url) }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>{% endif %}
+{%- if o.articulo %} <a href="/articulos/{{ o.articulo }}">Ficha</a>{% endif -%}
+</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endmacro %}
+{% block contenido %}
+<a class="migas" href="/solicitudes">‹ {{ titulos["solicitudes"] }}</a>
+<section class="tarjeta cabecera-detalle">
+<div class="cabecera-detalle-fila">
+<div>
+<p class="eyebrow">Búsqueda por artículo</p>
+<h1 class="titulo-detalle">Búsqueda {{ d.numero }}</h1>
+<p class="data linea-datos">{{ d.articulos | join(" · ") }} · {{ d.cantidad }} pieza{{ "s" if d.cantidad != 1 }} · <span class="relativo" title="{{ d.iniciada.texto }}">{{ d.iniciada.relativo }}</span></p>
+</div>
+<div class="acciones-detalle"><a class="boton boton-contorno" href="{{ exportar }}">Exportar CSV</a></div>
+</div>
+<div class="insignias insignias-grandes">
+{{ insignia(d.estado) }}
+{{ insignia(d.resultado) }}
+</div>
+<dl class="datos">
+{{ fila("Cliente", d.alias) }}
+{{ fila("Artículos", d.articulos | join(" · ")) }}
+{{ fila("Cantidad", d.cantidad) }}
+{{ fila("Estados aceptados", t(d.estados_aceptados)) }}
+{{ fila("Modalidad capturada", d.modalidad.texto) }}
+{{ fila("Modalidad sugerida", t(d.modalidad_sugerida)) }}
+{{ fila("Código postal", d.codigo_postal or ausente) }}
+{{ fila("Tasa de impuesto", t(d.tasa_impuesto)) }}
+<dt>Iniciada</dt><dd>{{ cuando(d.iniciada) }}</dd>
+<dt>Terminada</dt><dd>{{ cuando(d.terminada) }}</dd>
+</dl>
+</section>
+
+{% if d.aviso %}
+<section class="tarjeta frase">
+<p>{{ d.resultado.texto }}: {{ d.aviso }}</p>
+</section>
+{% endif %}
+
+<section class="bloque" aria-labelledby="disponibles">
+<h2 id="disponibles">Opciones disponibles</h2>
+{% if d.disponibles %}
+{{ opciones("tabla-disponibles", d.disponibles, false) }}
+{% else %}
+<p class="vacio">Sin opciones disponibles</p>
+{% endif %}
+{% if d.ahorro or d.entrega %}
+<dl class="desglose" aria-label="Recomendada">
+{% if d.ahorro %}<dt>Ahorro frente a la siguiente</dt><dd class="num">{{ d.ahorro.texto }}</dd>{% endif %}
+{% if d.entrega %}
+<dt>Aparte: viaje</dt><dd class="num">{{ t(d.viaje) }}</dd>
+<dt>Aparte: entrega</dt><dd class="num">{{ d.entrega.texto }}</dd>
+<dt class="desglose-total data-strong">Costos aparte (no cambian el orden)</dt><dd class="desglose-total num data-strong">{{ t(d.costos) }}</dd>
+{% endif %}
+</dl>
+{% endif %}
+</section>
+
+{% if d.par %}
+<section class="bloque" aria-labelledby="juntar-piezas">
+<h2 id="juntar-piezas">Juntar piezas en dos comercios</h2>
+<p class="data">Total {{ d.par[0].total.texto }} · ahorro {{ d.par[0].ahorro.texto if d.par[0].ahorro else ausente }} ({{ t(d.par[0].ahorro_pct) }}) frente a la mejor opción en un solo comercio · impuesto estimado {{ d.par[0].impuesto.texto }}</p>
+{{ opciones("tabla-par", d.par, false) }}
+</section>
+{% endif %}
+
+<section class="bloque" aria-labelledby="otras">
+<h2 id="otras">Otras opciones</h2>
+{% if d.otras %}
+{{ opciones("tabla-otras", d.otras, true) }}
+{% else %}
+<p class="vacio">Sin otras opciones</p>
+{% endif %}
+</section>
+
+<section class="bloque" aria-labelledby="sin-opciones">
+<h2 id="sin-opciones">Comercios sin opciones</h2>
+{% if d.sin_opciones %}
+<ul class="lista-plana" id="lista-sin-opciones">
+{% for c in d.sin_opciones %}
+<li><span class="data-strong">{{ c.comercio.texto }}</span>: {{ c.texto }}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="vacio">Todos los comercios consultados tienen opciones</p>
+{% endif %}
+</section>
+{% endblock %}

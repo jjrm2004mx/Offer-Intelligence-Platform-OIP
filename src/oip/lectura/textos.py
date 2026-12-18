@@ -29,6 +29,14 @@ from oip.catalogos import (
 )
 
 __all__ = [
+    "VENDEDOR",
+    "SIN_SOLICITUDES",
+    "RESULTADO_BUSQUEDA",
+    "MODO_COMPRA",
+    "MODALIDAD",
+    "ESTADO_BUSQUEDA",
+    "EN_LINEA",
+    "CONDICION",
     "AUSENTE",
     "AVISO_DESARROLLO",
     "AVISO_MUESTRA",
@@ -279,6 +287,7 @@ TITULOS = MappingProxyType(
         "viajes": "Viajes",
         "tiendas": "Tiendas",
         "descubiertos": "Descubiertos",
+        "solicitudes": "Solicitudes",
     }
 )
 
@@ -293,6 +302,58 @@ SEGUIMIENTO_DESCUBIERTO = MappingProxyType(
     }
 )
 SIN_DESCUBIERTOS = "Sin productos descubiertos todavía"
+
+# --- Solicitudes (T74; parte D) --------------------------------------------------------------
+# Textos de la búsqueda por artículo que el tablero muestra (RN-011 v2; DEC-351 19). Van aparte
+# de ``_ETIQUETAS``: sus códigos (``new``, ``tienda``, ``LISTA``) son de la parte D y no deben
+# cambiar la etiqueta de un código igual de otro catálogo.
+
+#: Estado de una búsqueda (TAB-30).
+ESTADO_BUSQUEDA = MappingProxyType(
+    {"BUSCANDO": "Buscando", "PARCIAL": "Parcial (pasó la hora)", "LISTA": "Lista"}
+)
+#: Resultado de la lista (``oip.busqueda.modelos.Resultado``).
+RESULTADO_BUSQUEDA = MappingProxyType(
+    {
+        "CON_OPCIONES": "Con opciones disponibles",
+        "SIN_DISPONIBLES": "Sin opciones disponibles",
+        "SIN_RESULTADOS": "Sin resultados, revisar el modelo",
+    }
+)
+#: Modalidad de la solicitud (RN-011 v2 §4.5).
+MODALIDAD = MappingProxyType(
+    {"link_only": "Solo enlace", "buy_and_deliver": "Jesús compra y entrega"}
+)
+#: Estado del artículo (RN-014).
+CONDICION = MappingProxyType(
+    {
+        "new": "Nuevo",
+        "open_box": "Caja abierta",
+        "refurbished": "Reacondicionado",
+        "used": "Usado",
+        "for_parts": "Para piezas",
+    }
+)
+#: Cómo se compra la opción.
+MODO_COMPRA = MappingProxyType(
+    {
+        "envio": "En línea",
+        "recoleccion": "Recoger en tienda",
+        "tienda": "Tienda física",
+        "particular": "Particular",
+    }
+)
+#: Quién vende.
+VENDEDOR = MappingProxyType(
+    {
+        "comercio": "El comercio",
+        "externo": "Vendedor externo",
+        "particular": "Particular",
+        "desconocido": "Desconocido",
+    }
+)
+EN_LINEA = "en línea"
+SIN_SOLICITUDES = "Sin búsquedas de clientes todavía"
 
 #: Qué hacer con un aviso de tienda (TAB-19; design.md §8; C14).
 QUE_HACER_TIENDA = MappingProxyType(

@@ -8,7 +8,8 @@ ningún mensaje lleva SQL, URL, contraseñas ni valores de un registro; no decid
 Los métodos de Artículos (``articulos``, ``articulos_todos``, ``articulo``, ``precios``,
 ``disponibilidad``, ``amazon`` y ``capturas``) son de T47; ``resultados_reales`` y ``tiendas``,
 de T53; ``viajes``, ``avisos_no_entregados`` y ``avisos_de_tienda``, y el ``viaje`` y el
-``aviso`` de cada fila de evaluación, de T60 (CTR-19).
+``aviso`` de cada fila de evaluación, de T60 (CTR-19); ``descubiertos``, de T77;
+``solicitudes``, ``solicitudes_detalle`` y ``solicitud``, de T74 (parte D, CTR-34).
 """
 
 from collections.abc import Mapping
@@ -21,6 +22,7 @@ from oip.lectura.filtros import (
     FiltroCargas,
     FiltroEvaluaciones,
     FiltroRevision,
+    FiltroSolicitudes,
     Orden,
 )
 from oip.lectura.filtros import Pagina as PedidoDePagina
@@ -33,10 +35,12 @@ from oip.lectura.modelos import (
     DetalleArticulo,
     DetalleCarga,
     DetalleEvaluacion,
+    DetalleSolicitud,
     FilaArticulo,
     FilaCarga,
     FilaEvaluacion,
     FilaRevision,
+    FilaSolicitud,
     Pagina,
     PuntoAmazon,
     ResultadoRealLeido,
@@ -180,4 +184,22 @@ class ConsultasLectura(Protocol):
     def descubiertos(self, al: datetime) -> tuple[DescubiertoLeido, ...]:
         """El catálogo de descubiertos (TAB-29; DEC-355, T77): lo último visto por comercio y
         categoría, con el descuento anunciado y en qué va su seguimiento."""
+        ...
+
+    # --- Solicitudes (T74; parte D, CTR-34) ---
+
+    def solicitudes(self, filtro: FiltroSolicitudes, al: datetime) -> tuple[FilaSolicitud, ...]:
+        """Las búsquedas de clientes (TAB-30) iniciadas a ``al`` o antes que cumplen el filtro,
+        de la más nueva a la más vieja (hasta ``MAX_SOLICITUDES``), con su recomendada."""
+        ...
+
+    def solicitudes_detalle(
+        self, filtro: FiltroSolicitudes, al: datetime, maximo: int
+    ) -> tuple[DetalleSolicitud, ...]:
+        """El detalle de cada búsqueda del filtro, en el mismo orden (para el CSV); levanta
+        ``DemasiadasFilas`` si son más de ``maximo`` opciones en total."""
+        ...
+
+    def solicitud(self, numero: int, al: datetime) -> DetalleSolicitud | None:
+        """El detalle de una búsqueda (``None`` si no existe o se inició después de ``al``)."""
         ...
