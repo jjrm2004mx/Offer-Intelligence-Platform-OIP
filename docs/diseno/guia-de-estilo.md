@@ -1,7 +1,7 @@
 # Guía de estilo — OIP
 
 **Qué es:** la guía de estilo que pide `flujo-general.md` §12.1. La citan `oip-analista` y `oip-disenador` en cada propuesta con interfaz, `oip-developer` al construir y `oip-tester` al verificar.
-**Versión:** 1.3 — 2026-12-17 (DEC-355: 🛑 del descubrimiento detenido, §10.1) · 1.2 — 2026-12-16 (DEC-351: 🔎 de la búsqueda por artículo, §10.1) · 1.1 — 2026-12-06 (DEC-342) · **Estado:** VIGENTE (aprobada por Jesús en DEC-184 a DEC-190; las "Propuesta" de este documento quedaron decididas allí)
+**Versión:** 1.4 — 2026-12-18 (DEC-358: color de marca, §2.4) · 1.3 — 2026-12-17 (DEC-355: 🛑 del descubrimiento detenido, §10.1) · 1.2 — 2026-12-16 (DEC-351: 🔎 de la búsqueda por artículo, §10.1) · 1.1 — 2026-12-06 (DEC-342) · **Estado:** VIGENTE (aprobada por Jesús en DEC-184 a DEC-190; las "Propuesta" de este documento quedaron decididas allí)
 **Origen:** el sistema visual de `prometheus-automation-shopper`. OIP es de la **misma familia**: misma base monocroma, misma tipografía y mismos componentes. Se tomó del **código** (`tailwind.config.js`, `src/index.css`, `src/components/ui.tsx`, `src/lib/theme.ts`), no de sus `.md`, que tienen errores.
 **Alcance por incremento:**
 
@@ -84,6 +84,26 @@ body { background: hsl(var(--background)); color: hsl(var(--foreground)); }
 - **Con Tailwind:** se mapea igual que en el shopper, `success: 'hsl(var(--success) / <alpha-value>)'`, y se suman los cuatro colores de estado a los nueve heredados.
 - **Sin Tailwind (HTMX):** se usan las variables directamente en un `.css` propio.
 - **Un solo punto de escritura:** como `applyTheme()` en el shopper, solo el selector de tema cambia `data-theme`, y la preferencia se guarda en el navegador.
+
+### 2.4 Color de marca (DEC-358)
+
+Desde la v1.4 la base de OIP ya no es monocroma: Jesús pidió color. **Precisa §2.1:** `--primary` es un índigo de marca y los neutros llevan un matiz frío. En `oip.css` los tokens se escriben con `hsl(...)`.
+
+| Token | Claro | Oscuro | Uso |
+|---|---|---|---|
+| `--background` / `--surface` | `220 25% 97%` / `220 22% 95%` | `222 20% 8%` / `222 18% 12%` | Fondo y tarjetas |
+| `--foreground` | `222 28% 14%` | `220 15% 92%` | Texto principal |
+| `--border` / `--accent` | `220 16% 88%` / `226 60% 95%` | `222 14% 22%` / `226 25% 17%` | Bordes; hover suave |
+| `--primary` / `--primary-foreground` | `226 70% 40%` / `0 0% 100%` | `226 90% 74%` / `226 50% 10%` | Marca: botón principal, chip activo, enlaces de tabla, encabezado de tabla, escala de nivel |
+| `--marca-suave` | `226 85% 95%` | `226 40% 20%` | Fondo del encabezado de tabla e insignia de marca (`ins-marca`) |
+| `--encabezado` / `--encabezado-texto` | `226 70% 30%` / `0 0% 100%` | `226 45% 15%` / `0 0% 96%` | Barra superior |
+| `--encabezado-tenue` | `226 50% 86%` | `226 30% 78%` | Enlaces no activos de la barra |
+| `--encabezado-activo` / `-texto` | `0 0% 100%` / `226 70% 30%` | `226 90% 74%` / `226 50% 10%` | Pestaña activa de la barra |
+| `--text-secondary` / `--text-tertiary` | `220 12% 38%` / `220 10% 42%` | `220 10% 68%` / `220 8% 58%` | Texto de apoyo y etiquetas |
+
+Contraste (cálculo WCAG, **Verificado**): claro, `primary` sobre fondo 8.16, texto sobre `primary` 8.77, `primary` sobre `marca-suave` 7.47, terciario sobre fondo 5.25 y sobre `surface` 5.00, texto de la barra 11.79 y enlaces tenues 7.82; oscuro, `primary` sobre fondo 7.19, texto sobre `primary` 7.14, `primary` sobre `marca-suave` 5.58, terciario sobre fondo 5.89 y sobre `surface` 5.37. Todo pasa AA.
+
+Regla: el índigo es de **marca**, no de estado; no sustituye a los colores de §2.2, que siguen siendo los únicos que dicen "bien", "atención", "problema" o "dato informativo". La escala de nivel (§7.1) sigue siendo de un solo tono, el de la marca.
 
 ---
 

@@ -1,0 +1,130 @@
+"""DEC-358: color de la interfaz, filtros plegables y listas a todo lo ancho; Descubiertos con
+lo más reciente arriba, orden por columna y filtros (categoría, página, comercio, seguimiento)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+from fastapi.testclient import TestClient
+
+from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria
+from test_t77_descubiertos import MIN, Ingesta77, T, _producto
+
+WEB = Path(__file__).parent.parent / "src" / "oip" / "web"
+
+
+@pytest.fixture
+def cliente(tmp_path) -> TestClient:
+    from oip.web.acceso import Acceso, generar_token, linea_usuario
+    from oip.web.ajustes import AjustesWeb
+    from oip.web.app import crear_app as crear_web
+    from test_t42_api import ENTORNO, secretos_en
+
+    ing = Ingesta77()
+    # Página "tool-deals" (tools): tres productos vistos hace 2 minutos.
+    ing.descubrir(
+        productos=[
+            _producto("100000001", "249.00", "98.88"),  # 60.3 %
+            _producto("100000002", "100.00", "70.00"),  # 30 %
+            _producto("100000003", None, "9.97"),  # sin descuento anunciado
+        ]
+    )
+    # Otra página, sin categoría de OIP, vista un minuto después: va arriba por omisión.
+    ing.descubrir(
+        categoria_oip=None,
+        nao=24,
+        visto=T - MIN,
+        productos=[_producto("100000004", "50.00", "45.00")],  # 10 %
+    )
+    lectura = ConsultasLecturaMemoria(ing.base, ing.config, "America/Tijuana", adquisicion=ing.adq)
+    token, linea_token = generar_token("lector")
+    secretos_en(tmp_path, (linea_usuario("ana", "clave-sintetica-9f3"), token, linea_token))
+    ajustes = AjustesWeb.desde_entorno(ENTORNO)
+    reloj = lambda: T  # noqa: E731
+    acceso = Acceso.desde_archivos(tmp_path, ajustes, reloj)
+    web = crear_web(lectura, ajustes, acceso, reloj, zona=ZoneInfo("America/Tijuana"))
+    return TestClient(web, headers={"Authorization": f"Bearer {token}"})
+
+
+def _items(html: str) -> list[str]:
+    return re.findall(r'data-item="([0-9]+)"', html)
+
+
+@pytest.mark.scenario("C12")
+def test_por_omision_lo_visto_mas_reciente_va_arriba(cliente):
+    html = cliente.get("/descubiertos").text
+    assert _items(html)[0] == "100000004"
+    assert 'data-clave="visto" aria-sort="descending"' in html
+    assert "4 de 4 descubiertos" in html
+
+
+@pytest.mark.scenario("C12")
+def test_orden_por_descuento_mayor_y_menor_con_los_ausentes_al_final(cliente):
+    mayor = _items(cliente.get("/descubiertos?orden=-descuento").text)
+    menor = _items(cliente.get("/descubiertos?orden=descuento").text)
+    assert mayor == ["100000001", "100000002", "100000004", "100000003"]
+    assert menor == ["100000004", "100000002", "100000001", "100000003"]
+
+
+@pytest.mark.scenario("C12")
+def test_cada_encabezado_ordena_y_el_activo_invierte(cliente):
+    html = cliente.get("/descubiertos?orden=-descuento&pagina=tool-deals").text
+    encabezados = dict(
+        re.findall(r'data-clave="([a-z]+)"[^>]*><a class="ordenar" href="([^"]+)"', html)
+    )
+    assert set(encabezados) == {
+        "comercio", "pagina", "categoria", "producto", "antes", "ahora", "descuento",
+        "seguimiento", "visto", "veces",
+    }  # fmt: skip
+    # El activo pasa a menor primero; los demás conservan el filtro.
+    assert encabezados["descuento"] == "/descubiertos?pagina=tool-deals&amp;orden=descuento"
+    assert encabezados["producto"] == "/descubiertos?pagina=tool-deals&amp;orden=producto"
+    assert encabezados["ahora"] == "/descubiertos?pagina=tool-deals&amp;orden=-ahora"
+    assert _items(cliente.get("/descubiertos?orden=ahora").text)[0] == "100000003"
+
+
+@pytest.mark.scenario("C12")
+def test_filtros_por_categoria_pagina_y_busqueda(cliente):
+    sin = _items(cliente.get("/descubiertos?categoria=ninguna").text)
+    herramientas = _items(cliente.get("/descubiertos?categoria=tools&orden=-descuento").text)
+    assert sin == ["100000004"]
+    assert herramientas == ["100000001", "100000002", "100000003"]
+    assert _items(cliente.get("/descubiertos?q=mod-002").text) == ["100000002"]
+    vacio = cliente.get("/descubiertos?seguimiento=CON_OBSERVACION")
+    assert _items(vacio.text) == [] and "Sin descubiertos con estos filtros" in vacio.text
+    # Un campo vacío del formulario es un campo sin usar.
+    assert len(_items(cliente.get("/descubiertos?categoria=&pagina=&orden=").text)) == 4
+
+
+@pytest.mark.scenario("C12")
+def test_htmx_recibe_solo_la_tabla_y_un_orden_desconocido_es_400(cliente):
+    fragmento = cliente.get("/descubiertos?orden=-veces", headers={"HX-Request": "true"})
+    assert "<nav" not in fragmento.text and 'id="tabla-descubiertos"' in fragmento.text
+    assert cliente.get("/descubiertos?orden=precio").status_code == 400
+    assert cliente.get("/descubiertos?otro=1").status_code == 400
+
+
+@pytest.mark.scenario("C12")
+def test_filtros_plegables_en_articulos_y_descubiertos(cliente):
+    for ruta in ("/articulos", "/descubiertos"):
+        html = cliente.get(ruta).text
+        assert '<details class="panel-filtros">' in html, ruta
+        assert 'type="search" name="q"' in html, ruta
+        assert 'class="contenedor contenedor-ancho"' in html, ruta
+    filtrado = cliente.get("/descubiertos?categoria=tools&pagina=tool-deals").text
+    assert "2 activos" in filtrado
+
+
+def test_la_interfaz_tiene_color_de_marca_en_ambos_temas():
+    css = (WEB / "estaticos" / "oip.css").read_text("utf-8")
+    claro, oscuro = re.findall(r":root\s*\{[^}]*\}", css)
+    for bloque in (claro, oscuro):
+        for token in ("--primary", "--marca-suave", "--encabezado", "--encabezado-texto"):
+            valor = re.search(rf"{token}:\s*hsl\(([0-9]+) ([0-9]+)%", bloque)
+            assert valor, token
+        # La marca ya no es gris: tiene matiz y saturación.
+        tono, saturacion = re.search(r"--primary:\s*hsl\(([0-9]+) ([0-9]+)%", bloque).groups()
+        assert int(saturacion) >= 50 and tono == "226"

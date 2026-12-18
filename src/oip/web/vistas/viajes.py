@@ -1,4 +1,4 @@
-"""Pantallas Viajes, Tiendas y Descubiertos (T60; T77, DEC-355; CMP-56; design.md §4 y §5; CTR-19).
+"""Pantallas Viajes y Tiendas (T60; CMP-56; design.md §4 y §5; CTR-19).
 
 Viajes: los viajes ``IR`` con su desglose (guía §6, "Desglose de cifras" para el viaje de
 RN-008) y las oportunidades en espera. Tiendas: los avisos de tienda abiertos (precios distintos
@@ -56,21 +56,4 @@ def tiendas(solicitud: Request) -> Response:
         tiendas=lista,
         sin_avisos=textos.SIN_AVISOS_DE_TIENDA,
         sin_tiendas=textos.SIN_TIENDAS,
-    )
-
-
-@router.get("/descubiertos", include_in_schema=False)
-@_pantalla
-def descubiertos(solicitud: Request) -> Response:
-    """El catálogo de descubiertos (TAB-29; DEC-355, T77): lo que la fuente externa vio en las
-    páginas de ofertas, con el descuento anunciado y en qué va su seguimiento."""
-    p = _Formulario(solicitud, _SOLO_AL)
-    al = p.al(solicitud)
-    return _responder(
-        solicitud,
-        "descubiertos.html",
-        activa="descubiertos",
-        descubiertos=_consultas(solicitud).descubiertos(al),
-        sin_descubiertos=textos.SIN_DESCUBIERTOS,
-        ausente=textos.AUSENTE,
     )

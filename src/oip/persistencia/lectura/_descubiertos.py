@@ -1,8 +1,9 @@
 """La lista "Descubiertos" del tablero (DEC-355, design.md §13.5; T77), en un solo lugar.
 
 Las dos implementaciones de ``ConsultasLectura`` leen las filas de TAB-29 vistas por primera
-vez a ``al`` o antes y los ``TRACK`` abiertos (TAB-21), y las arman aquí. Orden: por comercio,
-categoría de la página y de la vista más reciente a la más vieja (después el ``item_id``).
+vez a ``al`` o antes y los ``TRACK`` abiertos (TAB-21), y las arman aquí. Orden: de la vista más
+reciente a la más vieja, y después por comercio, categoría de la página e ``item_id`` (el tope se
+queda con lo último visto; la pantalla puede reordenar).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from oip.lectura.modelos import DescubiertoLeido
 
 __all__ = ["MAX_DESCUBIERTOS", "armar", "seguimiento"]
 
-#: Tope de filas de la lista (las más recientes de cada categoría salen primero).
+#: Tope de filas de la lista (las vistas más recientes salen primero).
 MAX_DESCUBIERTOS = 500
 
 
@@ -45,9 +46,9 @@ def armar(
     ordenadas = sorted(
         filas,
         key=lambda f: (
+            -f["last_seen_at"].timestamp(),
             f["retailer"],
             f["category"],
-            -f["last_seen_at"].timestamp(),
             f["item_id"],
         ),
     )[:MAX_DESCUBIERTOS]
