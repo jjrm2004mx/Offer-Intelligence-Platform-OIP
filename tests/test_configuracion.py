@@ -382,6 +382,8 @@ _OPCIONALES = {
     "Sucursal.trip_drive_hours",
     # Esquema "3" (T64, CTR-23): adquisición y consulta responsable por comercio.
     "Configuracion.acquisition",
+    # Esquema "4" (T72, CTR-29): búsqueda por artículo, obligatoria solo con "4".
+    "Configuracion.client_search",
     "Comercio.active",
     "Comercio.terms_reviewed_on",
     "Comercio.robots_exception",

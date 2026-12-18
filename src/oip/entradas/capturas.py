@@ -439,6 +439,7 @@ def leer_captura(
     *,
     zona: str | dt.tzinfo | None = None,
     dia_de_carga: dt.date | None = None,
+    condiciones_por_defecto: tuple[Condicion, ...] | None = None,
 ) -> Captura:
     """Lee una captura de ``tipo`` (``recordType`` ya quitado del registro).
 
@@ -454,6 +455,10 @@ def leer_captura(
     OBLIGATORIO FALTANTE (<campo>)``. Llega como dato (el cargador lo saca del instante de
     la carga), nunca del reloj; sin él, no se comprueba.
 
+    ``condiciones_por_defecto`` son los estados que acepta un ``client_request`` sin
+    ``acceptedConditions`` (ausente, ``null`` o vacío): los de ``client_search.default_conditions``
+    de la configuración "4" (DEC-246; CTR-29). Sin ellos, ``[new]`` (DEC-241).
+
     Un precio que no es un número, ≤ 0 o con más de 2 decimales no levanta aquí: queda en
     ``precio_invalido`` (DEC-257, DEC-276) y ``motivo_de_rechazo`` da ``PRECIO INVÁLIDO``,
     después de los campos faltantes (design.md §6), como en la observación.
@@ -462,6 +467,16 @@ def leer_captura(
     if esquema is None:
         raise RegistroInvalido.tipo_desconocido()
     zona_info = ZoneInfo(zona) if isinstance(zona, str) else zona
+    if (
+        esquema is SolicitudCliente
+        and condiciones_por_defecto is not None
+        and _condiciones_o_por_defecto(datos.get("acceptedConditions")) is CONDICIONES_POR_DEFECTO
+    ):
+        if not condiciones_por_defecto or not all(
+            isinstance(c, Condicion) for c in condiciones_por_defecto
+        ):
+            raise TypeError("condiciones_por_defecto debe traer al menos una Condicion")
+        datos = {**datos, "acceptedConditions": [c.value for c in condiciones_por_defecto]}
     return esquema.leer(datos, zona_info, dia_de_carga)  # type: ignore[return-value]
 
 

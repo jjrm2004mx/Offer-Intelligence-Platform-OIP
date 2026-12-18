@@ -813,9 +813,9 @@ def test_el_cargador_siempre_pasa_el_dia_de_carga(repo, monkeypatch):
     vistos = []
     original = modulo_cargador.leer_captura
 
-    def espia(tipo, datos, *, zona=None, dia_de_carga=None):
+    def espia(tipo, datos, *, zona=None, dia_de_carga=None, **otros):
         vistos.append((zona, dia_de_carga))
-        return original(tipo, datos, zona=zona, dia_de_carga=dia_de_carga)
+        return original(tipo, datos, zona=zona, dia_de_carga=dia_de_carga, **otros)
 
     monkeypatch.setattr(modulo_cargador, "leer_captura", espia)
     _cargar(repo, "a.jsonl", _archivo_de_capturas())

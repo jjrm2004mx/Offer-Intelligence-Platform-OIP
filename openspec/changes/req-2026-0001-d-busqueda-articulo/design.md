@@ -41,7 +41,7 @@ flowchart LR
     S --> AV["oip-avisos: 🔎 lista · 🛑 pasa 1 h"]
 ```
 
-1. **Disparo** (CMP-75): al terminar una carga, por cada `client_request` nuevo se crea una fila en TAB-26 `client_search` en estado `BUSCANDO`, con `started_at` = fin de la carga. `oip solicitud buscar <id>` crea otra búsqueda de la misma solicitud (D2, "repetir más tarde"; DEC-351 4).
+1. **Disparo** (CMP-75): al terminar una carga, por cada `client_request` nuevo se crea una fila en TAB-30 `client_search` en estado `BUSCANDO`, con `started_at` = fin de la carga. `oip solicitud buscar <id>` crea otra búsqueda de la misma solicitud (D2, "repetir más tarde"; DEC-351 4).
 2. **Planear** (CMP-76, cada minuto en el `tick` de `oip-ingesta`, junto al planificador de A): para cada comercio de PAR-02 decide su **estado en la búsqueda**: `NO_ACTIVO` (sin adquisición o `active: false`) → "no consultado (sin adquisición)"; en pausa (TAB-23) → "no consultado (en pausa)"; tope diario agotado → "no consultado (tope diario)"; si no, `CONSULTAR`. Para cada comercio a consultar y cada modelo: si hay observaciones de ese producto en ese comercio con `extractedAt` de **menos de 1 h** (en línea y en las tiendas elegidas), se usan; si no, crea un `crawl_job` `REQUEST` con `query` (GTIN o modelo), `retailer` y las tiendas (§4). Un comercio de ficha (Amazon) recibe un `AMAZON` con prioridad de cliente.
 3. **Juntar**: cada resultado del Worker entra por `oip-ingesta` y el cargador como hoy; el servicio liga cada observación a la búsqueda por `crawlJobId` (TAB-21 `search_id`).
 4. **Armar** (CMP-74): cuando todos los trabajos de la búsqueda están en `HECHO` o `FALLIDO`, el motor arma la lista y la búsqueda pasa a `LISTA`. Un `FALLIDO` deja ese comercio "sin resultado (error de consulta)".
@@ -55,7 +55,7 @@ flowchart LR
 | CMP-74 | `oip/busqueda/opciones.py` | `armar_opciones(solicitud, datos, cadenas, ahora, cfg) -> ListaDeOpciones`: grupos, orden, desempates, recomendada, ahorro, motivos, varias piezas y par de comercios, modalidad sugerida, impuesto, calidad y costos aparte (D1 a D6) | Reloj, I/O | B: identificación, `confianza_disponibilidad`, `calidad_del_precio`, entrega local; C: `costo_viaje` |
 | CMP-75 | `oip/busqueda/servicio.py` | Disparo al cargar, `planear(busqueda, comercios, pausas, cache, ahora, cfg)` puro, cierre a la hora y re-armado (D7, D8) | Consultar comercios | CMP-74, `oip.adquisicion` |
 | CMP-76 | `oip/busqueda/modelos.py` | `Item` (`gtin` o `model`, por la regla de DEC-351 5), `EstadoComercio`, `Opcion`, `Grupo`, `Motivo` (texto fijo de DEC-351 19), `ListaDeOpciones` | — | — |
-| CMP-77 | `oip/persistencia/busqueda/` | `RepositorioBusqueda` (CTR-30) en memoria y PostgreSQL; MIG-0010 | — | CMP-76 |
+| CMP-77 | `oip/persistencia/busqueda/` | `RepositorioBusqueda` (CTR-30) en memoria y PostgreSQL; MIG-0011 | — | CMP-76 |
 | CMP-78 | `oip/avisos/mensajes.py` (extiende) | `mensaje_busqueda_lista(lista, url_tablero=)` 🔎 y `mensaje_busqueda_tarde(numero)` 🛑, sin alias | Enviar (lo hace `oip-avisos`) | CMP-76 |
 | CMP-79 | `oip/web/vistas/solicitudes.py` + plantillas | Lista (número, alias, fecha, estado, recomendada, total) y detalle (dos grupos, comercios sin opciones, ahorro, costos aparte); CSV; `GET /api/v1/solicitudes` y `/{id}` | Escribir | CMP-77 |
 | CMP-80 | `oip-worker/oip_worker/spiders/homedepot.py` (extiende) | Modo `REQUEST`: buscador por `query`, hasta 3 fichas candidatas, en línea + tiendas del trabajo; observaciones del contrato 3.1 con `availability.quantity` si la página lo trae | Decidir coincidencia u orden | CMP-70 de A |
@@ -73,7 +73,7 @@ Entrada: la solicitud (modelos, cantidad, estados aceptados, modalidad, código 
 6. **Par de comercios** (§4.4; DEC-351 13): con cantidad > 1, todos los pares de opciones disponibles de cadenas distintas cuyas piezas suman la cantidad (la más barata llena primero); se muestra el par más barato si `(mejor_sola − par) / mejor_sola ≥ 0.10`, sin redondear; se muestra con 1 decimal. D5: (300 − 265) / 300 = 11.67% → "11.7%".
 7. **Ahorro** = total de la siguiente disponible − total de la recomendada; sin siguiente, no hay ahorro.
 8. **Calidad** (RN-012 eje 1): `calidad_del_precio` con comercio = cadena (EXT-032) y, como mercado hoy, las otras cadenas del mismo resultado; sin historial suficiente, como máximo Precio competitivo (D1).
-9. **Impuesto estimado** = total × tasa (`client_search.tax_by_postal_code[cp]` o `default_tax_rate` 7.75%; S-25), redondeado una vez. Se muestra, no ordena.
+9. **Impuesto estimado** = total × tasa (`client_search.tax_by_postal_code[cp]` o `default_tax_rate_pct` 7.75; S-25), redondeado una vez. Se muestra, no ordena.
 10. **Modalidad y costos aparte** (§4.5; DEC-168; DEC-351 17): sugerida por la recomendada. Si la capturada o la sugerida es `buy_and_deliver` y la recomendada es tienda física o recoger en tienda: viaje = `costo_viaje([sucursal], trips, traslados)` de C y entrega = entrega local de B ($9.50); se muestran aparte con su suma y no cambian el orden. D1: $55.00 + $9.50 = $64.50.
 
 Estados del resultado: con opciones disponibles → lista normal; sin disponibles pero con otras → "sin opciones disponibles" + "repetir la búsqueda más tarde" (D2); sin ninguna opción en ningún comercio → "sin resultados, revisar el modelo" (D8 a).
@@ -86,35 +86,34 @@ Estados del resultado: con opciones disponibles → lista normal; sin disponible
 - **Límites**: los trabajos de cliente usan el limitador, el horario y el tope diario de la fase 1 sin excepción (DEC-351 10). Fuera de horario esperan; la hora sigue contando (D8 b).
 - **Prioridad** (D7): la da la cola de A (`priority` de `REQUEST`); el planificador de D solo crea los trabajos.
 
-### 5. Modelo de datos (MIG-0010; CTR-31)
+### 5. Modelo de datos (MIG-0011; CTR-31)
 
 | Tabla | Qué guarda | Columnas clave |
 |---|---|---|
-| TAB-26 `client_search` | Una búsqueda de una solicitud | `id` (número que se muestra), `client_request_id` (FK), `state` (`BUSCANDO`, `PARCIAL`, `LISTA`), `started_at`, `finished_at`, `late_notified_at`, `ready_notified_at`, `outcome` (`CON_OPCIONES`, `SIN_DISPONIBLES`, `SIN_RESULTADOS`), `retailer_states` (JSONB: comercio → estado y texto), `config_version` |
-| TAB-27 `client_search_option` | Cada opción (es el `client_request_result` de la arquitectura §7) | `search_id`, `position`, `group` (`DISPONIBLE`, `OTRA`, `PAR`), `recommended`, `item`, `observation_ids` (1 o 2), `retailer`, `store_code`, `seller`, `condition`, `price`, `shipping`, `total`, `tax_estimate`, `availability`, `confidence`, `price_quality`, `extracted_at`, `url`, `reason`, `marks` (por ejemplo "confirmar 3 piezas"), `savings`, `savings_pct`, `trip_cost`, `delivery_cost` |
+| TAB-30 `client_search` | Una búsqueda de una solicitud | `id` (número que se muestra), `client_request_id` (FK), `state` (`BUSCANDO`, `PARCIAL`, `LISTA`), `started_at`, `finished_at`, `late_notified_at`, `ready_notified_at`, `outcome` (`CON_OPCIONES`, `SIN_DISPONIBLES`, `SIN_RESULTADOS`), `retailer_states` (JSONB: comercio → estado y texto), `config_version` |
+| TAB-31 `client_search_option` | Cada opción (es el `client_request_result` de la arquitectura §7) | `search_id`, `position`, `group` (`DISPONIBLE`, `OTRA`, `PAR`), `recommended`, `item`, `observation_ids` (1 o 2), `retailer`, `store_code`, `seller`, `condition`, `price`, `shipping`, `total`, `tax_estimate`, `availability`, `confidence`, `price_quality`, `extracted_at`, `url`, `reason`, `marks` (por ejemplo "confirmar 3 piezas"), `savings`, `savings_pct`, `trip_cost`, `delivery_cost` |
 
-`crawl_job` (TAB-21) suma `search_id` nulo y `query` nulo. Montos `NUMERIC(12,2)`; porcentajes `NUMERIC` sin escala. `oip_ingesta` recibe `INSERT, UPDATE` en TAB-26 y TAB-27; `oip_lector`, `SELECT`; `oip_avisos`, `SELECT` y `UPDATE (late_notified_at, ready_notified_at)` en TAB-26. Bajada limpia.
+`crawl_job` (TAB-21) suma `search_id` nulo y `query` nulo. Montos `NUMERIC(12,2)`; porcentajes `NUMERIC` sin escala. `oip_ingesta` recibe `INSERT, UPDATE` en TAB-30 y TAB-31; `oip_lector`, `SELECT`; `oip_avisos`, `SELECT` y `UPDATE (late_notified_at, ready_notified_at)` en TAB-30. Bajada limpia.
 
 ### 6. Configuración (CTR-29; PAR-18)
 
 ```yaml
-schemaVersion: "4"
+schemaVersion: "4"                  # "4" = "3" + client_search (la parte A sigue obligatoria)
 client_search:                      # PAR-18 [RN-011 v2]
   max_age_minutes: 60
   default_conditions: [new]         # [DEC-246]
-  zones: [1, 2]
+  zones: [ZONA_1, ZONA_2]           # catálogo Zona de la parte C
   max_stores_per_retailer: 5
   max_candidates: 3
-  combine: {max_retailers: 2, min_savings_pct: 10}
+  combine: {max_retailers: 2, min_savings_pct: 10}   # 1 = no juntar piezas
   response_minutes: 60
-  default_tax_rate: "0.0775"        # [S-25]
-  tax_by_postal_code: {}            # código postal → tasa; vacío al inicio
-acquisition:
-  retailers:
-    homedepot: {search_url: null}   # la fija T75 con la PoC-A
+  default_tax_rate_pct: 7.75        # [S-25] en puntos, como el resto de la configuración
+  tax_by_postal_code: {}            # "92174": 7.75 (código postal entre comillas) → tasa en puntos; vacío al inicio
 ```
 
 "1" a "3" se siguen leyendo; `leer_captura` toma `default_conditions` de aquí (cierra DEC-246).
+
+**Ajustes de T72 (2026-12-18):** las tasas van en puntos (`7.75`), como `taxes.fallback_rate_pct`, y no como fracción de texto; `zones` usa el catálogo `Zona`. La plantilla `acquisition.retailers.homedepot.search_url` sale de este esquema: con DEC-355 la consulta directa de Home Depot está en espera y la forma de buscar en Home Depot (por ejemplo, el buscador de SerpApi) se decide antes de T75. La configuración de producción (`config/oip-config.yaml`) sigue en "3" hasta el despliegue de T76, para que Jesús pueda seguir cargando cambios de "3" con la imagen actual. La migración y las tablas de la parte D se renumeraron (MIG-0011, TAB-30 y TAB-31) porque MIG-0010 y TAB-26 a TAB-29 ya las usó la parte A (T65 y T77).
 
 ### 7. Avisos (guía de estilo §10; DEC-351 21)
 
@@ -128,10 +127,10 @@ acquisition:
 |---|---|---|
 | CTR-29 | Configuración "4" | §6 |
 | CTR-30 | `RepositorioBusqueda` (Protocol) | `crear(solicitud, ahora)`, `pendientes(ahora)`, `ligar_trabajo(busqueda, job)`, `observaciones(busqueda)`, `guardar_lista(busqueda, lista, estado, ahora)`, `marcar_aviso(busqueda, tipo, ahora)`, `listar(filtros)`, `detalle(id)`; misma batería en memoria y PostgreSQL |
-| CTR-31 | Tablas TAB-26 y TAB-27 y columnas nuevas de TAB-21 | §5 |
+| CTR-31 | Tablas TAB-30 y TAB-31 y columnas nuevas de TAB-21 | §5 |
 | CTR-32 | CTR-24 v1.1 (API de `oip-ingesta`) | `POST /v1/trabajos/tomar` agrega `query` (nulo salvo `REQUEST`) y `stores` (lista de `storeCode`). Compatible: un Worker v1 ignora los campos |
 | CTR-33 | CLI | `oip solicitud buscar <id>`; `oip solicitud estado <id>` |
-| CTR-34 | API y CSV | `GET /api/v1/solicitudes?desde&hasta&estado` y `GET /api/v1/solicitudes/{id}` (JSON, montos como texto); CSV con las columnas de TAB-27 y las cifras con el formato de la guía §11 |
+| CTR-34 | API y CSV | `GET /api/v1/solicitudes?desde&hasta&estado` y `GET /api/v1/solicitudes/{id}` (JSON, montos como texto); CSV con las columnas de TAB-31 y las cifras con el formato de la guía §11 |
 
 ### 9. Seguridad
 
@@ -147,7 +146,7 @@ acquisition:
 |---|---|---|
 | Unitarias puras | Motor con los números de D1 a D6 y sus límites (ahorro exactamente 10%, empate con mismo envío y confianza, cantidad sin dato) | `tests/test_t72_*.py` |
 | Servicio | `planear` con reloj falso: caché de 59 y 61 min, pausa, sin adquisición, tope; cierre a los 60 min y re-armado (D7, D8) | `tests/test_t73_*.py` |
-| Integración | Repositorio en memoria y PostgreSQL + TimescaleDB; MIG-0010 sube y baja | Core |
+| Integración | Repositorio en memoria y PostgreSQL + TimescaleDB; MIG-0011 sube y baja | Core |
 | Worker | Modo `REQUEST` contra un sitio sintético local (`http.server` en 127.0.0.1): buscador, 3 candidatas, tiendas | `oip-worker` |
 | Tablero | Vistas y CSV con `TestClient` | Core |
 | Punta a punta | Una solicitud real en la PC de Jesús y Rocky (T76) | Jesús, por Remote Control |
@@ -162,7 +161,7 @@ acquisition:
 | ADR-022 | Core + Worker, dos repos | Respeta |
 | ADR-023 | Consulta responsable | Respeta (prioridad sin límites distintos) |
 | ADR-027 | Contratos versionados | **Toca:** CTR-24 sube a v1.1 compatible (`query`, `stores`) |
-| ADR-028 | Migraciones | Respeta (MIG-0010 con bajada y prueba) |
+| ADR-028 | Migraciones | Respeta (MIG-0011 con bajada y prueba) |
 
 ## Risks / Trade-offs
 
@@ -173,10 +172,10 @@ acquisition:
 ## Migration Plan
 
 1. T72 sube la configuración a "4" y deja el motor (sin base de datos).
-2. T73 escribe MIG-0010 con bajada y engancha el servicio al `tick` de `oip-ingesta`.
+2. T73 escribe MIG-0011 con bajada y engancha el servicio al `tick` de `oip-ingesta`.
 3. T74 y T75 agregan la vista y el modo `REQUEST` del Worker.
 4. T76: Jesús actualiza `oip-web`, `oip-ingesta`, `oip-avisos` y el Worker y carga una solicitud real.
-5. Vuelta atrás: bajar MIG-0010 y volver a la configuración "3"; la captura `client_request` sigue cargando como hoy.
+5. Vuelta atrás: bajar MIG-0011 y volver a la configuración "3"; la captura `client_request` sigue cargando como hoy.
 
 ## Open Questions
 

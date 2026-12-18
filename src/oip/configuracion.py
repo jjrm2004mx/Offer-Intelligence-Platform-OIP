@@ -22,8 +22,9 @@ Reglas (REQ-2026-0001 §5 y §6; RNF-2; DEC-234):
   cambia con comentarios, espacios ni fin de línea.
 
 Este módulo no guarda la versión en la base (T06) ni tiene la CLI (T08). Las partes A, C y
-D agregan sus secciones con un ``schemaVersion`` nuevo: "2" (parte C, CTR-16) y "3" (parte A,
-CTR-23: ``acquisition`` y los campos de consulta responsable de cada comercio).
+D agregan sus secciones con un ``schemaVersion`` nuevo: "2" (parte C, CTR-16), "3" (parte A,
+CTR-23: ``acquisition`` y los campos de consulta responsable de cada comercio) y "4" (parte D,
+CTR-29: ``client_search``, la búsqueda por artículo).
 """
 
 from __future__ import annotations
@@ -56,7 +57,7 @@ from pydantic import (
     model_validator,
 )
 
-from oip.catalogos import Categoria, DemandaLocal, Nivel, Zona
+from oip.catalogos import Categoria, Condicion, DemandaLocal, Nivel, Zona
 
 __all__ = [
     "ESQUEMAS_SOPORTADOS",
@@ -68,8 +69,11 @@ __all__ = [
 ]
 
 #: ``schemaVersion`` que entiende este módulo: "1" (parte B), "2" (parte C: viajes, avisos y
-#: registros, CTR-16) y "3" (parte A: adquisición, CTR-23).
-ESQUEMAS_SOPORTADOS = ("1", "2", "3")
+#: registros, CTR-16), "3" (parte A: adquisición, CTR-23) y "4" (parte D: búsqueda por
+#: artículo, CTR-29).
+ESQUEMAS_SOPORTADOS = ("1", "2", "3", "4")
+#: Esquemas con la parte A (``acquisition`` y los campos de consulta de cada comercio).
+_CON_ADQUISICION = ("3", "4")
 
 _RN_DEL_REQ = tuple(f"RN-{n:03d}" for n in range(1, 19))  # REQ §4: RN-001 a RN-018
 
@@ -1008,6 +1012,41 @@ def _del_dominio(host: str, dominios: tuple[str, ...]) -> bool:
     return any(host == d or host.endswith("." + d) for d in dominios)
 
 
+# --- PAR-18 client_search (esquema "4", CTR-29; RN-011 v2; d-busqueda-articulo §6) -------
+
+CodigoPostal = Annotated[str, Strict(), Field(pattern=r"^\d{5}$")]
+"""Código postal de EE. UU. de 5 dígitos, como texto (``"92174"``: en el YAML va entre
+comillas, porque sin ellas es un número)."""
+
+
+class CombinarPiezas(_Seccion):
+    """Juntar piezas en varios comercios (RN-011 v2 §4.4; DEC-351 13): como máximo
+    ``max_retailers`` (1 = no se juntan; el motor junta en 2) y solo si ahorra
+    ``min_savings_pct`` puntos o más frente a la mejor opción en un solo comercio."""
+
+    max_retailers: Annotated[int, Strict(), Field(ge=1, le=2)]
+    min_savings_pct: Porcentaje
+
+
+class BusquedaCliente(_Seccion):
+    """Búsqueda por artículo (PAR-18; RN-011 v2; DEC-351 3): antigüedad máxima del dato,
+    estados aceptados por defecto (DEC-246), tiendas a revisar (Zonas, máximo por comercio),
+    candidatas por modelo, juntar piezas, tiempo de respuesta y el impuesto estimado (tasa
+    por código postal o la de respaldo; S-25). Porcentajes en puntos."""
+
+    max_age_minutes: EnteroPositivo
+    default_conditions: Annotated[
+        _tupla(Condicion), Field(min_length=1), AfterValidator(_sin_repetidas)
+    ]
+    zones: Annotated[_tupla(Zona), Field(min_length=1), AfterValidator(_sin_repetidas)]
+    max_stores_per_retailer: EnteroPositivo
+    max_candidates: EnteroPositivo
+    combine: CombinarPiezas
+    response_minutes: EnteroPositivo
+    default_tax_rate_pct: Porcentaje
+    tax_by_postal_code: _tabla(CodigoPostal, Porcentaje)
+
+
 # --- Archivo completo ------------------------------------------------------------------
 
 
@@ -1035,10 +1074,10 @@ def _una_ficha_de_amazon(tabla: Mapping[str, Comercio]) -> Any:
 
 
 class Configuracion(_Seccion):
-    """Contenido validado de un archivo de configuración (PAR-01 a PAR-17)."""
+    """Contenido validado de un archivo de configuración (PAR-01 a PAR-18)."""
 
     version: TextoRecortado
-    schema_version: Literal["1", "2", "3"] = Field(alias="schemaVersion")
+    schema_version: Literal["1", "2", "3", "4"] = Field(alias="schemaVersion")
     general: General
     retailers: Annotated[_tabla(Codigo, Comercio, minimo=1), AfterValidator(_una_ficha_de_amazon)]
     stores: _tabla(Codigo, Sucursal)
@@ -1058,15 +1097,17 @@ class Configuracion(_Seccion):
     alerts: Avisos | None = None
     records: Registros | None = None
     acquisition: Adquisicion | None = None
+    client_search: BusquedaCliente | None = None
 
     @model_validator(mode="after")
     def _secciones_del_esquema(self) -> Configuracion:
         # Con "2" y "3" las tres secciones de la parte C son obligatorias; con "1" no existen
-        # (CTR-16). Con "3" acquisition y los campos nuevos de cada comercio son obligatorios;
-        # con "1" y "2" no existen (CTR-23).
+        # (CTR-16). Con "3" y "4" acquisition y los campos nuevos de cada comercio son
+        # obligatorios; con "1" y "2" no existen (CTR-23). Con "4" client_search es obligatoria;
+        # con "1" a "3" no existe (CTR-29).
         secciones = (("trips", self.trips), ("alerts", self.alerts), ("records", self.records))
         errores: list[tuple[str, str]]
-        if self.schema_version == "3":
+        if self.schema_version in _CON_ADQUISICION:
             errores = [(n, "falta el parámetro") for n, v in secciones if v is None]
             if self.acquisition is None:
                 errores.append(("acquisition", "falta el parámetro"))
@@ -1089,7 +1130,12 @@ class Configuracion(_Seccion):
                 for campo in ("garita_km", "trip_km", "trip_drive_hours")
                 if getattr(sucursal, campo) is not None
             ]
-        if self.schema_version != "3":
+        if self.schema_version == "4":
+            if self.client_search is None:
+                errores.append(("client_search", "falta el parámetro"))
+        elif self.client_search is not None:
+            errores.append(("client_search", f"no existe con schemaVersion {self.schema_version}"))
+        if self.schema_version not in _CON_ADQUISICION:
             sin = f"no existe con schemaVersion {self.schema_version}"
             if self.acquisition is not None:
                 errores.append(("acquisition", sin))
