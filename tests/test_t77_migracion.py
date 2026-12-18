@@ -53,6 +53,7 @@ def _migracion():
 
 
 def test_0010_crea_las_mismas_tablas_e_indices_que_el_modelo(sql_0010):
+    # 0010 solo crea TAB-28 y TAB-29; lo que 0011 agrega a TAB-21 lo prueba test_t73_migracion.
     generadas = tm._create_tables(sql_0010)
     assert set(generadas) == set(tablas.TABLAS_0010)
     for nombre in tablas.TABLAS_0010:
@@ -126,10 +127,21 @@ motor = ti.motor
 def _de_la_parte_a(diferencia) -> bool:
     if isinstance(diferencia, list):
         return any(_de_la_parte_a(d) for d in diferencia)
+    if _de_0011(diferencia):
+        return False
     for parte in diferencia[1:]:
         tabla = getattr(parte, "table", parte)
         if getattr(tabla, "name", tabla) in {*tablas.TABLAS, *tablas.TABLAS_0010}:
             return True
+    return False
+
+
+def _de_0011(diferencia) -> bool:
+    """Lo que ``0011_busqueda`` (T73) agrega a TAB-21: en 0010 todavía no está."""
+    if diferencia[0] == "add_column":
+        return diferencia[2] == "crawl_job" and diferencia[3].name in tablas.COLUMNAS_0011
+    if diferencia[0] == "add_constraint":
+        return getattr(diferencia[1], "name", None) in tablas.CHECKS_0011
     return False
 
 

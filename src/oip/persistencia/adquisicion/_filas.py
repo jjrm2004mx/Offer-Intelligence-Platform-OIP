@@ -80,6 +80,8 @@ def fila_trabajo(t: Trabajo) -> Fila:
             "deadline_at": t.plazo,
             "created_at": t.creado_en,
             "category": t.categoria,
+            "search_id": t.busqueda,
+            "query": t.consulta,
         },
     )
 
@@ -98,6 +100,8 @@ def trabajo_de_fila(f: Mapping[str, Any]) -> Trabajo:
         tomado_en=f["taken_at"],
         plazo=f["deadline_at"],
         categoria=f["category"],
+        busqueda=f["search_id"],
+        consulta=f["query"],
     )
 
 

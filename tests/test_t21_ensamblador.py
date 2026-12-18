@@ -59,6 +59,7 @@ from oip.evaluacion.contexto import ObservacionRegistrada, RegistroEvaluacion
 from oip.persistencia import tablas
 from oip.persistencia.adquisicion import tablas as tablas_adquisicion
 from oip.persistencia.avisos import tablas as tablas_avisos
+from oip.persistencia.busqueda import tablas as tablas_busqueda
 from oip.persistencia.ensamblador import (
     EvaluacionNoEncontrada,
     EvaluacionNoRecalculable,
@@ -127,6 +128,7 @@ def _limpiar(motor_bd) -> None:
             *tablas.metadata.tables,
             *tablas_avisos.metadata.tables,
             *tablas_adquisicion.metadata.tables,
+            *tablas_busqueda.metadata.tables,
             "alembic_version",
         ]
     )
