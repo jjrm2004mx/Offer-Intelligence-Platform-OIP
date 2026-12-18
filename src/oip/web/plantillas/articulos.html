@@ -1,30 +1,24 @@
 {% extends "base.html" %}
-{% from "_macros.html" import chips %}
 {% block titulo %}{{ titulos["articulos"] }}{% endblock %}
+{% block ancho %} contenedor-ancho{% endblock %}
 {% block contenido %}
 <div class="cabecera-pantalla">
+<div>
+<p class="eyebrow">Catálogo</p>
 <h1>{{ titulos["articulos"] }}</h1>
+<p class="subtitulo">Cada producto con sus identificadores, en qué comercios se vio y su precio más bajo.</p>
 </div>
+</div>
+{% set ns = namespace(activos=0) %}
+{% for grupo in grupos %}{% set ns.activos = ns.activos + (grupo.opciones | selectattr("marcada") | list | length) %}{% endfor %}
+{% set ns.activos = ns.activos + (casillas | selectattr("marcada") | list | length) %}
 <form class="filtros" method="get" action="/articulos" hx-get="/articulos" hx-target="#resultados" hx-push-url="true">
 <input type="hidden" name="al" value="{{ al }}">
-<div class="campos">
-<label class="campo">Buscar
+<div class="barra-busqueda">
+<label class="campo campo-buscar">Buscar
 <input type="search" name="q" value="{{ q }}" placeholder="Marca, modelo o código">
 </label>
-</div>
-{% for grupo in grupos %}
-{{ chips(grupo) }}
-{% endfor %}
-<fieldset>
-<legend class="eyebrow">Evaluación vigente</legend>
-<div class="chips">
-{% for c in casillas %}
-<label class="chip"><input type="checkbox" name="{{ c.parametro }}" value="true"{% if c.marcada %} checked{% endif %}>{{ c.texto }}</label>
-{% endfor %}
-</div>
-</fieldset>
-<div class="campos">
-<label class="campo">Orden
+<label class="campo campo-orden">Orden
 <select name="orden">
 {% for o in ordenes %}
 <option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
@@ -32,7 +26,31 @@
 </select>
 </label>
 <button class="boton-primario" type="submit">Aplicar</button>
+<a class="boton" href="/articulos">Limpiar</a>
 </div>
+<details class="panel-filtros">
+<summary><span class="panel-titulo">Filtros</span>{% if ns.activos %} <span class="ins ins-info">{{ ns.activos }} activo{{ "s" if ns.activos != 1 }}</span>{% endif %}<span class="panel-ayuda">Mostrar u ocultar</span></summary>
+<div class="panel-cuerpo">
+{% for grupo in grupos %}
+<fieldset>
+<legend class="eyebrow">{{ grupo.titulo }}</legend>
+<div class="chips chips-compactos">
+{% for o in grupo.opciones %}
+<label class="chip"><input type="checkbox" name="{{ grupo.parametro }}" value="{{ o.valor }}"{% if o.marcada %} checked{% endif %}>{{ o.texto }}</label>
+{% endfor %}
+</div>
+</fieldset>
+{% endfor %}
+<fieldset>
+<legend class="eyebrow">Evaluación vigente</legend>
+<div class="chips chips-compactos">
+{% for c in casillas %}
+<label class="chip"><input type="checkbox" name="{{ c.parametro }}" value="true"{% if c.marcada %} checked{% endif %}>{{ c.texto }}</label>
+{% endfor %}
+</div>
+</fieldset>
+</div>
+</details>
 </form>
 <div id="resultados">
 {% include "_articulos_resultados.html" %}

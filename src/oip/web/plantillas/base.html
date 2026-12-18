@@ -10,7 +10,7 @@
 </head>
 <body>
 <header class="encabezado-sitio">
-<div class="contenedor">
+<div class="contenedor contenedor-ancho">
 <span class="marca">OIP</span>
 <nav class="navegacion" aria-label="Principal">
 <a href="/oportunidades"{% if activa == "oportunidades" %} aria-current="page"{% endif %}>{{ titulos["oportunidades"] }}</a>
@@ -27,7 +27,7 @@
 {% if aviso %}
 <div class="aviso" role="status"><div class="contenedor">{{ aviso }}</div></div>
 {% endif %}
-<main class="contenedor">
+<main class="contenedor{% block ancho %}{% endblock %}">
 {% block contenido %}{% endblock %}
 </main>
 </body>

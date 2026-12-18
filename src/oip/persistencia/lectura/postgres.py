@@ -1429,9 +1429,9 @@ class ConsultasLecturaPostgres:
                 select(*di.c)
                 .where(di.c.first_seen_at <= al)
                 .order_by(
+                    di.c.last_seen_at.desc(),
                     di.c.retailer.collate("C"),
                     di.c.category.collate("C"),
-                    di.c.last_seen_at.desc(),
                     di.c.item_id.collate("C"),
                 )
                 .limit(_descubiertos.MAX_DESCUBIERTOS),

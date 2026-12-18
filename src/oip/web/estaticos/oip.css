@@ -19,15 +19,21 @@
 
 /* --- Tokens (guía §2.1 y §2.2), claro --- */
 :root {
-  --background: hsl(0 0% 98%);
-  --foreground: hsl(0 0% 12%);
-  --surface: hsl(0 0% 96%);
-  --border: hsl(0 0% 90%);
-  --accent: hsl(0 0% 94%);
-  --primary: hsl(0 0% 9%);
+  --background: hsl(220 25% 97%);
+  --foreground: hsl(222 28% 14%);
+  --surface: hsl(220 22% 95%);
+  --border: hsl(220 16% 88%);
+  --accent: hsl(226 60% 95%);
+  --primary: hsl(226 70% 40%);
   --primary-foreground: hsl(0 0% 100%);
-  --text-secondary: hsl(0 0% 40%);
-  --text-tertiary: hsl(0 0% 44%);
+  --marca-suave: hsl(226 85% 95%);
+  --encabezado: hsl(226 70% 30%);
+  --encabezado-texto: hsl(0 0% 100%);
+  --encabezado-tenue: hsl(226 50% 86%);
+  --encabezado-activo: hsl(0 0% 100%);
+  --encabezado-activo-texto: hsl(226 70% 30%);
+  --text-secondary: hsl(220 12% 38%);
+  --text-tertiary: hsl(220 10% 42%);
   --success: hsl(142 64% 28%);
   --success-soft: hsl(142 50% 94%);
   --warning: hsl(28 85% 34%);
@@ -42,15 +48,21 @@
 /* --- Tokens, oscuro --- */
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: hsl(0 0% 7%);
-    --foreground: hsl(0 0% 92%);
-    --surface: hsl(0 0% 11%);
-    --border: hsl(0 0% 20%);
-    --accent: hsl(0 0% 15%);
-    --primary: hsl(0 0% 96%);
-    --primary-foreground: hsl(0 0% 9%);
-    --text-secondary: hsl(0 0% 68%);
-    --text-tertiary: hsl(0 0% 55%);
+    --background: hsl(222 20% 8%);
+    --foreground: hsl(220 15% 92%);
+    --surface: hsl(222 18% 12%);
+    --border: hsl(222 14% 22%);
+    --accent: hsl(226 25% 17%);
+    --primary: hsl(226 90% 74%);
+    --primary-foreground: hsl(226 50% 10%);
+    --marca-suave: hsl(226 40% 20%);
+    --encabezado: hsl(226 45% 15%);
+    --encabezado-texto: hsl(0 0% 96%);
+    --encabezado-tenue: hsl(226 30% 78%);
+    --encabezado-activo: hsl(226 90% 74%);
+    --encabezado-activo-texto: hsl(226 50% 10%);
+    --text-secondary: hsl(220 10% 68%);
+    --text-tertiary: hsl(220 8% 58%);
     --success: hsl(142 55% 55%);
     --success-soft: hsl(142 40% 14%);
     --warning: hsl(36 90% 60%);
@@ -109,7 +121,7 @@ h3 {
 }
 
 :focus-visible {
-  outline: 2px solid var(--foreground);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -186,6 +198,12 @@ h3 {
   padding: 1.25rem;
 }
 
+/* Listas (Oportunidades, Artículos, Descubiertos, ...): usan todo el ancho de la pantalla
+   (DEC-358); la tabla solo se desliza de lado si de verdad no cabe. */
+.contenedor.contenedor-ancho {
+  max-width: 120rem;
+}
+
 @media (min-width: 640px) {
   .contenedor {
     padding: 1.5rem 2rem;
@@ -196,9 +214,9 @@ h3 {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: color-mix(in srgb, var(--background) 85%, transparent);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border);
+  background: var(--encabezado);
+  color: var(--encabezado-texto);
+  border-bottom: 1px solid var(--encabezado);
 }
 
 .encabezado-sitio .contenedor {
@@ -228,12 +246,27 @@ h3 {
   padding: 0 0.75rem;
   border-radius: 999px;
   text-decoration: none;
-  color: var(--text-secondary);
+  color: var(--encabezado-tenue);
+}
+
+.navegacion a:hover {
+  color: var(--encabezado-texto);
 }
 
 .navegacion a[aria-current="page"] {
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--encabezado-activo);
+  color: var(--encabezado-activo-texto);
+  font-weight: 600;
+}
+
+.encabezado-sitio :focus-visible {
+  outline-color: var(--encabezado-texto);
+}
+
+.salir button {
+  border-color: var(--encabezado-tenue);
+  background: transparent;
+  color: var(--encabezado-texto);
 }
 
 .salir {
@@ -431,8 +464,9 @@ table {
 
 thead th {
   padding: 0.625rem 0.75rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  background: var(--marca-suave);
+  color: var(--primary);
+  border-bottom: 2px solid var(--primary);
   text-align: left;
   vertical-align: bottom;
   white-space: nowrap;
@@ -562,13 +596,13 @@ td .relativo {
 }
 
 .nivel-2 {
-  background: color-mix(in srgb, var(--foreground) 75%, transparent);
+  background: color-mix(in srgb, var(--primary) 75%, transparent);
   color: var(--primary-foreground);
 }
 
 .nivel-3 {
-  border: 2px solid var(--foreground);
-  color: var(--foreground);
+  border: 2px solid var(--primary);
+  color: var(--primary);
 }
 
 .nivel-4 {
@@ -1534,4 +1568,145 @@ p.enlaces-busqueda {
 .enlaces-busqueda a {
   color: var(--info);
   white-space: nowrap;
+}
+
+/* --- Color y filtros plegables (DEC-358) --- */
+.marca {
+  color: var(--encabezado-texto);
+}
+
+.cabecera-pantalla .eyebrow {
+  color: var(--primary);
+}
+
+tbody a {
+  color: var(--primary);
+}
+
+.ins-marca {
+  background: var(--marca-suave);
+  color: var(--primary);
+}
+
+.tachado {
+  text-decoration: line-through;
+  color: var(--text-tertiary);
+}
+
+thead th a.ordenar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 32px;
+  color: inherit;
+  text-decoration: none;
+}
+
+thead th a.ordenar:hover {
+  text-decoration: underline;
+}
+
+thead th a.ordenar::after {
+  content: "\2195";
+  opacity: 0.45;
+}
+
+/* La flecha de la columna activa ya la pone ``th[aria-sort]``. */
+thead th[aria-sort] a.ordenar::after {
+  content: none;
+}
+
+thead th.num a.ordenar {
+  justify-content: flex-end;
+}
+
+/* Filtros: la búsqueda siempre a la vista y el resto en un panel que se abre y se cierra. */
+.filtros:has(> .panel-filtros) {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--primary);
+}
+
+.barra-busqueda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.campo-buscar {
+  flex: 1 1 18rem;
+}
+
+.campo-buscar input {
+  width: 100%;
+}
+
+input[type="search"] {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.panel-filtros {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.panel-filtros > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.panel-filtros > summary::-webkit-details-marker {
+  display: none;
+}
+
+.panel-filtros > summary::before {
+  content: "\25B8";
+  color: var(--primary);
+  transition: transform 0.15s ease;
+}
+
+.panel-filtros[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.panel-titulo {
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.panel-ayuda {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
+.panel-cuerpo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 2rem;
+  padding: 0.25rem 0 0.5rem;
+}
+
+.panel-cuerpo fieldset {
+  margin: 0;
+}
+
+@media (min-width: 1024px) {
+  .chips-compactos .chip {
+    min-height: 36px;
+    padding: 0 0.75rem;
+  }
 }
