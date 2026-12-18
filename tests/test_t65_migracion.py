@@ -70,11 +70,13 @@ def _migracion():
 #: Lo que ``0010_descubiertos`` (T77) cambió en TAB-21, TAB-22 y TAB-24: renglones del modelo
 #: vigente que 0009 no crea y su forma en 0009.
 _DE_0010 = {
-    "crawl_job": ({"category TEXT"}, {}),
+    # 0011_busqueda (T73) también agrega dos columnas a TAB-21.
+    "crawl_job": ({"category TEXT", "search_id BIGINT", "query TEXT"}, {}),
     "crawl_log": (set(), {"crawl_job_id UUID": "crawl_job_id UUID NOT NULL"}),
     "acquisition_notice": ({"reason TEXT"}, {}),
 }
 _CHECKS_DE_0010 = (
+    *tablas.CHECKS_0011,
     "ck_crawl_job_category_catalogo",
     "ck_crawl_log_sin_trabajo_solo_navegador",
     "ck_acquisition_notice_reason_catalogo",

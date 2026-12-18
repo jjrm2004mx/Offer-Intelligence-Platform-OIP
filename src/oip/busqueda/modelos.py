@@ -88,6 +88,8 @@ class EstadoComercio(StrEnum):
     EN_PAUSA = "EN_PAUSA"
     SIN_ADQUISICION = "SIN_ADQUISICION"
     TOPE_DIARIO = "TOPE_DIARIO"
+    #: Consultado y sin respuesta todavía: solo en una lista parcial (D8 b; T73).
+    PENDIENTE = "PENDIENTE"
 
     @property
     def texto(self) -> str:
@@ -101,6 +103,7 @@ _TEXTO_ESTADO = MappingProxyType(
         EstadoComercio.EN_PAUSA: "no consultado (en pausa)",
         EstadoComercio.SIN_ADQUISICION: "no consultado (sin adquisición)",
         EstadoComercio.TOPE_DIARIO: "no consultado (tope diario)",
+        EstadoComercio.PENDIENTE: "sin respuesta todavía",
     }
 )
 

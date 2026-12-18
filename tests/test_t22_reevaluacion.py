@@ -986,12 +986,14 @@ def _limpiar(motor_db) -> None:
     from oip.persistencia import tablas
     from oip.persistencia.adquisicion import tablas as tablas_adquisicion
     from oip.persistencia.avisos import tablas as tablas_avisos
+    from oip.persistencia.busqueda import tablas as tablas_busqueda
 
     nombres = ", ".join(
         [
             *tablas.metadata.tables,
             *tablas_avisos.metadata.tables,
             *tablas_adquisicion.metadata.tables,
+            *tablas_busqueda.metadata.tables,
             "alembic_version",
         ]
     )

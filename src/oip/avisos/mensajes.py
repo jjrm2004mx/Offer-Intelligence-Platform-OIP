@@ -20,6 +20,7 @@ from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from datetime import time
 from decimal import Decimal
+from enum import StrEnum
 from html import escape
 from urllib.parse import quote, urlsplit
 from uuid import UUID
@@ -35,6 +36,7 @@ __all__ = [
     "BOTONES_VISITA",
     "BOTON_RECONSULTAR",
     "BOTON_REGISTRAR",
+    "AvisoBusquedaLista",
     "AvisoOperativo",
     "AvisoTienda",
     "FilaTeclado",
@@ -45,7 +47,10 @@ __all__ = [
     "Resumen",
     "SucursalMensaje",
     "ViajeMensaje",
+    "RecomendadaBusqueda",
     "mensaje_agrupado",
+    "mensaje_busqueda_lista",
+    "mensaje_busqueda_tarde",
     "mensaje_inmediato",
     "mensaje_operativo",
     "mensaje_resumen",
@@ -424,6 +429,92 @@ def mensaje_operativo(aviso: AvisoOperativo, *, desarrollo: bool = False) -> str
         ]
     else:
         raise ValueError("clase de aviso operativo desconocida")
+    return _con_prefijo(lineas, desarrollo)
+
+
+# --- Búsqueda por artículo 🔎 y 🛑 de la parte D (T73; guía §10.1; DEC-351 21) ----------
+
+
+@dataclass(frozen=True, slots=True)
+class RecomendadaBusqueda:
+    """La recomendada de una búsqueda para el 🔎: comercio (código de cadena), sucursal (o
+    ``None`` = en línea), total, disponibilidad y, si aplican, el ahorro y los costos aparte
+    de "Jesús compra y entrega" (viaje + entrega; ``viaje`` ``None`` = sin distancia)."""
+
+    cadena: str
+    sucursal: str | None
+    total: Decimal
+    disponibilidad: StrEnum | str
+    ahorro: Decimal | None = None
+    viaje: Decimal | None = None
+    entrega: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AvisoBusquedaLista:
+    """Lo que dice el 🔎 (design.md §7). ``modelos`` son los 1 a 3 textos de la solicitud (sin
+    el alias del cliente); ``sin_opciones`` es el texto del resultado sin recomendada
+    ("sin opciones disponibles" o "sin resultados, revisar el modelo")."""
+
+    numero: int
+    modelos: tuple[str, ...]
+    recomendada: RecomendadaBusqueda | None
+    sin_opciones: str | None = None
+
+
+def _enlace_busqueda(url_tablero: str, numero: int, texto: str) -> str:
+    return _enlace(f"{_url_base(url_tablero)}/solicitudes/{int(numero)}", texto)
+
+
+def mensaje_busqueda_lista(
+    aviso: AvisoBusquedaLista, *, url_tablero: str, desarrollo: bool = False
+) -> str:
+    """🔎 Búsqueda N lista: modelo, recomendada (comercio y sucursal, total, disponibilidad),
+    ahorro, costos aparte y el enlace al detalle en el tablero. Sin alias ni URL del comercio."""
+    lineas = [
+        f"🔎 <b>Búsqueda {int(aviso.numero)} lista</b>",
+        f"<b>{escape(' · '.join(aviso.modelos))}</b>",
+    ]
+    r = aviso.recomendada
+    if r is None:
+        texto = aviso.sin_opciones or "sin opciones disponibles"
+        lineas.append(escape(texto[:1].upper() + texto[1:]))
+        if texto == "sin opciones disponibles":
+            lineas.append("Repetir la búsqueda más tarde")
+    else:
+        for nombre in ("total", "ahorro", "viaje", "entrega"):
+            valor = getattr(r, nombre)
+            if valor is not None:
+                _exigir_monto(valor, nombre)
+        donde = "en línea" if r.sucursal is None else escape(r.sucursal)
+        lineas.append(
+            f"Recomendada: {escape(textos.comercio(r.cadena))} {donde}{_SEP}{_monto(r.total)}"
+            f"{_SEP}{escape(textos.etiqueta(r.disponibilidad))}"
+        )
+        if r.ahorro is not None:
+            lineas.append(f"Ahorro frente a la siguiente: {_monto(r.ahorro)}")
+        if r.entrega is not None:
+            if r.viaje is None:
+                lineas.append(f"Aparte: entrega {_monto(r.entrega)} (viaje sin distancia)")
+            else:
+                lineas.append(
+                    f"Aparte: viaje {_monto(r.viaje)} + entrega {_monto(r.entrega)}"
+                    f" = {_monto(r.viaje + r.entrega)}"
+                )
+    lineas.append(_enlace_busqueda(url_tablero, aviso.numero, "Abrir en OIP"))
+    return _con_prefijo(lineas, desarrollo)
+
+
+def mensaje_busqueda_tarde(
+    numero: int, faltan: Sequence[str], *, url_tablero: str, desarrollo: bool = False
+) -> str:
+    """🛑 Búsqueda N sin terminar a la hora: los comercios que faltan y el enlace al parcial."""
+    nombres = ", ".join(escape(textos.comercio(c)) for c in faltan) or textos.AUSENTE
+    lineas = [
+        f"🛑 <b>Búsqueda {int(numero)} sin terminar a la hora</b>",
+        f"Faltan: {nombres}",
+        _enlace_busqueda(url_tablero, numero, "Ver el resultado parcial en OIP"),
+    ]
     return _con_prefijo(lineas, desarrollo)
 
 

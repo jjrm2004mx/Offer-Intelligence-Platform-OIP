@@ -74,6 +74,15 @@
   sale con 2; un secreto o la base que no se pueden usar, con 1 (sin su contenido). No consulta
   comercios: solo responde al Worker.
 
+- ``oip solicitud buscar <id>`` (parte D, CTR-33; T73): otra búsqueda de la solicitud de
+  cliente ``<id>`` (el UUID de ``client_request``) desde ahora; el siguiente ``tick`` de
+  ``oip-ingesta`` la planea. ``oip solicitud estado <número>``: la búsqueda, el estado de cada
+  comercio y sus opciones, en JSON (sin el alias del cliente). Leen ``OIP_CONFIG`` (esquema "4";
+  si no, salen con 2) y conectan como ``oip_ingesta`` (como ``oip adquisicion``).
+- Con la configuración "4", ``oip ingesta servir`` también corre el servicio de búsqueda en
+  cada vuelta (antes del planificador de A: el cliente pasa primero) y ``oip avisos`` manda
+  los 🔎 y 🛑 de las búsquedas (T73). Con "3", nada cambia.
+
 Sin lógica propia: arma las dependencias y llama a la configuración (CMP-04), al cargador
 (CMP-08) y al repositorio (CMP-20). Es el **borde** que lee el reloj: sin ``--instante``, el
 instante de la carga (o el ``loaded_at`` de la configuración) es el del reloj, en UTC
@@ -114,6 +123,7 @@ if TYPE_CHECKING:
     from oip.avisos.telegram import Emisor
     from oip.persistencia.adquisicion import RepositorioAdquisicion
     from oip.persistencia.avisos import RepositorioAvisos
+    from oip.persistencia.busqueda import Busqueda, OpcionGuardada, RepositorioBusqueda
 
 __all__ = ["main"]
 
@@ -124,6 +134,8 @@ FabricaEmisor = Callable[[Configuracion, Path], "Emisor"]
 FabricaAdquisicion = Callable[[Mapping[str, str], Path], "RepositorioAdquisicion"]
 FabricaOperativos = Callable[["RepositorioAvisos"], object]
 FabricaIngesta = Callable[[Mapping[str, str], Path], tuple["RepositorioAdquisicion", Repositorio]]
+FabricaBusqueda = Callable[[Mapping[str, str], Path], "RepositorioBusqueda"]
+FabricaBusquedasAvisos = Callable[["RepositorioAvisos"], object]
 
 _PAUSA_S = 30.0
 _MODOS = ("real", "desarrollo")
@@ -205,6 +217,70 @@ def _operativos_postgres(repo: RepositorioAvisos) -> object:
     return RepositorioAdquisicionPostgres(repo._motor)
 
 
+def _busquedas_postgres(repo: RepositorioAvisos) -> object:
+    """La fuente de los 🔎 y 🛑 de TAB-30 para ``oip-avisos``: el repositorio de la parte D sobre
+    el mismo motor (``oip_avisos`` tiene ``SELECT`` en TAB-30 y TAB-31 y ``UPDATE`` de las dos
+    columnas de aviso; MIG-0011). ``None`` si el repositorio de avisos no es el de PostgreSQL."""
+    from oip.persistencia.avisos import RepositorioAvisosPostgres
+    from oip.persistencia.busqueda import RepositorioBusquedaPostgres
+
+    if not isinstance(repo, RepositorioAvisosPostgres):
+        return None
+    return RepositorioBusquedaPostgres(repo._motor)
+
+
+def _repositorio_busqueda_postgres(
+    entorno: Mapping[str, str], secretos: Path
+) -> RepositorioBusqueda:
+    """``RepositorioBusquedaPostgres`` como ``oip_ingesta`` (MIG-0011), para ``oip solicitud``."""
+    from oip.persistencia.busqueda import RepositorioBusquedaPostgres
+    from oip.persistencia.repositorios import crear_motor, url_de_conexion
+
+    url = url_de_conexion(entorno, secretos / "oip_ingesta_password")
+    return RepositorioBusquedaPostgres(crear_motor(url))
+
+
+def _busqueda_de_ingesta(adquisicion: object, repo: object) -> object:
+    """El repositorio de la parte D de ``oip-ingesta``: sobre el motor de la parte A (PostgreSQL)
+    o sobre la parte A en memoria (pruebas)."""
+    from oip.persistencia.adquisicion import (
+        RepositorioAdquisicionMemoria,
+        RepositorioAdquisicionPostgres,
+    )
+    from oip.persistencia.busqueda import RepositorioBusquedaMemoria, RepositorioBusquedaPostgres
+
+    if isinstance(adquisicion, RepositorioAdquisicionPostgres):
+        return RepositorioBusquedaPostgres(adquisicion._motor)
+    if isinstance(adquisicion, RepositorioAdquisicionMemoria):
+        return RepositorioBusquedaMemoria(adquisicion)
+    raise TypeError("oip-ingesta: repositorio de la parte A desconocido")
+
+
+def _tick_de_ingesta(
+    adquisicion: Callable[[dt.datetime], object], busqueda: Callable[[dt.datetime], object] | None
+) -> Callable[[dt.datetime], None]:
+    """La vuelta de ``oip-ingesta``: primero la búsqueda de cliente (si hay configuración "4") y
+    después el planificador de A; una que falla no detiene a la otra (se registra sin datos)."""
+    import logging
+
+    log = logging.getLogger("oip.ingesta")
+
+    def vuelta(ahora: dt.datetime) -> None:
+        fallo: Exception | None = None
+        for nombre, paso in (("busqueda", busqueda), ("adquisicion", adquisicion)):
+            if paso is None:
+                continue
+            try:
+                paso(ahora)
+            except Exception as error:  # noqa: BLE001 - una parte no detiene a la otra
+                log.warning("oip-ingesta: falló la vuelta de %s (%s)", nombre, type(error).__name__)
+                fallo = error
+        if fallo is not None:
+            raise fallo
+
+    return vuelta
+
+
 def _emisor_telegram(configuracion: Configuracion, secretos: Path) -> Emisor:
     """``EmisorTelegram`` con el token del secreto ``oip_telegram_token`` y el ``chat_id`` de
     ``alerts.telegram`` (DEC-211)."""
@@ -241,6 +317,19 @@ def _id_evaluacion(texto: str) -> UUID:
         return UUID(texto)
     except ValueError:
         raise argparse.ArgumentTypeError("id: el identificador (UUID) de la evaluación") from None
+
+
+def _id_solicitud(texto: str) -> UUID:
+    try:
+        return UUID(texto)
+    except ValueError:
+        raise argparse.ArgumentTypeError("id: el identificador (UUID) de la solicitud") from None
+
+
+def _numero(texto: str) -> int:
+    if not (texto.isascii() and texto.isdigit()) or int(texto) < 1:
+        raise argparse.ArgumentTypeError("se esperaba el número de la búsqueda")
+    return int(texto)
 
 
 def _analizador() -> argparse.ArgumentParser:
@@ -305,6 +394,13 @@ def _analizador() -> argparse.ArgumentParser:
     autorizar.add_argument("comercio")
     autorizar.add_argument("--quien", default=None)
     acciones_adquisicion.add_parser("estado", help="fase, pausas, trabajos y último latido")
+
+    solicitud = comandos.add_parser("solicitud", help="búsqueda por artículo (parte D, CMP-75)")
+    acciones_solicitud = solicitud.add_subparsers(dest="accion", required=True)
+    buscar = acciones_solicitud.add_parser("buscar", help="otra búsqueda de una solicitud")
+    buscar.add_argument("id", type=_id_solicitud)
+    estado_s = acciones_solicitud.add_parser("estado", help="una búsqueda y sus opciones")
+    estado_s.add_argument("numero", type=_numero)
 
     ingesta = comandos.add_parser("ingesta", help="servicio oip-ingesta del Worker (CMP-65)")
     acciones_ingesta = ingesta.add_subparsers(dest="accion", required=True)
@@ -482,6 +578,7 @@ def _avisos(
     dormir: Callable[[float], None],
     vueltas: int | None,
     fabrica_operativos: FabricaOperativos = _operativos_postgres,
+    fabrica_busquedas: FabricaBusquedasAvisos = _busquedas_postgres,
 ) -> int:
     """``oip avisos correr|tick|prueba`` y ``oip viaje reconsultar`` (CTR-22)."""
     from oip.avisos.servicio import ErrorDeVuelta, Servicio, mensaje_de_prueba
@@ -510,8 +607,11 @@ def _avisos(
         print(f"oip: {error}", file=errores)  # sin el token, la URL ni la contraseña
         return 1
     operativos = fabrica_operativos(repo) if envia else None
+    # T73: los 🔎 y 🛑 de las búsquedas solo con la configuración "4" (con "3" no hay TAB-30).
+    con_busqueda = envia and configuracion.client_search is not None
+    busquedas = fabrica_busquedas(repo) if con_busqueda else None
     servicio = Servicio(
-        repo.base,  # type: ignore[attr-defined]
+        repo.base,
         repo,
         configuracion,
         emisor,  # type: ignore[arg-type]
@@ -522,6 +622,7 @@ def _avisos(
         desde=ajustes["desde"],  # type: ignore[arg-type]
         firma=firma,
         operativos=operativos,  # type: ignore[arg-type]
+        busquedas=busquedas,  # type: ignore[arg-type]
     )
     try:
         if argumentos.comando == "viaje":
@@ -615,7 +716,7 @@ def _bot(
         botones = None
         if firma is not None:
             servicio = Servicio(
-                repo.base,  # type: ignore[attr-defined]
+                repo.base,
                 repo,
                 configuracion,
                 _SinEmisor(),  # type: ignore[arg-type]
@@ -662,6 +763,8 @@ def main(
     operativos: FabricaOperativos = _operativos_postgres,
     usuario: Callable[[], str] = getpass.getuser,
     repositorios_ingesta: FabricaIngesta = _repositorios_ingesta_postgres,
+    repositorio_busqueda: FabricaBusqueda = _repositorio_busqueda_postgres,
+    busquedas: FabricaBusquedasAvisos = _busquedas_postgres,
 ) -> int:
     """Corre un comando de ``oip``. ``repositorio`` y ``reloj`` se pueden cambiar (pruebas)."""
     fijar_log_de_psycopg()
@@ -699,6 +802,7 @@ def main(
             dormir,
             vueltas,
             operativos,
+            busquedas,
         )
     if argumentos.comando == "ingesta":
         return _ingesta(
@@ -708,6 +812,16 @@ def main(
             errores,
             secretos,
             repositorios_ingesta,
+        )
+    if argumentos.comando == "solicitud":
+        return _solicitud(
+            argumentos,
+            os.environ if entorno is None else entorno,
+            reloj,
+            salida,
+            errores,
+            secretos,
+            repositorio_busqueda,
         )
     if argumentos.comando == "adquisicion":
         return _adquisicion(
@@ -850,6 +964,94 @@ def _adquisicion(
             cerrar()
 
 
+def _json_busqueda(b: Busqueda, opciones: Sequence[OpcionGuardada]) -> dict[str, object]:
+    """``oip solicitud estado`` en JSON: montos como texto, sin el alias del cliente."""
+    return {
+        "number": b.numero,
+        "clientRequestId": str(b.solicitud),
+        "items": list(b.items),
+        "state": b.estado.value,
+        "startedAt": _iso(b.iniciada_en),
+        "finishedAt": _iso(b.terminada_en),
+        "outcome": None if b.resultado is None else b.resultado.value,
+        "retailers": {
+            c: {"state": e.value, "text": e.texto} for c, e in (b.comercios or {}).items()
+        },
+        "options": [
+            {
+                "position": o.posicion,
+                "group": o.grupo.value,
+                "recommended": o.recomendada,
+                "retailer": o.comercio,
+                "storeCode": o.sucursal,
+                "total": str(o.total),
+                "availability": o.disponibilidad,
+                "reason": o.motivo,
+            }
+            for o in opciones
+        ],
+    }
+
+
+def _solicitud(
+    argumentos: argparse.Namespace,
+    entorno: Mapping[str, str],
+    reloj: Reloj,
+    salida: TextIO,
+    errores: TextIO,
+    secretos: Path,
+    fabrica: FabricaBusqueda,
+) -> int:
+    """``oip solicitud buscar|estado`` (CTR-33)."""
+    from oip.busqueda.servicio import ServicioBusqueda
+    from oip.persistencia.repositorios import ErrorDeConexion
+
+    ruta = (entorno.get("OIP_CONFIG") or "").strip()
+    if not ruta:
+        print("oip: falta la variable de entorno OIP_CONFIG", file=errores)
+        return 2
+    try:
+        configuracion = cargar_configuracion(Path(ruta)).contenido
+    except ErrorConfiguracion:
+        print("oip: configuración inválida", file=errores)
+        return 1
+    except OSError:
+        print(f"oip: no se pudo leer la configuración ({Path(ruta).name})", file=errores)
+        return 1
+    if configuracion.client_search is None or configuracion.acquisition is None:
+        print(
+            'oip: la búsqueda por artículo necesita schemaVersion "4" (client_search)', file=errores
+        )
+        return 2
+    try:
+        repo = fabrica(entorno, secretos)
+    except ErrorDeConexion as error:
+        print(f"oip: {error}", file=errores)  # sin la URL ni la contraseña
+        return 1
+    servicio = ServicioBusqueda(repo, None, None, configuracion)
+    try:
+        if argumentos.accion == "buscar":
+            numero = servicio.buscar(argumentos.id, reloj())
+            if numero is None:
+                print("oip: no hay una solicitud con ese id", file=errores)
+                return 1
+            print(json.dumps({"number": numero, "state": "BUSCANDO"}), file=salida)
+            return 0
+        leido = servicio.estado(argumentos.numero)
+        if leido is None:
+            print(f"oip: no hay una búsqueda {argumentos.numero}", file=errores)
+            return 1
+        print(json.dumps(_json_busqueda(*leido), ensure_ascii=False), file=salida)
+        return 0
+    except ErrorRepositorio as error:
+        print(f"oip: {error}", file=errores)
+        return 1
+    finally:
+        cerrar = getattr(repo, "cerrar_conexiones", None)
+        if callable(cerrar):
+            cerrar()
+
+
 _VARIABLES_INGESTA = ("OIP_INGESTA_HOST", "OIP_INGESTA_PUERTO", "OIP_INGESTA_TICK_S")
 
 
@@ -908,7 +1110,18 @@ def _ingesta(
         return 1
     servicio = ServicioAdquisicion(adquisicion, configuracion)
     recepcion = RecepcionIngesta(servicio, adquisicion, repo, configuracion)
-    app = crear_app(recepcion, token, reloj, tick=servicio.tick, cada_s=float(tick_texto))
+    busqueda = None
+    if configuracion.client_search is not None:  # T73: solo con la configuración "4"
+        from oip.busqueda.servicio import ServicioBusqueda
+
+        busqueda = ServicioBusqueda(
+            _busqueda_de_ingesta(adquisicion, repo),  # type: ignore[arg-type]
+            adquisicion,
+            repo,
+            configuracion,
+        ).tick
+    tick = _tick_de_ingesta(servicio.tick, busqueda)
+    app = crear_app(recepcion, token, reloj, tick=tick, cada_s=float(tick_texto))
     del token
     try:
         servir(app, host, int(puerto_texto))

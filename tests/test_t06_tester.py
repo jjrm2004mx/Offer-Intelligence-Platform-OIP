@@ -52,6 +52,7 @@ from oip.evaluacion.contexto import (
 from oip.persistencia import tablas
 from oip.persistencia.adquisicion import tablas as tablas_adquisicion
 from oip.persistencia.avisos import tablas as tablas_avisos
+from oip.persistencia.busqueda import tablas as tablas_busqueda
 from oip.persistencia.repositorios import (
     VARIABLE_URL,
     CapturaNueva,
@@ -112,6 +113,7 @@ def _limpiar(motor) -> None:
             *tablas.metadata.tables,
             *tablas_avisos.metadata.tables,
             *tablas_adquisicion.metadata.tables,
+            *tablas_busqueda.metadata.tables,
             "alembic_version",
         ]
     )
@@ -978,7 +980,11 @@ def test_head_coincide_con_el_modelo_vigente(motor):
             isinstance(d, tuple)
             and d[0] in ("remove_table", "remove_index")
             and getattr(d[1], "table", d[1]).name
-            in {*tablas_avisos.metadata.tables, *tablas_adquisicion.metadata.tables}
+            in {
+                *tablas_avisos.metadata.tables,
+                *tablas_adquisicion.metadata.tables,
+                *tablas_busqueda.metadata.tables,
+            }
         )
     ]
     assert diferencias == []

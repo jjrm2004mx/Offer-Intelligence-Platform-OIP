@@ -20,6 +20,10 @@ propia función:
    Worker caído, identidad no autorizada) arma un mensaje ``OPERATIVO`` (TAB-13) con el mismo
    ``id`` que el aviso, lo liga y lo envía; los reintentos van con los del paso 3. Sin
    ``operativos`` (la fuente de TAB-24) el paso no hace nada.
+8. **Búsquedas** (parte D, T73): por cada búsqueda de cliente que pasó a ``PARCIAL`` (🛑 sin
+   terminar a la hora, una sola vez) o a ``LISTA`` (🔎 con la recomendada) arma un mensaje
+   ``OPERATIVO`` (no cuenta en la ventana) con un ``id`` fijo por búsqueda y aviso, lo envía y
+   marca TAB-30. Sin ``busquedas`` (la fuente de TAB-30) el paso no hace nada.
 
 Sin reglas propias: cada regla sale de ``oip.viajes``, ``oip.registros`` y ``oip.avisos``; aquí
 solo se arman sus entradas y se guarda lo que devuelven. El instante de la vuelta es ``ahora``
@@ -41,7 +45,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
 from oip.avisos.botones import FirmaBotones
@@ -54,15 +58,19 @@ from oip.avisos.decision import (
 )
 from oip.avisos.mensajes import (
     PREFIJO_DESARROLLO,
+    AvisoBusquedaLista,
     AvisoOperativo,
     AvisoTienda,
     LineaAgrupado,
     LineaResumen,
     MensajeInmediato,
+    RecomendadaBusqueda,
     Resumen,
     SucursalMensaje,
     ViajeMensaje,
     mensaje_agrupado,
+    mensaje_busqueda_lista,
+    mensaje_busqueda_tarde,
     mensaje_inmediato,
     mensaje_operativo,
     mensaje_resumen,
@@ -71,7 +79,8 @@ from oip.avisos.mensajes import (
 )
 from oip.avisos.telegram import Boton, Botones, Emisor
 from oip.avisos.ventana import AvisoEnVentana, Lugar, Ventana
-from oip.catalogos import Confianza, ModoCompra, Nivel
+from oip.busqueda.modelos import EstadoComercio
+from oip.catalogos import Confianza, EstadoDisponibilidad, ModoCompra, Nivel
 from oip.configuracion import Configuracion, ConfiguracionVersionada
 from oip.evaluacion.contexto import EvaluacionCanal, RegistroEvaluacion
 from oip.lectura.formato import Momento
@@ -88,6 +97,7 @@ from oip.persistencia.avisos.protocolo import (
     TipoAvisoDeTienda,
     ViajeGuardado,
 )
+from oip.persistencia.busqueda.protocolo import AvisoBusqueda, TipoAvisoBusqueda
 from oip.registros.historial import conteo_precios_distintos, precios_distintos
 from oip.viajes.confianza import confianza_del_viaje
 from oip.viajes.costos import SucursalViaje, zona
@@ -100,6 +110,7 @@ __all__ = [
     "ResultadoTick",
     "Servicio",
     "exigir_configuracion_de_avisos",
+    "id_aviso_busqueda",
     "mensaje_de_prueba",
 ]
 
@@ -171,6 +182,23 @@ class FuenteAvisosOperativos(Protocol):
     def marcar_aviso(self, id_: UUID, aviso: UUID) -> bool: ...
 
 
+class FuenteAvisosBusqueda(Protocol):
+    """Lo que ``oip-avisos`` lee y marca de TAB-30 (``RepositorioBusqueda``; T73)."""
+
+    def avisos_pendientes(self) -> tuple[AvisoBusqueda, ...]: ...
+
+    def marcar_aviso(self, numero: int, tipo: TipoAvisoBusqueda, ahora: dt.datetime) -> bool: ...
+
+
+#: Espacio de los ``id`` de los mensajes de una búsqueda: el mismo aviso, el mismo ``id``.
+_ESPACIO_BUSQUEDA = UUID("8f2b0c3e-3d1a-5e8b-9c47-0d73a1b2c3d4")
+
+
+def id_aviso_busqueda(numero: int, tipo: TipoAvisoBusqueda) -> UUID:
+    """El ``id`` del mensaje (TAB-13) del aviso ``tipo`` de la búsqueda ``numero``."""
+    return uuid5(_ESPACIO_BUSQUEDA, f"busqueda:{int(numero)}:{TipoAvisoBusqueda(tipo).value}")
+
+
 @dataclass
 class _Cuenta:
     decisiones: int = 0
@@ -229,6 +257,7 @@ class Servicio:
         nuevo_id: Callable[[], UUID] = uuid4,
         firma: FirmaBotones | None = None,
         operativos: FuenteAvisosOperativos | None = None,
+        busquedas: FuenteAvisosBusqueda | None = None,
     ) -> None:
         contenido = (
             configuracion.contenido
@@ -246,6 +275,7 @@ class Servicio:
             raise TypeError("firma: se esperaba un FirmaBotones")
         self._firma = firma
         self._operativos = operativos
+        self._busquedas = busquedas
         self._b = repositorio_b
         self._avisos = repositorio_avisos
         self._config = contenido
@@ -286,6 +316,7 @@ class Servicio:
             ("resumen", lambda: self._resumen(ahora, cuenta)),
             ("tiendas", lambda: self._tiendas(ahora, cuenta)),
             ("operativos", lambda: self._avisos_operativos(ahora, cuenta)),
+            ("busquedas", lambda: self._avisos_busqueda(ahora, cuenta)),
         )
         # Un paso que falla no detiene a los demás (los reintentos y el resumen siguen); se
         # registra sin datos y la vuelta termina con ErrorDeVuelta.
@@ -1011,6 +1042,55 @@ class Servicio:
             silencio_min=None if acquisition is None else acquisition.worker_silence_minutes,
             motivo=aviso.motivo,
         )
+
+    # --- Paso 8: búsquedas 🔎 y 🛑 (parte D, T73) -------------------------------------------
+
+    def _avisos_busqueda(self, ahora: dt.datetime, cuenta: _Cuenta) -> None:
+        """Cada aviso de búsqueda pendiente se vuelve un mensaje ``OPERATIVO`` con un ``id``
+        fijo: si una vuelta se cae entre guardar el mensaje y marcar TAB-30, la siguiente lo
+        encuentra y solo marca (no lo duplica)."""
+        if self._busquedas is None:
+            return
+        for pendiente in self._busquedas.avisos_pendientes():
+            busqueda = pendiente.busqueda
+            if busqueda.terminada_en is not None and busqueda.terminada_en > ahora:
+                continue
+            id_ = id_aviso_busqueda(busqueda.numero, pendiente.tipo)
+            if self._avisos.leer_aviso(id_) is not None:
+                self._busquedas.marcar_aviso(busqueda.numero, pendiente.tipo, ahora)
+                continue
+            cuerpo = self._cuerpo_busqueda(pendiente)
+            aviso = Aviso(id_, ClaseAviso.OPERATIVO, ahora, cuerpo=cuerpo)
+            self._avisos.guardar_aviso(aviso)
+            self._busquedas.marcar_aviso(busqueda.numero, pendiente.tipo, ahora)
+            self._enviar_fuera_de_ventana(aviso, ahora, cuenta, solo_si_toca=False)
+
+    def _cuerpo_busqueda(self, pendiente: AvisoBusqueda) -> str:
+        busqueda = pendiente.busqueda
+        if pendiente.tipo is TipoAvisoBusqueda.TARDE:
+            faltan = [
+                c
+                for c, e in sorted((busqueda.comercios or {}).items())
+                if e is EstadoComercio.PENDIENTE
+            ]
+            return mensaje_busqueda_tarde(
+                busqueda.numero, faltan, url_tablero=self._url, desarrollo=self._desarrollo
+            )
+        o = pendiente.recomendada
+        recomendada = None
+        if o is not None:
+            recomendada = RecomendadaBusqueda(
+                cadena=o.cadena,
+                sucursal=o.sucursal,
+                total=o.total,
+                disponibilidad=EstadoDisponibilidad(o.disponibilidad),
+                ahorro=o.ahorro,
+                viaje=o.viaje,
+                entrega=o.entrega,
+            )
+        sin_opciones = None if busqueda.resultado is None else busqueda.resultado.texto
+        modelo = AvisoBusquedaLista(busqueda.numero, busqueda.items, recomendada, sin_opciones)
+        return mensaje_busqueda_lista(modelo, url_tablero=self._url, desarrollo=self._desarrollo)
 
     # --- Re-consulta antes de salir (CTR-22) --------------------------------------------
 

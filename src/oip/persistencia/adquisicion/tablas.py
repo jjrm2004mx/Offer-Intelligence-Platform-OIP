@@ -28,6 +28,7 @@ Reglas:
 from __future__ import annotations
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Column,
@@ -55,6 +56,8 @@ from oip.persistencia.adquisicion.protocolo import ClaseAvisoAdquisicion
 from oip.persistencia.tablas import CONVENCION_NOMBRES, ID, MONTO, TEXTOS, TIEMPO, _en, _tabla
 
 __all__ = [
+    "CHECKS_0011",
+    "COLUMNAS_0011",
     "MODOS_BITACORA",
     "TABLAS",
     "TABLAS_0010",
@@ -92,6 +95,10 @@ crawl_job = _tabla(
     Column("deadline_at", TIEMPO),
     Column("created_at", TIEMPO, nullable=False),
     Column("category", Text),  # T77: la category de OIP de un TRACK por SerpApi
+    # MIG-0011 (parte D, T73): la búsqueda de cliente (TAB-30, sin FOREIGN KEY: la parte D
+    # se baja sin tocar la cola) y el GTIN o modelo que busca el REQUEST.
+    Column("search_id", BigInteger),
+    Column("query", Text),
     _en("kind", TipoTrabajo),
     _en("state", EstadoTrabajo),
     _en("category", Categoria),
@@ -105,6 +112,10 @@ crawl_job = _tabla(
     CheckConstraint(
         f"state <> '{EstadoTrabajo.REINTENTO.value}' OR next_attempt_at IS NOT NULL",
         name="reintento_con_instante",
+    ),
+    CheckConstraint("(search_id IS NULL) = (query IS NULL)", name="busqueda_con_consulta"),
+    CheckConstraint(
+        f"search_id IS NULL OR kind = '{TipoTrabajo.REQUEST.value}'", name="busqueda_solo_request"
     ),
     md=metadata,
 )
@@ -314,3 +325,10 @@ TABLAS = (
 )
 #: TAB-28 y TAB-29 (MIG-0010), en el orden en que se crean.
 TABLAS_0010 = ("discovery_page", "discovered_item")
+#: Columnas y ``CHECK`` de TAB-21 que agrega ``0011_busqueda`` (parte D, T73).
+COLUMNAS_0011 = ("search_id", "query")
+CHECKS_0011 = (
+    "ck_crawl_job_busqueda_con_consulta",
+    "ck_crawl_job_busqueda_solo_request",
+    "ck_crawl_job_query_no_vacio",
+)

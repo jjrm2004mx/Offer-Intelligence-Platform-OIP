@@ -93,6 +93,7 @@ __all__ = [
     "dias_del_contexto",
     "evaluar_carga",
     "evaluar_observacion",
+    "oferta_completa",
     "recalcular",
     "reevaluar_carga",
     "reevaluar_por_observacion",
@@ -244,6 +245,17 @@ def _oferta_completa(
         }
     )
     return dataclasses.replace(oferta, observacion=observacion, gtins_producto=gtins)
+
+
+def oferta_completa(
+    repositorio: Repositorio, observacion: ObservacionRegistrada
+) -> ObservacionRegistrada:
+    """La observación guardada con ``brand``, ``model`` y ``gtin`` de su producto (DEC-290),
+    como ``_oferta_completa``. La usa la búsqueda por artículo (T73) para comparar por GTIN o
+    modelo lo leído de la base. Una observación sin producto vuelve igual."""
+    if observacion.id_producto is None:
+        return observacion
+    return _oferta_completa(repositorio, observacion)
 
 
 def _contexto_de_la_oferta(

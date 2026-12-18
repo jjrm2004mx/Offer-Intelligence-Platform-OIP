@@ -97,6 +97,8 @@ class Trabajo:
     tomado_en: datetime | None = None  # solo TOMADO (T65)
     plazo: datetime | None = None  # solo TOMADO: después, el barrido lo re-encola (T65)
     categoria: str | None = None  # category de OIP del TRACK por SerpApi (T77)
+    busqueda: int | None = None  # solo REQUEST: la búsqueda de cliente (TAB-30; T73)
+    consulta: str | None = None  # solo REQUEST: el GTIN o el modelo que se busca (T73)
 
     @property
     def prioridad(self) -> int:
@@ -349,7 +351,16 @@ def planificar(
             and t.tipo is TipoTrabajo.TRACK
             and _dia_local(t.creado_en, cfg) == hoy
         ]
-        cupo = externo.daily_cap - len(de_hoy)
+        # El tope del servicio externo es uno para el seguimiento y las búsquedas de cliente
+        # (parte D, T73): los REQUEST de hoy también lo gastan.
+        pedidos_cliente = sum(
+            1
+            for t in trabajos
+            if t.comercio == comercio
+            and t.tipo is TipoTrabajo.REQUEST
+            and _dia_local(t.creado_en, cfg) == hoy
+        )
+        cupo = externo.daily_cap - len(de_hoy) - pedidos_cliente
         for candidato in _candidatos_externos(
             comercio,
             externo.store_codes,

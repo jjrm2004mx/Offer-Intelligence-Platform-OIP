@@ -57,7 +57,7 @@ from oip.evaluacion.descuento import (
 from oip.evaluacion.identificacion import confianza_disponibilidad
 from oip.viajes.costos import SucursalViaje, costo_viaje
 
-__all__ = ["armar_opciones", "tasa_impuesto_pct"]
+__all__ = ["armar_opciones", "coincidencia", "tasa_impuesto_pct"]
 
 _CIEN = Decimal(100)
 _CERO = Decimal(0)
@@ -89,6 +89,12 @@ def _coincidencia(observacion: Observacion, items: Sequence[Item]) -> tuple[Item
     ):
         return None
     return (None,)
+
+
+def coincidencia(observacion: Observacion, items: Sequence[Item]) -> tuple[Item | None] | None:
+    """El paso 1 del motor (``_coincidencia``) para el servicio de búsqueda (T73): ``(item,)``
+    por GTIN o modelo, ``(None,)`` si solo podría ser por nombre, ``None`` si es otro."""
+    return _coincidencia(observacion, items)
 
 
 def _clave_producto(dato: DatoBusqueda) -> str:

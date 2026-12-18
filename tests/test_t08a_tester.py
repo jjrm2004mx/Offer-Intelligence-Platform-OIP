@@ -52,6 +52,7 @@ from oip.evaluacion.contexto import ObservacionRegistrada
 from oip.persistencia import tablas
 from oip.persistencia.adquisicion import tablas as tablas_adquisicion
 from oip.persistencia.avisos import tablas as tablas_avisos
+from oip.persistencia.busqueda import tablas as tablas_busqueda
 from oip.persistencia.repositorios import (
     CapturaNueva,
     Carga,
@@ -636,6 +637,7 @@ def _limpiar(motor) -> None:
             *tablas.metadata.tables,
             *tablas_avisos.metadata.tables,
             *tablas_adquisicion.metadata.tables,
+            *tablas_busqueda.metadata.tables,
             "alembic_version",
         ]
     )
@@ -845,7 +847,7 @@ def test_la_0004_va_despues_de_la_0003_y_es_la_cabeza():
     revision = guion.get_revision(_0004)
     assert revision is not None
     assert revision.down_revision == _0003
-    assert guion.get_heads() == ["0010_descubiertos"]
+    assert guion.get_heads() == ["0011_busqueda"]
 
 
 def _escala_price_usd(motor) -> tuple[Any, Any, str]:

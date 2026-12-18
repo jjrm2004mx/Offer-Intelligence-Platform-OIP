@@ -41,8 +41,8 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - **Pruebas:** `tests/test_t73_*.py`; batería del repositorio en memoria y PostgreSQL.
 - **Depende de:** T72; T65 y T66 de la parte A. **Estimación:** 16 h.
 
-- [ ] 73.1 MIG-0011 y `RepositorioBusqueda` (memoria y PostgreSQL)
-- [ ] 73.2 Servicio (disparo, planear, cierre, re-armado) y avisos 🔎 y 🛑 con D7 y D8 en verde
+- [x] 73.1 MIG-0011 y `RepositorioBusqueda` (memoria y PostgreSQL)
+- [x] 73.2 Servicio (disparo, planear, cierre, re-armado) y avisos 🔎 y 🛑 con D7 y D8 en verde
 
 ## 74. T74 — Tablero: Solicitudes, CSV y API
 
