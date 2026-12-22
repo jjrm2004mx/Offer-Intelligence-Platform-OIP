@@ -12,7 +12,9 @@ y en PostgreSQL. Reglas (design.md §3 y §9; DEC-248, DEC-349 10):
   de ``acquisition`` responde ``IDENTIDAD`` (409) y deja el aviso 🛑 (A6 b).
 - **Tomar** (``POST /v1/trabajos/tomar``): ``ServicioAdquisicion.tomar`` (pausas, horario y tope
   de la fase 1, prioridad y latido vigente); el trabajo sale con los campos de CTR-24 y el
-  ``accessMode`` del comercio en la configuración (``null`` si no lo tiene).
+  ``accessMode`` del comercio en la configuración (``null`` si no lo tiene). Desde CTR-24 v1.1
+  (T75) lleva ``query`` (el GTIN o modelo de un ``REQUEST``; si no, ``null``) y ``stores`` (las
+  tiendas de un ``REQUEST``; si no, ``[]``). Un Worker v1 los ignora.
 - **Resultados** (``POST /v1/resultados``): el trabajo tiene que existir (si no, 404). Solo un
   trabajo ``TOMADO`` (o ``PENDIENTE``, si el barrido lo re-encoló antes de que llegara el
   resultado) recibe un resultado nuevo; en otro estado (``REINTENTO``, ``HECHO``, ``FALLIDO``)
@@ -70,6 +72,7 @@ from oip.adquisicion.tipos import (
     TipoTrabajo,
     a_utc,
 )
+from oip.busqueda.servicio import tiendas_del_pedido
 from oip.configuracion import Configuracion, ModoAcceso
 from oip.entradas._archivos import CAMPO_TIPO, Renglon
 from oip.entradas.cargador import cargar_renglones, clave_idempotencia
@@ -284,6 +287,8 @@ class RecepcionIngesta:
                     "brands": None,
                     "categories": [t.objetivo],
                 }
+        es_pedido = t.tipo is TipoTrabajo.REQUEST
+        con_tiendas = es_pedido and self._cfg.client_search is not None
         return {
             "crawlJobId": t.id,
             "kind": t.tipo.value,
@@ -293,6 +298,8 @@ class RecepcionIngesta:
             "prefilter": prefiltro,
             "deadlineAt": _iso(t.plazo),
             "accessMode": None if modo is None else ModoAcceso(modo).value,
+            "query": (t.consulta or t.objetivo) if es_pedido else None,
+            "stores": list(tiendas_del_pedido(t.comercio, self._cfg)) if con_tiendas else [],
         }
 
     # --- Resultados ---------------------------------------------------------------------

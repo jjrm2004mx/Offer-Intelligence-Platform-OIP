@@ -25,14 +25,16 @@ Reglas de este servicio (precisiones de T73 para G4):
   cupo en el tope del día → "no consultado (tope diario)"; si no, se consulta. Fuera del horario
   de la fase 1 no es un estado: los trabajos esperan y la hora sigue contando (D8 b).
 - **Tope:** con un servicio externo (``tracking.sources``, SerpApi de Home Depot) el tope es su
-  ``daily_cap`` y lo gastan juntos los ``TRACK`` y los ``REQUEST`` de hoy; si no alcanza para
+  ``daily_cap`` y lo gastan juntos los ``TRACK`` y los ``REQUEST`` de hoy (cada ``REQUEST``,
+  una búsqueda por tienda y una más si es un GTIN; T75); si no alcanza para
   todos los modelos de la búsqueda, el comercio sale "tope diario" (no se pide la mitad). Sin
   servicio externo, en la fase 1, el de ``phase1.daily_cap`` con las consultas de hoy.
 - **Caché de 1 h** (``client_search.max_age_minutes``): un modelo no se pide a un comercio si ya
   hay una observación suya de ese comercio con ``extractedAt`` de **menos** de 60 min **en
   línea** y en **cada** tienda elegida (Zonas 1 y 2, hasta 5 por cercanía a la garita). Si
   falta alguna, se pide un ``REQUEST`` (uno por comercio y modelo; ``store_code`` vacío: las
-  tiendas salen de la configuración, CTR-24 v1.1 en T75).
+  tiendas salen de la configuración al tomar el trabajo, ``stores`` de CTR-24 v1.1). Con un
+  servicio externo, las tiendas son las de su ``store_codes`` (T75).
 - **Datos de la lista:** las observaciones de los modelos de la solicitud (por GTIN o modelo
   normalizado) con ``extractedAt`` desde ``started_at − 60 min``, más todo lo que entregaron los
   trabajos de la búsqueda (las candidatas del buscador, aunque solo coincidan por nombre).
@@ -49,7 +51,12 @@ from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from oip.adquisicion.pausas import Pausa, en_pausa
-from oip.adquisicion.planificador import Trabajo, via_api
+from oip.adquisicion.planificador import (
+    Trabajo,
+    busquedas_externas,
+    tiendas_externas,
+    via_api,
+)
 from oip.adquisicion.tipos import EstadoTrabajo, TipoTrabajo, a_utc
 from oip.busqueda.modelos import DatoBusqueda, EstadoComercio, Item, item_de
 from oip.busqueda.opciones import armar_opciones, coincidencia
@@ -74,6 +81,7 @@ __all__ = [
     "estado_al_armar",
     "planear",
     "tiendas_de",
+    "tiendas_del_pedido",
 ]
 
 _ABIERTOS = frozenset({EstadoTrabajo.PENDIENTE, EstadoTrabajo.TOMADO, EstadoTrabajo.REINTENTO})
@@ -104,6 +112,12 @@ def tiendas_de(comercio: str, cfg: Configuracion) -> tuple[str, ...]:
     ]
     candidatas.sort()
     return tuple(c for _, c in candidatas[: busqueda.max_stores_per_retailer])
+
+
+def tiendas_del_pedido(comercio: str, cfg: Configuracion) -> tuple[str, ...]:
+    """Las tiendas de un ``REQUEST`` (``stores`` de CTR-24 v1.1): con un servicio externo, las
+    suyas (``tiendas_externas``); si no, ``tiendas_de``."""
+    return tiendas_externas(comercio, cfg) if via_api(comercio, cfg) else tiendas_de(comercio, cfg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,9 +161,9 @@ def planear(
     cfg: Configuracion,
 ) -> Plan:
     """El plan de una búsqueda a ``ahora`` (ver el docstring del módulo). ``consultas_hoy`` son
-    las consultas del día por comercio (bitácora de A) y ``pedidos_hoy`` los ``TRACK`` y
-    ``REQUEST`` creados hoy por comercio (el tope de un servicio externo). ``recientes``: las
-    observaciones de los artículos de la solicitud, de cualquier antigüedad."""
+    las consultas del día por comercio (bitácora de A) y ``pedidos_hoy`` lo que gastan los
+    ``TRACK`` y ``REQUEST`` creados hoy por comercio (el tope de un servicio externo).
+    ``recientes``: las observaciones de los artículos de la solicitud, de cualquier antigüedad."""
     busqueda = _busqueda(cfg)
     adquisicion = cfg.acquisition
     if adquisicion is None:  # pragma: no cover - _busqueda ya lo exige
@@ -169,10 +183,11 @@ def planear(
         if en_pausa(pausas.get(comercio, ()), ahora):
             comercios[comercio] = EstadoComercio.EN_PAUSA
             continue
-        tiendas = tiendas_de(comercio, cfg)
+        tiendas = tiendas_del_pedido(comercio, cfg)
         faltan = [i for i in items if not _cubierto(comercio, i, tiendas, recientes, desde)]
         if comercio in externos and via_api(comercio, cfg):
-            sin_cupo = pedidos_hoy.get(comercio, 0) + len(faltan) > externos[comercio].daily_cap
+            costo = sum(busquedas_externas(i.texto, tiendas) for i in faltan)
+            sin_cupo = pedidos_hoy.get(comercio, 0) + costo > externos[comercio].daily_cap
         elif adquisicion.phase == 1:
             sin_cupo = bool(faltan) and consultas_hoy.get(comercio, 0) >= tope_fase1
         else:
@@ -274,8 +289,14 @@ class ServicioBusqueda:
         }
         pedidos: dict[str, int] = {}
         for t in self._a.trabajos_creados_desde(inicio):  # type: ignore[attr-defined]
-            if t.tipo in (TipoTrabajo.TRACK, TipoTrabajo.REQUEST):
-                pedidos[t.comercio] = pedidos.get(t.comercio, 0) + 1
+            if t.tipo is TipoTrabajo.TRACK:
+                costo = 1
+            elif t.tipo is TipoTrabajo.REQUEST:
+                tiendas = tiendas_externas(t.comercio, self._cfg)
+                costo = busquedas_externas(t.consulta or t.objetivo, tiendas)
+            else:
+                continue
+            pedidos[t.comercio] = pedidos.get(t.comercio, 0) + costo
         return consultas, pedidos
 
     def _de_los_articulos(

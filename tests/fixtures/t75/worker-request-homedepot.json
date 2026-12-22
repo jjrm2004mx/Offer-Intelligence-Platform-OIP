@@ -1,0 +1,196 @@
+[
+  {
+    "recordType": "observation",
+    "schemaVersion": "3.1",
+    "retailerCode": "homedepot",
+    "storeCode": null,
+    "productUrl": "https://www.homedepot.com/p/100000001",
+    "title": "Taladro sintético ZX200A",
+    "brand": "Marca Uno",
+    "model": "ZX200A",
+    "gtin": null,
+    "category": "tools",
+    "price": {
+      "current": "449.00",
+      "was": "749.00",
+      "currency": "USD"
+    },
+    "seller": "comercio",
+    "condition": "new",
+    "availability": {
+      "state": "in_stock_confirmed",
+      "scope": "online"
+    },
+    "isClearance": false,
+    "purchaseMode": "envio",
+    "extractedAt": "2026-12-22T18:00:01+00:00",
+    "extractionMethod": "serpapi:home_depot",
+    "blocked": false,
+    "evidence": {
+      "departamento": "Tools"
+    },
+    "shipping": {
+      "toMeCost": "0.00"
+    }
+  },
+  {
+    "recordType": "observation",
+    "schemaVersion": "3.1",
+    "retailerCode": "homedepot",
+    "storeCode": "1034",
+    "productUrl": "https://www.homedepot.com/p/100000001",
+    "title": "Taladro sintético ZX200A",
+    "brand": "Marca Uno",
+    "model": "ZX200A",
+    "gtin": null,
+    "category": "tools",
+    "price": {
+      "current": "449.00",
+      "was": "749.00",
+      "currency": "USD"
+    },
+    "seller": "comercio",
+    "condition": "new",
+    "availability": {
+      "state": "in_stock",
+      "quantity": 33,
+      "scope": "store"
+    },
+    "isClearance": false,
+    "purchaseMode": "tienda",
+    "extractedAt": "2026-12-22T18:00:01+00:00",
+    "extractionMethod": "serpapi:home_depot",
+    "blocked": false,
+    "evidence": {
+      "departamento": "Tools"
+    }
+  },
+  {
+    "recordType": "observation",
+    "schemaVersion": "3.1",
+    "retailerCode": "homedepot",
+    "storeCode": null,
+    "productUrl": "https://www.homedepot.com/p/100000011",
+    "title": "Taladro sintético ZX100",
+    "brand": "Marca Uno",
+    "model": "ZX100",
+    "gtin": null,
+    "category": "tools",
+    "price": {
+      "current": "99.00",
+      "was": null,
+      "currency": "USD"
+    },
+    "seller": "comercio",
+    "condition": "new",
+    "availability": {
+      "state": "in_stock_confirmed",
+      "scope": "online"
+    },
+    "isClearance": false,
+    "purchaseMode": "envio",
+    "extractedAt": "2026-12-22T18:00:01+00:00",
+    "extractionMethod": "serpapi:home_depot",
+    "blocked": false,
+    "evidence": {
+      "departamento": "Tools"
+    },
+    "shipping": {
+      "toMeCost": "0.00"
+    }
+  },
+  {
+    "recordType": "observation",
+    "schemaVersion": "3.1",
+    "retailerCode": "homedepot",
+    "storeCode": "1034",
+    "productUrl": "https://www.homedepot.com/p/100000011",
+    "title": "Taladro sintético ZX100",
+    "brand": "Marca Uno",
+    "model": "ZX100",
+    "gtin": null,
+    "category": "tools",
+    "price": {
+      "current": "99.00",
+      "was": null,
+      "currency": "USD"
+    },
+    "seller": "comercio",
+    "condition": "new",
+    "availability": {
+      "state": "in_stock",
+      "quantity": 4,
+      "scope": "store"
+    },
+    "isClearance": false,
+    "purchaseMode": "tienda",
+    "extractedAt": "2026-12-22T18:00:01+00:00",
+    "extractionMethod": "serpapi:home_depot",
+    "blocked": false,
+    "evidence": {
+      "departamento": "Tools"
+    }
+  },
+  {
+    "recordType": "observation",
+    "schemaVersion": "3.1",
+    "retailerCode": "homedepot",
+    "storeCode": null,
+    "productUrl": "https://www.homedepot.com/p/100000012",
+    "title": "Taladro sintético ZX150",
+    "brand": "Marca Uno",
+    "model": "ZX150",
+    "gtin": null,
+    "category": "tools",
+    "price": {
+      "current": "119.50",
+      "was": "159.00",
+      "currency": "USD"
+    },
+    "seller": "comercio",
+    "condition": "new",
+    "availability": {
+      "state": "in_stock",
+      "scope": "online"
+    },
+    "isClearance": true,
+    "purchaseMode": "envio",
+    "extractedAt": "2026-12-22T18:00:01+00:00",
+    "extractionMethod": "serpapi:home_depot",
+    "blocked": false,
+    "evidence": {
+      "departamento": "Tools"
+    }
+  },
+  {
+    "recordType": "observation",
+    "schemaVersion": "3.1",
+    "retailerCode": "homedepot",
+    "storeCode": "1034",
+    "productUrl": "https://www.homedepot.com/p/100000012",
+    "title": "Taladro sintético ZX150",
+    "brand": "Marca Uno",
+    "model": "ZX150",
+    "gtin": null,
+    "category": "tools",
+    "price": {
+      "current": "119.50",
+      "was": "159.00",
+      "currency": "USD"
+    },
+    "seller": "comercio",
+    "condition": "new",
+    "availability": {
+      "state": "unconfirmed",
+      "scope": "store"
+    },
+    "isClearance": true,
+    "purchaseMode": "tienda",
+    "extractedAt": "2026-12-22T18:00:01+00:00",
+    "extractionMethod": "serpapi:home_depot",
+    "blocked": false,
+    "evidence": {
+      "departamento": "Tools"
+    }
+  }
+]

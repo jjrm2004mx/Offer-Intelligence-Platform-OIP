@@ -86,6 +86,17 @@ Estados del resultado: con opciones disponibles → lista normal; sin disponible
 - **Límites**: los trabajos de cliente usan el limitador, el horario y el tope diario de la fase 1 sin excepción (DEC-351 10). Fuera de horario esperan; la hora sigue contando (D8 b).
 - **Prioridad** (D7): la da la cola de A (`priority` de `REQUEST`); el planificador de D solo crea los trabajos.
 
+**Ajustes de T75 (2026-12-22):** con la consulta directa en espera (DEC-355), CMP-80 no es un spider: es `consulta/serpapi.py` del Worker (extiende CMP-83). Es una elección de implementación que Jesús puede cambiar; no es una DEC.
+
+- **Buscador:** `engine=home_depot` con `q` = `query` y `store_id`; una respuesta trae modelo, precio, envío y piezas en la tienda, así que cada tienda cuesta **1 búsqueda** (y no una por candidata). El buscador no trae el UPC: con un GTIN se pide además la ficha de la primera candidata (**+1**).
+- **Tiendas:** `stores` = las `store_codes` de `tracking.sources` (hoy `1034`, Otay Mesa), hasta `max_stores_per_retailer` y sin las que PAR-03 ponga fuera de las Zonas 1 y 2. Los comercios sin servicio externo siguen con las de PAR-03.
+- **Tope de 8 al día:** Core y Worker cuentan las búsquedas reales de cada `REQUEST` (tiendas + 1 si es GTIN), junto con los `TRACK`. Los reintentos por `API_ERROR` (hasta 3) gastan el presupuesto del Worker, igual que en un `TRACK`.
+- **Candidatas:** hasta 3, en el orden del buscador; las del modelo exacto pasan delante para que el recorte no las deje fuera. La coincidencia la decide el Core.
+- **En línea:** `in_stock_confirmed` solo con envío gratis (`toMeCost` 0.00). Si el envío es de pago, con mínimo o programado, SerpApi no dice el costo: va `in_stock`, sin confirmar, y la opción no se recomienda con un total incompleto. **Tienda:** solo cuentan las piezas con `distance` 0; con otra distancia son de una tienda cercana y sale `unconfirmed`.
+- **`category`:** un `REQUEST` no la trae; sale del primer nivel de la taxonomía de Home Depot (tabla en `parametros.toml` del Worker) y, si no hay, `home_kitchen`.
+- **Sin comprobar hasta T76:** que el buscador encuentre por UPC, y qué responde SerpApi si Home Depot lleva un modelo exacto directo a su ficha. Las muestras guardadas son de búsquedas por palabra.
+- **Amazon de cliente (CMP-81):** sin fuente (T70); sigue "no consultado (sin adquisición)".
+
 ### 5. Modelo de datos (MIG-0011; CTR-31)
 
 | Tabla | Qué guarda | Columnas clave |

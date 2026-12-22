@@ -65,8 +65,9 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - **Pruebas:** sitio sintético local en 127.0.0.1.
 - **Depende de:** T69 y T70 de la parte A. **Estimación:** 12 h.
 
-- [ ] 75.1 CTR-24 v1.1 en el Core y el Worker
-- [ ] 75.2 Modo `REQUEST` de Home Depot y `AMAZON` de cliente
+- [x] 75.1 CTR-24 v1.1 en el Core y el Worker
+- [x] 75.2 Modo `REQUEST` de Home Depot, por SerpApi (design.md §4, "Ajustes de T75")
+- [ ] 75.3 `AMAZON` de cliente (CMP-81): espera una fuente de datos de Amazon (T70); mientras, "no consultado (sin adquisición)"
 
 ## 76. T76 — Punta a punta en Rocky y la PC de Jesús
 
