@@ -371,11 +371,12 @@ def _config_serpapi(**cambios: Any):
 def test_home_depot_por_serpapi_comparte_el_tope_de_8_con_el_seguimiento():
     cfg = _config_serpapi()
     dos = _solicitud_de(items=[GTIN, MODELO])
-    plan = planear(dos, {}, {}, {"homedepot": 6}, [], T, cfg)
+    # El GTIN gasta 2 búsquedas (buscador y ficha) y el modelo 1 (T75).
+    plan = planear(dos, {}, {}, {"homedepot": 5}, [], T, cfg)
     assert plan.comercios["homedepot"] is EstadoComercio.PENDIENTE
     assert [c for c, _ in plan.pedidos].count("homedepot") == 2
-    # 7 de hoy + 2 modelos > 8: no se pide la mitad, sale "tope diario".
-    plan = planear(dos, {}, {}, {"homedepot": 7}, [], T, cfg)
+    # 6 de hoy + 3 > 8: no se pide la mitad, sale "tope diario".
+    plan = planear(dos, {}, {}, {"homedepot": 6}, [], T, cfg)
     assert plan.comercios["homedepot"] is EstadoComercio.TOPE_DIARIO
     # Fuera del horario de la fase 1 SerpApi sí se planea (no sale de la IP de casa).
     noche = dt.datetime(2026, 12, 16, 23, 0, tzinfo=TIJUANA)
@@ -415,8 +416,8 @@ def test_el_planificador_de_a_cuenta_los_request_de_hoy_en_el_tope_de_serpapi():
         nuevos = planificar(catalogo, trabajos, {}, T, cfg, consultas_hoy={})
         return [n for n in nuevos if n.tipo is TipoTrabajo.TRACK]
 
-    assert seguimientos(pedidos) == []
-    assert len(seguimientos(pedidos[:7])) == 1
+    assert seguimientos(pedidos[:4]) == []  # 4 GTIN = 8 búsquedas (T75)
+    assert len(seguimientos(pedidos[:3])) == 1
 
 
 def test_estado_al_armar_de_un_comercio_consultado():

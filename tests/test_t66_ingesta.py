@@ -275,6 +275,8 @@ def test_tomar_devuelve_el_trabajo_de_ctr24(ing):
         "prefilter": None,
         "deadlineAt": "2026-12-16T18:30:00Z",  # 10:00 Tijuana + worker_silence_minutes (30)
         "accessMode": "browser",
+        "query": None,  # CTR-24 v1.1 (T75): solo REQUEST
+        "stores": [],
     }
     assert ing.adq.leer_trabajo(id_).estado is EstadoTrabajo.TOMADO
     # ya tomado: no se vuelve a dar

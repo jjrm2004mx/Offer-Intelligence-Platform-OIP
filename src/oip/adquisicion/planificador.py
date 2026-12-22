@@ -51,6 +51,8 @@ from oip.adquisicion.cache import Proposito, vigente
 from oip.adquisicion.pausas import Consulta, Pausa, en_pausa
 from oip.adquisicion.tipos import EstadoTrabajo, TipoTrabajo, a_utc
 from oip.configuracion import Adquisicion, Configuracion, ModoAcceso
+from oip.entradas.contrato import gtin_valido
+from oip.viajes.costos import zona
 
 __all__ = [
     "PRIORIDAD",
@@ -211,6 +213,35 @@ def via_api(comercio: str, cfg: Configuracion) -> bool:
     )
 
 
+def tiendas_externas(comercio: str, cfg: Configuracion) -> tuple[str, ...]:
+    """Las tiendas de un ``REQUEST`` que resuelve un servicio externo (T75): las
+    ``store_codes`` de ``tracking.sources``, hasta ``client_search.max_stores_per_retailer``,
+    sin las que PAR-03 pone fuera de ``client_search.zones`` (RN-011 v2 §4.6). Cada tienda
+    cuesta una búsqueda, por eso no son todas las de PAR-03."""
+    busqueda = cfg.client_search
+    if busqueda is None or not via_api(comercio, cfg):
+        return ()
+
+    def fuera(codigo: str) -> bool:
+        datos = cfg.stores.get(codigo)
+        return (
+            datos is not None
+            and datos.garita_km is not None
+            and cfg.trips is not None
+            and zona(datos.garita_km, cfg.trips) not in busqueda.zones
+        )
+
+    codigos = _adquisicion(cfg).tracking.sources[comercio].store_codes  # type: ignore[index]
+    return tuple(c for c in codigos if not fuera(c))[: busqueda.max_stores_per_retailer]
+
+
+def busquedas_externas(consulta: str, tiendas: Sequence[str]) -> int:
+    """Cuántas búsquedas del servicio externo gasta un ``REQUEST`` en el Worker (T75; CTR-24
+    v1.1): una por tienda (una sin tiendas) y otra si ``consulta`` es un GTIN, porque el
+    buscador no trae el UPC y hay que pedir la ficha."""
+    return max(1, len(tiendas)) + (1 if gtin_valido(consulta) else 0)
+
+
 def puede_consultar(
     comercio: str,
     pausas: Mapping[str, Sequence[Pausa]],
@@ -352,9 +383,10 @@ def planificar(
             and _dia_local(t.creado_en, cfg) == hoy
         ]
         # El tope del servicio externo es uno para el seguimiento y las búsquedas de cliente
-        # (parte D, T73): los REQUEST de hoy también lo gastan.
+        # (parte D, T73): los REQUEST de hoy también lo gastan, con las búsquedas de cada uno.
+        tiendas_cliente = tiendas_externas(comercio, cfg)
         pedidos_cliente = sum(
-            1
+            busquedas_externas(t.consulta or t.objetivo, tiendas_cliente)
             for t in trabajos
             if t.comercio == comercio
             and t.tipo is TipoTrabajo.REQUEST
