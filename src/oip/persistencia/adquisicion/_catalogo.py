@@ -21,6 +21,7 @@ from uuid import UUID
 
 from oip.adquisicion.planificador import (
     Catalogo,
+    DatosFicha,
     DescubiertoPendiente,
     ProductoConfirmado,
     PublicacionSeguida,
@@ -28,7 +29,7 @@ from oip.adquisicion.planificador import (
 from oip.adquisicion.tipos import EstadoTrabajo, TipoTrabajo, descuento_anunciado
 from oip.catalogos import Identificacion
 
-__all__ = ["armar", "pendientes"]
+__all__ = ["armar", "ficha", "pendientes"]
 
 
 def pendientes(
@@ -109,3 +110,32 @@ def armar(
         ProductoConfirmado(str(p), ultima_ficha.get(p)) for p in sorted(confirmados, key=str)
     )
     return Catalogo(publicaciones=seguidas, productos=productos, descubiertos=descubiertos)
+
+
+def ficha(
+    producto: Mapping[str, Any],
+    identificadores: Iterable[Mapping[str, Any]],
+    publicaciones: Iterable[Mapping[str, Any]],
+    precios: Iterable[Mapping[str, Any]],
+    comercio: str,
+    metodo: str,
+) -> DatosFicha:
+    """``datos_ficha`` de ``producto`` con sus ``product_identifier``, sus ``listing`` y sus
+    ``price_observation`` (o su última de cada publicación, categoría y ``extraction_method``)."""
+    propias = {f["id"]: f["canonical_url"] for f in publicaciones if f["retailer_code"] == comercio}
+    # El desempate por texto da lo mismo en memoria y en PostgreSQL.
+    orden = sorted(precios, key=lambda f: (f["observed_at"], str(f["listing_id"]), f["category"]))
+    de_ficha = [f for f in orden if f["listing_id"] in propias]
+    externas = [f for f in de_ficha if (f["extraction_method"] or "").startswith(metodo)]
+    categoria = producto["category"]
+    if categoria is None and orden:
+        categoria = orden[-1]["category"]
+    return DatosFicha(
+        producto=str(producto["id"]),
+        gtins=tuple(sorted(f["value"] for f in identificadores if f["kind"] == "gtin")),
+        marca=producto["brand"],
+        modelo=producto["model"],
+        categoria=categoria,
+        url=propias[de_ficha[-1]["listing_id"]] if de_ficha else None,
+        ultima_externa=externas[-1]["observed_at"] if externas else None,
+    )

@@ -95,7 +95,7 @@ Todos los valores son iniciales y configurables.
 
 ## 10. Limitaciones
 - El ranking indica popularidad relativa, no unidades vendidas (DEC-128).
-- Sin Keepa, la tendencia necesita que OIP acumule sus propias observaciones; los primeros 30 días no hay advertencia de baja.
+- La tendencia necesita 30 días de observaciones. Con Keepa (DEC-359) el historial llega con la primera lectura; sin él, los primeros 30 días no hay advertencia de baja.
 
 ## 11. ¿Qué pasa si…?
 | Situación | Qué hace el sistema |

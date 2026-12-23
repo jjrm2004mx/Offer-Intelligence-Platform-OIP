@@ -244,11 +244,15 @@ class ServicioAdquisicion:
             pausas = self._pausas()
 
         consultas_hoy = self._consultas_hoy(ahora)
+        # Los de hoy (topes y descubrimiento) y los del plazo de la ficha de Amazon (T70).
+        desde = min(
+            self._inicio_del_dia(ahora), ahora - dt.timedelta(hours=self._acq.amazon.every_hours)
+        )
         existentes = {
             t.id: t
             for t in (
                 *self._repo.trabajos_abiertos(),
-                *self._repo.trabajos_creados_desde(self._inicio_del_dia(ahora)),
+                *self._repo.trabajos_creados_desde(desde),
             )
         }
         nuevos = planificar(

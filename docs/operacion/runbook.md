@@ -6,7 +6,8 @@ Jesús (Rocky Linux 10.2 + Podman rootless) con la parte B** del REQ-2026-0001 (
 `req-2026-0001-b-evaluacion`). El VPS (`oip-worker`) tiene su propio runbook en su repo; el
 servicio HTTP de la parte C (`oip-web`) se despliega en §1.12, el servicio de avisos por Telegram
 (`oip-avisos`) en §1.13, el bot (`oip-bot`) en §1.14 y la ingesta del Worker de la parte A
-(`oip-ingesta`) en §1.16. La búsqueda por artículo de la parte D (T76) no agrega servicios: §1.17.
+(`oip-ingesta`) en §1.16. La búsqueda por artículo de la parte D (T76) no agrega servicios: §1.17. La ficha de Amazon por
+Keepa (T70), tampoco: §1.18.
 
 Reglas que valen para todos los comandos de este documento:
 
@@ -1504,6 +1505,56 @@ podman exec oip-db psql -U oip -d oip -At -c "SELECT kind, state, count(*) FROM 
 servicios detenidos: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade
 0010_descubiertos` (borra las búsquedas, sus opciones y sus `REQUEST`; las solicitudes de
 `client_request` se quedan), la imagen anterior (§1.10) y arrancar los servicios.
+
+### 1.18 Ficha de Amazon por Keepa (parte A; T70)
+
+No agrega contenedores, puertos, secretos en Rocky ni migraciones: Keepa lo llama el Worker en la
+PC de Jesús, y su llave vive allá. **Ningún comando de esta sección consulta comercios ni Keepa.**
+
+**1. Instalar.** Primero la imagen (§1.5; sin migración nueva) y después la configuración: una
+imagen anterior no lee `acquisition.amazon.source`. Con Amazon en `active: false` nada cambia.
+
+```bash
+cd ~/oip-pruebas
+cp config/*.yaml ~/oip/config/
+deploy/oip-contenedor.sh oip config cargar /app/config/oip-config.yaml   # "created": true
+systemctl --user restart oip-ingesta oip-avisos oip-web
+```
+
+**2. Encender Amazon (G5, solo Jesús).** Con Keepa contratado, el Worker actualizado y su llave en
+la PC (runbook del Worker): un PR de configuración que en `retailers.amazon` ponga `active: true`,
+`terms_reviewed_on: <fecha>` y `access_mode: api`, con `version` nueva, y se carga como en el paso
+1. La primera vuelta crea un `AMAZON` por producto confirmado. Comprobación:
+
+```bash
+cd ~/oip-pruebas
+podman exec oip-db psql -U oip -d oip -c "SELECT extraction_method, count(*),
+  count(DISTINCT product_id) AS productos, max(observed_at) FROM price_observation
+  WHERE extraction_method LIKE 'keepa:%' GROUP BY 1"
+```
+
+**3. Cancelar Keepa: borrar sus datos en 60 días.** Lo piden los términos de Keepa. En este orden:
+
+1. PR de configuración con `retailers.amazon` en `active: false`; se carga como en el paso 1. El
+   Worker deja de pedir fichas.
+2. En la PC, borrar la llave y las respuestas guardadas (runbook del Worker).
+3. En Rocky, contar, detener la ingesta, borrar y comprobar:
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh oip keepa borrar                 # "done": false; solo cuenta
+systemctl --user stop oip-ingesta
+deploy/oip-contenedor.sh oip keepa borrar --confirmar     # "done": true
+systemctl --user start oip-ingesta
+deploy/oip-contenedor.sh oip keepa borrar                 # todo en 0
+```
+
+4. Los respaldos de `~/oip/respaldos/` hechos con Amazon encendido también traen esos datos: antes
+   de los 60 días se hace un respaldo nuevo, se prueba (§1.10) y se borran los anteriores que los
+   tengan. Es la única excepción a §1.2 para los respaldos, y la hace Jesús.
+
+Las evaluaciones se conservan (los términos dejan guardar los análisis como registro interno).
+`oip evaluacion recalcular` ya no coincide en las que usaron datos de Keepa.
 
 ## 2. Trampas conocidas
 

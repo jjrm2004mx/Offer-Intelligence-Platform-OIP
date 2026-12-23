@@ -20,7 +20,12 @@ from uuid import UUID
 from sqlalchemy import Table
 
 from oip.adquisicion.pausas import Consulta, Pausa
-from oip.adquisicion.planificador import Catalogo, DescubiertoPendiente, Trabajo
+from oip.adquisicion.planificador import (
+    Catalogo,
+    DatosFicha,
+    DescubiertoPendiente,
+    Trabajo,
+)
 from oip.adquisicion.reintentos import SiguienteIntento
 from oip.adquisicion.tipos import MODOS_SIN_TASA, EstadoTrabajo, hubo_consulta
 from oip.catalogos import Resultado as ResultadoEvaluacion
@@ -416,4 +421,25 @@ class RepositorioAdquisicionMemoria:
             categorias=categorias,
             abiertas=abiertas,
             descubiertos=self.descubiertos_pendientes(),
+        )
+
+    def datos_ficha(self, producto: UUID, comercio: str, metodo: str) -> DatosFicha | None:
+        exigir_tipo(producto, UUID, "producto")
+        exigir_tipo(comercio, str, "comercio")
+        exigir_tipo(metodo, str, "metodo")
+        b = self._base
+        fila = next((f for f in b.filas(tablas_b.product) if f["id"] == producto), None)
+        if fila is None:
+            return None
+
+        def suyas(tabla: Table) -> list[Fila]:
+            return [f for f in b.filas(tabla) if f["product_id"] == producto]
+
+        return _catalogo.ficha(
+            fila,
+            suyas(tablas_b.product_identifier),
+            suyas(tablas_b.listing),
+            suyas(tablas_b.price_observation),
+            comercio,
+            metodo,
         )

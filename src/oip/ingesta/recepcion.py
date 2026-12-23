@@ -14,7 +14,10 @@ y en PostgreSQL. Reglas (design.md §3 y §9; DEC-248, DEC-349 10):
   de la fase 1, prioridad y latido vigente); el trabajo sale con los campos de CTR-24 y el
   ``accessMode`` del comercio en la configuración (``null`` si no lo tiene). Desde CTR-24 v1.1
   (T75) lleva ``query`` (el GTIN o modelo de un ``REQUEST``; si no, ``null``) y ``stores`` (las
-  tiendas de un ``REQUEST``; si no, ``[]``). Un Worker v1 los ignora.
+  tiendas de un ``REQUEST``; si no, ``[]``). Un Worker v1 los ignora. Desde CTR-24 v1.2 (T70),
+  un ``AMAZON`` lleva ``product`` (códigos de barras, marca, modelo, ``category`` y la URL de su
+  ficha si ya se conoce) y ``historyDays`` (los días de historial que faltan); en los demás,
+  ``null``.
 - **Resultados** (``POST /v1/resultados``): el trabajo tiene que existir (si no, 404). Solo un
   trabajo ``TOMADO`` (o ``PENDIENTE``, si el barrido lo re-encoló antes de que llegara el
   resultado) recibe un resultado nuevo; en otro estado (``REINTENTO``, ``HECHO``, ``FALLIDO``)
@@ -61,7 +64,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
-from oip.adquisicion.planificador import Trabajo
+from oip.adquisicion.planificador import Trabajo, dias_de_historial
 from oip.adquisicion.servicio import ServicioAdquisicion, url_del_comercio
 from oip.adquisicion.tipos import (
     CODIGOS_SIN_CONSULTA,
@@ -287,6 +290,7 @@ class RecepcionIngesta:
                     "brands": None,
                     "categories": [t.objetivo],
                 }
+        ficha, dias = self._ficha(t) if t.tipo is TipoTrabajo.AMAZON else (None, None)
         es_pedido = t.tipo is TipoTrabajo.REQUEST
         con_tiendas = es_pedido and self._cfg.client_search is not None
         return {
@@ -300,7 +304,34 @@ class RecepcionIngesta:
             "accessMode": None if modo is None else ModoAcceso(modo).value,
             "query": (t.consulta or t.objetivo) if es_pedido else None,
             "stores": list(tiendas_del_pedido(t.comercio, self._cfg)) if con_tiendas else [],
+            "product": ficha,
+            "historyDays": dias,
         }
+
+    def _ficha(self, t: Trabajo) -> tuple[dict[str, Any] | None, int | None]:
+        """``product`` e ``historyDays`` de un ``AMAZON`` (CTR-24 v1.2; T70)."""
+        fuente = self._cfg.acquisition.amazon.source  # type: ignore[union-attr]
+        try:
+            producto = UUID(t.objetivo)
+        except ValueError:
+            return None, None
+        metodo = "" if fuente is None else f"{fuente.via}:"
+        datos = self._adq.datos_ficha(producto, t.comercio, metodo)
+        if datos is None:
+            return None, None
+        dominios = self._cfg.retailers[t.comercio].domains
+        conocida = datos.url is not None and url_del_comercio(datos.url, dominios)
+        ahora = t.tomado_en or t.creado_en
+        return (
+            {
+                "gtins": list(datos.gtins),
+                "brand": datos.marca,
+                "model": datos.modelo,
+                "category": datos.categoria,
+                "listingUrl": datos.url if conocida else None,
+            },
+            dias_de_historial(datos.ultima_externa, ahora, self._cfg),
+        )
 
     # --- Resultados ---------------------------------------------------------------------
 

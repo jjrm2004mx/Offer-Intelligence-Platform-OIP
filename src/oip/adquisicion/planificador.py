@@ -8,7 +8,9 @@
   más, nunca con caché vigente. Por comercio se siguen como mucho ``tracking.max_listings``
   publicaciones (300, DEC-349 punto 12): las primeras en el orden del catálogo.
 - ``AMAZON``: cada producto con identificación confirmada sin ficha en
-  ``acquisition.amazon.every_hours`` (6 h), en el comercio con ``amazon_listing``.
+  ``acquisition.amazon.every_hours`` (6 h), en el comercio con ``amazon_listing``. Un producto
+  al que ya se le creó un ``AMAZON`` en ese mismo plazo espera: sin coincidencia, o con un dato
+  viejo del servicio externo, no hay ficha nueva y sin esto se pediría en cada vuelta (T70).
 - ``RECHECK`` y ``REQUEST`` no se planifican: los piden las partes C y D.
 
 **Esquema mixto (DEC-355, design.md §13.5; T77):**
@@ -58,6 +60,7 @@ from oip.viajes.costos import zona
 __all__ = [
     "PRIORIDAD",
     "Catalogo",
+    "DatosFicha",
     "DescubiertoPendiente",
     "ProductoConfirmado",
     "PublicacionSeguida",
@@ -65,6 +68,7 @@ __all__ = [
     "TrabajoNuevo",
     "consultas_del_dia",
     "dentro_de_horario",
+    "dias_de_historial",
     "elegir",
     "planificar",
     "puede_consultar",
@@ -157,6 +161,21 @@ class ProductoConfirmado:
 
 
 @dataclass(frozen=True, slots=True)
+class DatosFicha:
+    """Lo que el Worker necesita para encontrar la ficha de Amazon de un producto (CTR-24 v1.2;
+    T70): sus códigos de barras, marca, modelo y ``category``, la URL de la ficha ya conocida y
+    el instante de su última observación leída por ese servicio externo."""
+
+    producto: str
+    gtins: tuple[str, ...] = ()
+    marca: str | None = None
+    modelo: str | None = None
+    categoria: str | None = None
+    url: str | None = None
+    ultima_externa: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Catalogo:
     """Lo que se sigue: publicaciones (en orden de seguimiento) y productos confirmados."""
 
@@ -203,15 +222,31 @@ def consultas_del_dia(consultas: Iterable[Consulta], ahora: datetime, cfg: Confi
 
 
 def via_api(comercio: str, cfg: Configuracion) -> bool:
-    """``True`` si ``comercio`` se sigue por un servicio externo (``tracking.sources``) con
-    ``access_mode: api``: sus consultas no salen de la IP de casa hacia el comercio (DEC-355)."""
+    """``True`` si ``comercio`` se lee por un servicio externo (``tracking.sources`` o, la ficha
+    de Amazon, ``amazon.source``) con ``access_mode: api``: sus consultas no salen de la IP de
+    casa hacia el comercio (DEC-355, DEC-359)."""
     adquisicion = _adquisicion(cfg)
     datos = cfg.retailers.get(comercio)
-    return (
-        datos is not None
-        and datos.access_mode is ModoAcceso.API
-        and comercio in (adquisicion.tracking.sources or {})
-    )
+    if datos is None or datos.access_mode is not ModoAcceso.API:
+        return False
+    if datos.amazon_listing:
+        return adquisicion.amazon.source is not None
+    return comercio in (adquisicion.tracking.sources or {})
+
+
+def dias_de_historial(
+    ultima_externa: datetime | None, ahora: datetime, cfg: Configuracion
+) -> int | None:
+    """Cuántos días de historial se piden con la ficha de un producto (DEC-359; T70): los de
+    ``amazon.source.history_days`` si nunca se leyó por ese servicio; si la última lectura es de
+    antier o antes, los días que faltan (el Worker estuvo apagado); si no, ``None``."""
+    fuente = _adquisicion(cfg).amazon.source
+    if fuente is None or fuente.history_days is None:
+        return None
+    if ultima_externa is None:
+        return fuente.history_days
+    faltan = (_dia_local(ahora, cfg) - _dia_local(ultima_externa, cfg)).days
+    return min(faltan, fuente.history_days) if faltan >= 2 else None
 
 
 def tiendas_externas(comercio: str, cfg: Configuracion) -> tuple[str, ...]:
@@ -220,7 +255,8 @@ def tiendas_externas(comercio: str, cfg: Configuracion) -> tuple[str, ...]:
     sin las que PAR-03 pone fuera de ``client_search.zones`` (RN-011 v2 §4.6). Cada tienda
     cuesta una búsqueda, por eso no son todas las de PAR-03."""
     busqueda = cfg.client_search
-    if busqueda is None or not via_api(comercio, cfg):
+    externo = (_adquisicion(cfg).tracking.sources or {}).get(comercio)
+    if busqueda is None or externo is None or not via_api(comercio, cfg):
         return ()
 
     def fuera(codigo: str) -> bool:
@@ -232,7 +268,7 @@ def tiendas_externas(comercio: str, cfg: Configuracion) -> tuple[str, ...]:
             and zona(datos.garita_km, cfg.trips) not in busqueda.zones
         )
 
-    codigos = _adquisicion(cfg).tracking.sources[comercio].store_codes  # type: ignore[index]
+    codigos = externo.store_codes
     return tuple(c for c in codigos if not fuera(c))[: busqueda.max_stores_per_retailer]
 
 
@@ -322,7 +358,9 @@ def planificar(
     *,
     consultas_hoy: Mapping[str, int],
 ) -> list[TrabajoNuevo]:
-    """Los trabajos nuevos a ``ahora``, de mayor a menor prioridad y sin repetidos."""
+    """Los trabajos nuevos a ``ahora``, de mayor a menor prioridad y sin repetidos.
+    ``trabajos`` son los abiertos y los creados desde el inicio del día o en el plazo de la
+    ficha de Amazon (``amazon.every_hours``), lo que sea antes."""
     adquisicion = _adquisicion(cfg)
     ahora = a_utc(ahora, "ahora")
     abiertos = {
@@ -411,10 +449,18 @@ def planificar(
             cupo -= len(nuevos) - antes
 
     fichas = [c for c, datos in cfg.retailers.items() if datos.amazon_listing]
+    plazo_ficha = timedelta(hours=adquisicion.amazon.every_hours)
+    pedidas = {
+        (t.comercio, t.objetivo)
+        for t in trabajos
+        if t.tipo is TipoTrabajo.AMAZON and ahora - a_utc(t.creado_en, "creado_en") < plazo_ficha
+    }
     for comercio in fichas:
         if not disponible(comercio):
             continue
         for producto in catalogo.productos:
+            if (comercio, producto.producto) in pedidas:
+                continue
             if _toca(producto.ultima_ficha, adquisicion.amazon.every_hours, ahora, adquisicion):
                 agregar(TrabajoNuevo(comercio, TipoTrabajo.AMAZON, producto.producto))
 

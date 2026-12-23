@@ -40,7 +40,7 @@
 
 | Documento | Qué define | Quién lo cambia | Cuándo |
 |---|---|---|---|
-| **Arquitectura** (`docs/arquitectura/`) | Stack (Python/FastAPI, Scrapy, Playwright, PostgreSQL/Timescale, Keepa —diferido, DEC-124—, Telegram), despliegue (Rocky + Podman Quadlets), protección de la IP de casa (`oip-egress`), los 4 repos base, los ADR | Jesús + Claude; lo revisa `oip-arquitecto` | Cuando una RN o un diseño contradice un ADR. **Vigente: v2.2** (2026-11-17; la v2.0 del 2026-11-16 consolidó el texto y lo alineó con las RN v2 y con DEC-123 a DEC-190; el historial, por enlaces permanentes, DEC-191) |
+| **Arquitectura** (`docs/arquitectura/`) | Stack (Python/FastAPI, Scrapy, Playwright, PostgreSQL/Timescale, Keepa —ficha de Amazon, DEC-359—, Telegram), despliegue (Rocky + Podman Quadlets), protección de la IP de casa (`oip-egress`), los 4 repos base, los ADR | Jesús + Claude; lo revisa `oip-arquitecto` | Cuando una RN o un diseño contradice un ADR. **Vigente: v2.2** (2026-11-17; la v2.0 del 2026-11-16 consolidó el texto y lo alineó con las RN v2 y con DEC-123 a DEC-190; el historial, por enlaces permanentes, DEC-191) |
 | **Reglas de negocio** (`docs/negocio/reglas/`) | Cómo se calcula el margen, qué es un descuento falso, niveles, etc. | Jesús + experto | Después de cada sesión con el experto |
 
 **Prioridad:** en reglas de negocio mandan las RN. En decisiones técnicas manda la arquitectura.
@@ -236,7 +236,7 @@ RN-003 (v2) ──► REQ-2026-0001 (#2) ──► [INSPECCIÓN] (#3) ──► 
 | 3. Arranque técnico | **Etapa 3 mínima hecha (2026-11-17, EXT-001):** los 5 agentes (PR #18), OpenSpec 2.1.0, `CLAUDE.md`, `src/` y `tests/`, `pyproject.toml` (pytest y ruff), hook de commits, gates de GitHub Actions y reglas `deny` (DEC-192 a DEC-196). Pendiente para la Etapa 3 completa: gitleaks y umbral de cobertura, comandos `/oip:*`, `deploy/` y separación Core / Worker (DEC-173, antes de la primera línea del Worker) |
 | 4–6 | No iniciado. Siguiente: **análisis de la parte B** con `oip-analista` y `oip-disenador` (G3, DEC-229), con el criterio de DEC-228: un cambio de OpenSpec con cinco capacidades y tareas de 4 a 8 h |
 | Tablero | GitHub Project "OIP" creado (Requerimiento → Inspección → Análisis → Desarrollo → Hecho) |
-| Infraestructura | Vercel ✅ · VPS por contratar (2 vCPU / 4 GB para arrancar, DEC-127) · Keepa diferido (DEC-124) |
+| Infraestructura | Vercel ✅ · VPS por contratar (2 vCPU / 4 GB para arrancar, DEC-127) · Keepa por contratar (DEC-359) |
 
 ---
 

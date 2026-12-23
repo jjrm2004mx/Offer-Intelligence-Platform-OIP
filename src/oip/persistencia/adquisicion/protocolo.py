@@ -36,7 +36,12 @@ from uuid import UUID
 
 if TYPE_CHECKING:
     from oip.adquisicion.pausas import Consulta, Pausa
-    from oip.adquisicion.planificador import Catalogo, DescubiertoPendiente, Trabajo
+    from oip.adquisicion.planificador import (
+        Catalogo,
+        DatosFicha,
+        DescubiertoPendiente,
+        Trabajo,
+    )
     from oip.adquisicion.reintentos import SiguienteIntento
     from oip.adquisicion.tipos import Resultado
     from oip.configuracion import ModoAcceso
@@ -301,4 +306,12 @@ class RepositorioAdquisicion(Protocol):
         producto y si tiene una oportunidad abierta a ``ahora`` (T77), y cada producto con una
         observación ``confirmed`` (por ``id``) con el de su última ficha de Amazon. Nada
         posterior a ``ahora``."""
+        ...
+
+    def datos_ficha(self, producto: UUID, comercio: str, metodo: str) -> DatosFicha | None:
+        """Lo que se manda al Worker para leer la ficha de ``producto`` en ``comercio`` (T70):
+        sus GTIN, marca, modelo y ``category`` (sin ella, la de su última observación), la URL
+        de su publicación en ``comercio`` con la observación más reciente y el instante de su
+        última observación en ``comercio`` cuyo ``extraction_method`` empieza con ``metodo``.
+        ``None`` si el producto no existe."""
         ...

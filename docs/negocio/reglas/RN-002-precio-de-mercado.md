@@ -5,13 +5,15 @@ id: RN-002
 titulo: Referencias de precio y precio de venta en Amazon
 grupo: común (referencias) · amazon (precio de venta)
 estado: EN_REVISION
-version: 2
-fecha: 2026-11-16
+version: 3
+fecha: 2026-12-22
 responsable: Jesús
 revisor_negocio: Experto en negocios internacionales
 depende_de: [RN-013]
 ```
 
+> **Qué cambió en la v3 (2026-12-22):** los datos de **Amazon** (precio del botón de compra, vendedores, lugar en ventas e historial) salen del servicio **Keepa**, y **su historial cuenta como historial propio de OIP** (DEC-359, decisión de Jesús). No cambia ninguna fórmula ni umbral: siguen siendo 60 días, 5 observaciones en 3 días y la mediana. La v2 queda en el historial del repo.
+>
 > **Qué cambió en la v2 (2026-11-16):** se separan **cuatro referencias de precio** (DEC-129) y dos de ellas se usan para cosas distintas: el **precio habitual** mide el descuento y el **precio de mercado hoy** mide la competitividad (DEC-147). La fuente es el **historial propio de OIP** más la comparación entre comercios; Keepa queda diferido (DEC-123, DEC-124). El precio de venta en Amazon es el **del botón de compra** y, sin oferta hoy, el **histórico** (RN-002 · P4, P5). Un comercio mucho más barato que Amazon **baja la calificación** (RN-002 · P3). La v1 queda en el historial: [RN-002 v1](https://github.com/jjrm2004mx/Offer-Intelligence-Platform-OIP/blob/1c1d4e04d5e5e2401dbb565782bf11061d8813f7/docs/negocio/reglas/RN-002-precio-de-mercado.md).
 
 ## 1. ¿Qué queremos lograr?
@@ -34,7 +36,7 @@ Hay cuatro precios que se parecen pero dicen cosas distintas:
 - El **precio sugerido del fabricante (MSRP)**: lo que el fabricante dice que debería costar.
 - El **precio tachado** del comercio ("antes $199"): lo que la tienda dice que costaba.
 - El **precio de mercado hoy**: lo más barato que un comprador consigue hoy en otros comercios.
-- El **precio habitual**: lo que el producto cuesta normalmente, según lo que OIP ha visto durante 60 días.
+- El **precio habitual**: lo que el producto cuesta normalmente, según lo que OIP ha visto durante 60 días (en Amazon, también lo que registró Keepa: un dato por día).
 
 El descuento real solo se mide contra el **precio habitual**. El precio de mercado hoy dice si hay alguien vendiendo más barato. El MSRP solo se usa cuando todavía no hay historial. El precio tachado nunca es referencia.
 
@@ -76,7 +78,7 @@ COMPETENCIA MÁS BARATA = precio de mercado hoy < precio de venta esperado (Amaz
 | Precio de venta en Amazon | Qué precio se toma | Botón de compra | Experto (sesión 2) |
 | Sin oferta en Amazon hoy | Qué se hace | Precio histórico | Experto (sesión 2) |
 | Umbral de competencia más barata | % bajo el precio de venta en Amazon | 15% | **Propuesta nueva de Claude (por aceptar)**; el experto respondió "sí baja" sin dar umbral |
-| Fuente de datos | Etapas | Historial propio + comparación → APIs oficiales → Keepa al final | DEC-123, DEC-124 |
+| Fuente de datos | Etapas | Historial propio + comparación entre comercios; en Amazon, Keepa (su historial cuenta como propio); después, APIs oficiales | DEC-123, DEC-359 |
 
 Todos los valores son iniciales y configurables.
 
@@ -119,9 +121,10 @@ Todos los valores son iniciales y configurables.
 ## 9. ¿De qué depende?
 - De identificar correctamente el producto: mismo modelo, versión, contenido y estado (RN-013).
 - De que OIP lleve su propio historial (DEC-123).
+- De Keepa para los datos de Amazon (DEC-359). Si se cancela, sus datos se borran en 60 días y Amazon se queda sin precio ni historial hasta tener otra fuente.
 
 ## 10. Limitaciones
-- Durante los primeros días no hay historial propio: el descuento real no se puede afirmar.
+- Durante los primeros días no hay historial propio: el descuento real no se puede afirmar. En un producto que se vende en Amazon, el historial de Keepa cubre esos días; entonces el precio habitual es, al inicio, el de Amazon.
 - Algunos productos no se venden en Amazon; entonces solo aplica la venta local (RN-018).
 
 ## 11. ¿Qué pasa si…?
@@ -148,6 +151,7 @@ Todos los valores son iniciales y configurables.
 | 2026-11-16 | Precio de venta en Amazon = el del botón de compra | Experto y Jesús |
 | 2026-11-16 | Sin oferta en Amazon hoy se usa el precio histórico | Experto |
 | 2026-11-16 | En liquidación de sucursal, el precio en línea de la misma cadena cuenta como precio de mercado | Experto |
+| 2026-12-22 | Los datos de Amazon salen de Keepa y su historial cuenta como historial propio (DEC-359) | Jesús |
 
 ## 14. Revisión de consistencia
 - Última revisión: 2026-11-16 (v2.1) — APROBADO CON OBSERVACIONES

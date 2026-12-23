@@ -77,7 +77,7 @@ flowchart LR
 | CMP-68 | `oip-worker/oip_worker/nucleo/` | Verificador de identidad por fase (A6 b), cliente de ingesta (`urllib`), bandeja de salida en SQLite `PENDIENTE → ENTREGADO` (DEC-175), latido, ciclo "tomar → consultar → entregar" | Consultar sin verificar; guardar cookies | CTR-24 |
 | CMP-69 | `oip-worker/oip_worker/consulta/` | Limitador por dominio (6/min, 1 a la vez, 10-15 s; A1), timeouts 30/60 s, robots.txt, detector de bloqueo (S-19), `BrowserRenderer` con Playwright (stealth nunca) | Stealth, CAPTCHA | CMP-68 |
 | CMP-70 | `oip-worker/oip_worker/spiders/homedepot.py` | **En espera (DEC-355).** Descubrimiento y ficha de Home Depot por consulta directa. En la fase 1 lo reemplazan CMP-82 y CMP-83 (§13) | Decidir identidad u oportunidad | CMP-69 |
-| CMP-71 | `oip-worker/oip_worker/spiders/amazon.py` | Búsqueda por GTIN o marca + modelo y lectura de la ficha (A10) | Comprar, iniciar sesión | CMP-69 |
+| CMP-71 | `oip-worker/oip_worker/consulta/keepa.py` *(DEC-359; antes `spiders/amazon.py`)* | Ficha de Amazon por la API de Keepa: por ASIN, GTIN o marca + modelo, con historial (A10; §14) | Abrir páginas de Amazon, comprar, iniciar sesión | CMP-69 |
 | CMP-72 | `oip-worker/poc_a/` | PoC-A: robots.txt, escalón por comercio, tasa de bloqueo 7 días, páginas de muestra fuera del repo (DEC-349 9) | Correr fuera de la fase autorizada | CMP-68, CMP-69 |
 | CMP-73 | `deploy/` y runbook | `oip-ingesta.container` (127.0.0.1:8481, sin salida a Internet), secreto `oip_ingesta_token`, rol `oip_ingesta`; en la PC, `worker.toml` fuera del repo y el túnel | — | CMP-65 |
 | MIG-0009 | `migrations/versions/0009_adquisicion.py` | TAB-21 a TAB-26 (CTR-26), rol `oip_ingesta` y la clase `OPERATIVO` de `alert.kind` (el 🛑 de `oip-avisos`, T65) | Tocar TAB-01 a TAB-20 (salvo ese catálogo) | MIG-0008 |
@@ -107,6 +107,8 @@ flowchart LR
 - **URL canónica:** los parámetros que se conservan los fija la PoC-A (DEC-349 15) en PAR-02.
 
 ### 6. Ficha de Amazon (CMP-71; DEC-349 13)
+
+*(DEC-359: la ficha sale de la API de Keepa, no de abrir la página; el detalle está en §14.)*
 
 Búsqueda por GTIN; si no hay, por marca + modelo, y se acepta solo un resultado cuya marca y modelo coincidan. Lee `buyBoxPrice` (nuevo, o `null`), `sellersNew`, `rankMain`, `rankSub`, `reviews`, `boughtLastMonth` (de "300+" toma 300). Sin coincidencia: resultado `OK` sin observación. Amazon empieza con `active: false` hasta que Jesús registre `terms_reviewed_on` (R-A2).
 
@@ -144,7 +146,7 @@ acquisition:                                 # PAR-17 [RN-010 v3]
           escalation_days: 7, phase1_first_step_until_authorized: true}
   phase1: {daily_cap: 300, hours: "08:00-22:00"}
   tracking: {every_hours: 24, max_listings: 300}
-  amazon: {every_hours: 6}
+  amazon: {every_hours: 6}   # DEC-359: + source {via: keepa, history_days: 90} (§14)
   worker_silence_minutes: 30
   recheck_timeout_s: 300
   discovery:
@@ -158,11 +160,11 @@ acquisition:                                 # PAR-17 [RN-010 v3]
 | ID | Contrato | Forma |
 |---|---|---|
 | CTR-23 | Configuración "3" | §8 |
-| CTR-24 | API de `oip-ingesta` v1 (spec en los dos repos, DEC-174) | `Authorization: Bearer <token>`; `POST /v1/trabajos/tomar` → `200 {crawlJobId, kind, retailer, target, storeCode, prefilter, deadlineAt, accessMode}` o `204` (`crawlJobId` es el UUID del trabajo como texto; `accessMode`, el escalón del comercio, o `null`); `POST /v1/resultados` `{crawlJobId, outcome, durationMs, accessMode, errorCode?, observations: [contrato 3.1], candidates: [url]}` → `200 {accepted, rejected: [{idempotencyKey, reason}]}`; `POST /v1/latido {phase, host}` → `200` o `409 IDENTIDAD` (A6 b). Enteros JSON sin `.0` (DEC-248); montos como texto decimal. *(T66)* Otros códigos: `401` sin cuerpo, `404` trabajo desconocido, `413` cuerpo de más de 4 MiB, `422 {error, field}` cuerpo fuera del contrato (campos de más incluidos), `503` sin configuración activa o sin base. Un resultado para un trabajo que ya no está `TOMADO` ni `PENDIENTE` es una repetición: responde lo mismo, con los recibos de TAB-25, sin contar otra consulta. Los `errorCode` sin consulta (`ROBOTS_PROHIBE`, `COMERCIO_DESCONOCIDO`, `ACCESO_NO_PERMITIDO`, `SIN_EXTRACTOR`, `SIN_URL`, `URL_FUERA_DE_DOMINIO`) van solo con `ERROR`, quedan en la bitácora y no cuentan en la tasa ni en el tope diario ni se reintentan. *(DEC-355, T77)* Agrega, sin romper la v1: `POST /v1/descubrimientos`, `accessMode: "api"` en `resultados` y los códigos de SerpApi (§13.3) |
+| CTR-24 | API de `oip-ingesta` v1 (spec en los dos repos, DEC-174) | `Authorization: Bearer <token>`; `POST /v1/trabajos/tomar` → `200 {crawlJobId, kind, retailer, target, storeCode, prefilter, deadlineAt, accessMode}` o `204` (`crawlJobId` es el UUID del trabajo como texto; `accessMode`, el escalón del comercio, o `null`); `POST /v1/resultados` `{crawlJobId, outcome, durationMs, accessMode, errorCode?, observations: [contrato 3.1], candidates: [url]}` → `200 {accepted, rejected: [{idempotencyKey, reason}]}`; `POST /v1/latido {phase, host}` → `200` o `409 IDENTIDAD` (A6 b). Enteros JSON sin `.0` (DEC-248); montos como texto decimal. *(T66)* Otros códigos: `401` sin cuerpo, `404` trabajo desconocido, `413` cuerpo de más de 4 MiB, `422 {error, field}` cuerpo fuera del contrato (campos de más incluidos), `503` sin configuración activa o sin base. Un resultado para un trabajo que ya no está `TOMADO` ni `PENDIENTE` es una repetición: responde lo mismo, con los recibos de TAB-25, sin contar otra consulta. Los `errorCode` sin consulta (`ROBOTS_PROHIBE`, `COMERCIO_DESCONOCIDO`, `ACCESO_NO_PERMITIDO`, `SIN_EXTRACTOR`, `SIN_URL`, `URL_FUERA_DE_DOMINIO`) van solo con `ERROR`, quedan en la bitácora y no cuentan en la tasa ni en el tope diario ni se reintentan. *(DEC-355, T77)* Agrega, sin romper la v1: `POST /v1/descubrimientos`, `accessMode: "api"` en `resultados` y los códigos de SerpApi (§13.3). *(DEC-359, T70)* v1.2: `product` e `historyDays` en `tomar` (§14.2) |
 | CTR-25 | `RepositorioAdquisicion` (Protocol) | `tomar(retailer, ahora)`, `crear_trabajos`, `cerrar(job, outcome, ahora)`, `reintentar`, `barrer(ahora)`, `consultas_ultima_hora(retailer, ahora)`, `pausas(retailer)`, `guardar_pausa`, `autorizar`, `ultimo_dato(listing)`, `latido`, `avisos_pendientes`; misma batería para memoria y PostgreSQL |
 | CTR-26 | Tablas TAB-21 a TAB-25 | §7 |
-| CTR-27 | CLI | `oip ingesta servir`; `oip adquisicion tick --ahora <ISO>`; `oip adquisicion autorizar <comercio>`; `oip adquisicion estado` |
-| CTR-28 | CLI del Worker | `oip-worker correr` (ciclo), `oip-worker poc-a`, `oip-worker probar --pagina <archivo>` (extrae de una página guardada, sin red). *(DEC-355, T69)* `oip-worker descubrimiento servir` (página local), `oip-worker descubrimiento reanudar --por <nombre>` (quita un `ALTO`), `oip-worker descubrimiento estado` (JSON) y `oip-worker probar --serpapi <respuesta.json>` (traduce una respuesta guardada de SerpApi, sin red) |
+| CTR-27 | CLI | `oip ingesta servir`; `oip adquisicion tick --ahora <ISO>`; `oip adquisicion autorizar <comercio>`; `oip adquisicion estado`. *(DEC-359, T70)* `oip keepa borrar [--confirmar]` (§14.4) |
+| CTR-28 | CLI del Worker | `oip-worker correr` (ciclo), `oip-worker poc-a`, `oip-worker probar --pagina <archivo>` (extrae de una página guardada, sin red). *(DEC-355, T69)* `oip-worker descubrimiento servir` (página local), `oip-worker descubrimiento reanudar --por <nombre>` (quita un `ALTO`), `oip-worker descubrimiento estado` (JSON) y `oip-worker probar --serpapi <respuesta.json>` (traduce una respuesta guardada de SerpApi, sin red). *(DEC-359, T70)* `oip-worker keepa consultar --codigo <GTIN>` (qué ficha da Keepa por código; no entrega nada), `oip-worker keepa borrar [--confirmar]` (lo de Keepa en la bandeja) y `oip-worker probar --keepa <respuesta.json>` (sin red) |
 | CTR-35 *(DEC-355)* | Descubrimiento v1: JSON de formato fijo y página local (spec en los dos repos, DEC-174) | `docs/contratos/ctr-35-descubrimiento-v1.md`; resumen en §13.2 |
 
 ### 10. Seguridad
@@ -306,3 +308,33 @@ El cargador de la parte B, la identificación (RN-013) y la evaluación; la cola
 ## Open Questions
 
 Ninguna bloquea. Para la fase 2: contratar el VPS (DEC-119, DEC-127) e instalar WireGuard en Rocky.
+
+### 14. Ficha de Amazon por Keepa (DEC-359; T70)
+
+**Flujo.** El planificador crea un `AMAZON` por producto confirmado cada 6 h; el Worker lo toma, le pregunta a Keepa y entrega la ficha de hoy y, si hace falta, el historial; el cargador de la parte B los guarda y reevalúa las oportunidades abiertas (§3.2.5). El Core no sale a Internet.
+
+#### 14.1 Configuración
+
+`acquisition.amazon.source: {via: keepa, history_days: 90}` (opcional; `history_days: null` = sin historial). Con ella, `amazon` activo exige `access_mode: api`, y `api` en `amazon` exige la fuente. Como toda API de terceros, no usa el horario ni el tope de la fase 1 (RN-010 v4 §4.6). 90 días = los 60 del precio habitual más los 30 de la tendencia (RN-002, RN-004). No hay tope diario propio: lo limitan los tokens del plan.
+
+Un producto con un `AMAZON` creado en las últimas `every_hours` no recibe otro, aunque siga sin ficha: sin coincidencia, o con un dato viejo de Keepa, el planificador lo pediría en cada vuelta.
+
+#### 14.2 CTR-24 v1.2 (compatible con v1.1)
+
+`POST /v1/trabajos/tomar` agrega dos campos, `null` salvo en `AMAZON`:
+
+- `product`: `{gtins: [texto], brand, model, category, listingUrl}`. `listingUrl` es la ficha ya conocida del producto, o `null`.
+- `historyDays`: los días de historial que faltan: `history_days` si el producto nunca se leyó por Keepa; los días sin lectura si la última es de antier o antes; si no, `null`.
+
+La respuesta usa `POST /v1/resultados` sin cambios.
+
+#### 14.3 Qué ficha y qué datos
+
+1. Con `listingUrl`, por su ASIN; si ya no es válida o no hay, por GTIN; si nada coincide, por marca + modelo con coincidencia exacta de los dos. Por GTIN se descartan las fichas padre, las de otra marca y los paquetes (salvo con el modelo exacto); entre varias gana la del modelo exacto y después la que más se vende. Sin coincidencia: `OK` con `NO_ENCONTRADA` y sin observación.
+2. **Hoy** (`extractionMethod: keepa:product`): `buyBoxPrice` es el botón de compra nuevo, sin envío; sin oferta o con un usado, `null`. `extractedAt` es la hora en que Keepa vio ese precio.
+3. **Historial** (`keepa:history`): una observación por día calendario de Tijuana, con lo vigente al cierre del día. El motor solo usa la última de cada día (RN-002 v3).
+4. La observación lleva el GTIN, la marca y el modelo **del producto de OIP**, para que el cargador la una al producto que la pidió.
+
+#### 14.4 Borrado al cancelar
+
+`oip keepa borrar` cuenta, y con `--confirmar` borra en una transacción: observaciones y recibos de `keepa:*`, las publicaciones que se quedan vacías y la copia de esas observaciones en `evaluation.input_snapshot`. Conserva las evaluaciones con sus referencias y canales calculados; `oip evaluacion recalcular` ya no coincide en las que usaron esos datos. Corre como dueño de la base: ningún rol de servicio gana permisos. Sin migración. En la PC, `oip-worker keepa borrar` hace lo mismo con la bandeja de salida.
