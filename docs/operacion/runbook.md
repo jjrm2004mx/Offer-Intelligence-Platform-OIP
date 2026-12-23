@@ -1799,8 +1799,11 @@ encendido"; en Inicio siguen solo las consultas de Home Depot.
 **4. Vuelta atrás.** Primero se vuelve a cargar la configuración anterior y después la imagen (§1.10).
 La migración puede quedarse; bajarla borra lo descubierto de los otros comercios.
 
-**5. Encender uno (G5 de Jesús).** Antes, las muestras reales del Worker (`docs/runbook/otros-comercios.md`
-de `oip-worker`). Después: plan de SerpApi que alcance, `[serpapi] diario` y `mensual` en el Worker, y
+**5. Best Buy (T81.3).** Solo es configuración: se carga la `2026-12-23.3` con `oip config cargar
+--conservar-tablero`, sin imagen nueva ni reinicio. En Configuración › Comercios, Best Buy pasa de
+"Todavía no están listos" a tener su interruptor, apagado.
+
+**6. Encender uno (G5 de Jesús).** Antes, el Worker de la PC al día y reiniciado. Después: plan de SerpApi que alcance, `[serpapi] diario` y `mensual` en el Worker, y
 encenderlo en Configuración › Comercios (§1.22).
 
 ### 1.22 Encender y apagar comercios desde Configuración (parte C; T83)

@@ -134,7 +134,7 @@ Las 10 categorías iniciales son las del borrador v5 del prompt (fuera del repo,
 
 El Worker guarda cada documento aceptado en la bandeja de salida (DEC-175) y lo entrega a `oip-ingesta` con `POST /v1/descubrimientos` (CTR-24), con la URL canónica de cada producto y la `categoria_oip`. El Core lo guarda en el catálogo de descubiertos, aplica el filtro previo (A7) y decide qué productos pasan a seguimiento (`TRACK` con SerpApi). Ver CTR-24 y `design.md` §13.
 
-**Con `fuente: "api"` (T81):** el documento lo arma el Worker al resolver un `DISCOVER` por SerpApi; no pasa por la página local (§2 a §4). `pagina.url` es la búsqueda equivalente en el comercio, solo para identificarla, y `nao` = (página - 1) × 24. Nunca es `ALTO`: una falla de la API va en el resultado del trabajo. Deja fuera lo patrocinado, lo de vendedores externos y lo que no es nuevo.
+**Con `fuente: "api"` (T81):** el documento lo arma el Worker al resolver un `DISCOVER` por SerpApi; no pasa por la página local (§2 a §4). `pagina.url` es la búsqueda equivalente en el comercio, solo para identificarla, y `nao` = (página - 1) × 24. Nunca es `ALTO`: una falla de la API va en el resultado del trabajo. Deja fuera lo de vendedores externos, lo que no es nuevo y lo patrocinado, salvo que conste que lo vende el propio comercio.
 
 ## 6. Versiones
 

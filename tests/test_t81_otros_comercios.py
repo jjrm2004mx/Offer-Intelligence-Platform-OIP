@@ -34,10 +34,11 @@ from test_t64_configuracion import PRODUCCION
 
 T, MIN, HOY = t77.T, t77.MIN, t77.HOY
 AHORA = T.astimezone(dt.UTC)
-NUEVOS = ("target", "walmart")
+NUEVOS = ("target", "walmart", "bestbuy")
 CANONICA = {
     "target": "https://www.target.com/p/-/A-{}",
     "walmart": "https://www.walmart.com/ip/{}",
+    "bestbuy": "https://www.bestbuy.com/product/marca-audifonos/ABC123/sku/{}",
 }
 SUBIR = "0014_solicitud_en_tablero:0015_descubiertos_comercios"
 PAGINA = UUID(int=81)
