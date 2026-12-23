@@ -3,10 +3,14 @@
 Sin base: solo el armado de la URL. Los datos son sintéticos.
 """
 
+import re
+from pathlib import Path
+
 import pytest
 
 from oip.persistencia.lectura.postgres import (
     ARCHIVO_SECRETO_LECTURA,
+    CONEXIONES_LECTURA,
     VARIABLE_URL_LECTURA,
     crear_motor_lectura,
 )
@@ -15,6 +19,7 @@ from oip.persistencia.repositorios import ErrorDeConexion, url_de_conexion
 LECTURA = "OIP_LECTURA_DATABASE_URL"
 URL = "postgresql://oip_lector@localhost:5432/oip_demo"
 CONTRASENA = "contrasena-secreta-t39"
+MIGRACION_ROL = Path(__file__).parents[1] / "migrations" / "versions" / "0006_rol_lector.py"
 
 
 def test_las_constantes_de_la_lectura():
@@ -73,6 +78,14 @@ def test_sin_el_parametro_todo_sigue_igual(tmp_path):
     with pytest.raises(ErrorDeConexion) as error:
         url_de_conexion({}, archivo_secreto=None)
     assert "OIP_DATABASE_URL" in str(error.value)
+
+
+def test_el_tablero_no_abre_mas_conexiones_de_las_que_admite_su_rol():
+    """Con muchas pestañas a la vez, la página de más espera: no recibe un error de la base."""
+    limite = re.search(r"CONNECTION LIMIT (\d+)", MIGRACION_ROL.read_text(encoding="utf-8"))
+    motor = crear_motor_lectura({LECTURA: URL}, archivo_secreto=None)
+    abiertas = motor.pool.size() + motor.pool._max_overflow
+    assert abiertas == CONEXIONES_LECTURA < int(limite[1])
 
 
 def test_crear_motor_lectura_pide_su_variable_y_no_la_de_b(monkeypatch):

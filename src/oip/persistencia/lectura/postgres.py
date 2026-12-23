@@ -124,6 +124,7 @@ from oip.persistencia.vigente import consulta_vigentes
 
 __all__ = [
     "ARCHIVO_SECRETO_LECTURA",
+    "CONEXIONES_LECTURA",
     "VARIABLE_URL_LECTURA",
     "ConsultasLecturaPostgres",
     "crear_motor_lectura",
@@ -133,6 +134,10 @@ __all__ = [
 VARIABLE_URL_LECTURA = "OIP_LECTURA_DATABASE_URL"
 #: Archivo del ``podman secret`` con la contraseña del rol ``oip_lector`` (design.md §5).
 ARCHIVO_SECRETO_LECTURA = Path("/run/secrets/oip_lector_password")
+#: Conexiones del tablero a la vez: una menos de las que admite ``oip_lector`` (CTR-15), para poder
+#: revisar el servicio a mano. Con muchas pestañas abiertas de golpe, las páginas de más esperan su
+#: turno (cada lectura dura milisegundos) en vez de dar error.
+CONEXIONES_LECTURA = 4
 
 T = TypeVar("T")
 Fila = Mapping[str, Any]
@@ -169,10 +174,9 @@ def crear_motor_lectura(
     entorno: Mapping[str, str] | None = None, *, archivo_secreto: Path = ARCHIVO_SECRETO_LECTURA
 ) -> Engine:
     """El motor de la lectura: ``OIP_LECTURA_DATABASE_URL`` (sin contraseña) y la contraseña del
-    secreto ``oip_lector_password`` (``archivo_secreto``)."""
-    return crear_motor(
-        url_de_conexion(entorno, archivo_secreto=archivo_secreto, variable=VARIABLE_URL_LECTURA)
-    )
+    secreto ``oip_lector_password`` (``archivo_secreto``), con ``CONEXIONES_LECTURA`` a lo más."""
+    url = url_de_conexion(entorno, archivo_secreto=archivo_secreto, variable=VARIABLE_URL_LECTURA)
+    return crear_motor(url, conexiones=CONEXIONES_LECTURA)
 
 
 def _rango_de_nivel(columna: ColumnElement[Any]) -> ColumnElement[Any]:
