@@ -292,7 +292,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - [x] 79.4 Escribir las pantallas de Configuración: cambiar, ver el impacto, guardar, deshacer y volver
 - [x] 79.5 Usar los valores activos en `oip-avisos` y `oip-ingesta` sin reiniciarlos y recalcular las ofertas vigentes
 - [x] 79.6 Proteger los valores del tablero en `oip config cargar` y agregar `oip config exportar`
-- [ ] 79.7 Instalar en Rocky (runbook §1.19) y verificar un cambio y su regreso
+- [x] 79.7 Instalar en Rocky (runbook §1.19) y verificar un cambio y su regreso (en una copia del respaldo de ese día, con la imagen que se instaló; en producción no se movió ningún valor)
 - [x] 79.8 Leer lo guardado con las configuraciones anteriores (DEC-363) y probarlo con una muestra de cada forma
 - [x] 79.9 Explicar por qué no conviene una oferta y qué le falta, en Inicio, Oportunidades y el Detalle
 - [x] 79.10 Revisar todas las pantallas de 320 a 1,920 px: tarjetas por debajo de 1,100 px, ningún texto encima de otro y cinco ofertas a la vista en una laptop
