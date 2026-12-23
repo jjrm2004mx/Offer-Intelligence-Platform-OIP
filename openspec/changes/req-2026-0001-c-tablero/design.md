@@ -300,7 +300,7 @@ Todo este cambio es **cambio de seguridad** (primera superficie de red): lleva r
 | Comercios | Sin clientes HTTP; ningún dominio de comercio en `src/` (Python, plantillas, CSS ni JS) |
 | Datos personales | R-20: el rol no lee `client_request`; un particular solo con su publicación |
 
-### 17. Rediseño y Configuración (T79; DEC-360 a DEC-362)
+### 17. Rediseño y Configuración (T79; DEC-360 a DEC-363)
 
 El tablero de T36 a T48 enseñaba los datos; este paso lo convierte en la herramienta con la que Jesús decide y calibra. Son tres cosas que se apoyan: pantallas nuevas (DEC-360), los valores de las reglas a la vista y editables (DEC-361) y las ofertas al día con esos valores (DEC-362). **El motor no cambia sus reglas:** `oip.evaluacion` gana `con_otra_configuracion`, que repite el cálculo con otros valores; el campo `recalculado_en` de la entrada, que solo se escribe en esas evaluaciones (CTR-06 de la parte B), y un nombre propio (`cumple_umbral`) para la comparación de siempre.
 
@@ -368,6 +368,7 @@ sequenceDiagram
 - **Lo que se ve antes es lo que queda después:** la vista previa y el recálculo usan la misma función, `con_otra_configuracion`, sobre la entrada guardada (`input_snapshot`).
 - **La antigüedad de los datos no cambia por recalcular:** se mide contra la lectura original, así que lo que se mueve es efecto del valor y no de las horas.
 - **Los avisos no se repiten:** una oferta ya avisada solo vuelve a avisar si sube de nivel.
+- **Lo guardado se sigue leyendo (DEC-363):** cada evaluación y cada versión llevan la configuración como era ese día. Un parámetro opcional que se agregó después falta en ellas y se lee como no escrito; al volver a una versión vieja, ese parámetro se queda como está. Una que de verdad no se pueda leer se cuenta aparte y no detiene a las demás.
 - **Qué recalcula:** todo lo que entra en la evaluación. No recalculan la búsqueda (`acquisition`), los avisos (`alerts`), las búsquedas de clientes (`client_search`), los viajes (`trips`) ni las tiendas, salvo su tope de piezas.
 - **Qué no se cambia aquí:** qué comercios se consultan y cómo (G5), la fase, el equipo autorizado, el ritmo y los bloqueos del Worker, el chat y los reintentos de Telegram, la zona horaria, la moneda y las versiones de las RN.
 
@@ -377,7 +378,7 @@ sequenceDiagram
 
 **Seguridad (precisa §16).** Lo que se agrega es escribir configuración, y va acotado en cuatro capas: sesión de usuario (un token solo lee), mismo `Origin` y cookie `SameSite=Strict`, un rol que solo inserta en dos tablas y la validación completa del esquema en el servidor. La autoría sale de la sesión, nunca del formulario. Las secciones no enseñan secretos, el chat de Telegram ni el equipo autorizado, tampoco en el historial.
 
-**Pruebas:** `tests/test_t79_*.py` (catálogo, edición, cambios e impacto, repositorio en los dos adaptadores, servicio, servicios sin reiniciar y avisos, migración y permisos, pantallas de Configuración, Inicio, lectura y contraste de los colores), más las de pantalla ya existentes con el HTML nuevo.
+**Pruebas:** `tests/test_t79_*.py` (catálogo, edición, cambios e impacto, repositorio en los dos adaptadores, servicio, servicios sin reiniciar y avisos, migración y permisos, pantallas de Configuración, Inicio, lectura, contraste de los colores y lo guardado con cada forma que ha tenido la configuración), más las de pantalla ya existentes con el HTML nuevo.
 
 ## Risks / Trade-offs
 
@@ -400,7 +401,7 @@ Vuelta atrás: detener `oip-web`, `alembic downgrade 0005` (devuelve los permiso
 
 ## Open Questions
 
-Todas las decisiones de diseño están tomadas (DEC-335 a DEC-342; DEC-356 a DEC-358 y DEC-360 a DEC-362 para lo que vino después). Pendientes que no bloquean:
+Todas las decisiones de diseño están tomadas (DEC-335 a DEC-342; DEC-356 a DEC-358 y DEC-360 a DEC-363 para lo que vino después). Pendientes que no bloquean:
 
 - Índice para la consulta de vigentes con el volumen de la parte A (R-C3).
 - "Cuánto le falta" a una revisión manual: se muestran los datos usados, sin afirmar un conteo (mapa §7 punto 5); guardarlo es un cambio del motor.

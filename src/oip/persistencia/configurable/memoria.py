@@ -131,5 +131,10 @@ class RepositorioCambiosMemoria:
         )
 
     def contextos(self, ids: Iterable[UUID]) -> Mapping[UUID, ContextoEvaluacion]:
-        leidas = ((id_, self._base.leer_evaluacion(id_)) for id_ in ids)
-        return {i: r.entrada for i, r in leidas if isinstance(r, RegistroEvaluacion)}
+        contextos: dict[UUID, ContextoEvaluacion] = {}
+        for id_ in ids:
+            with _filas.si_se_puede_leer():
+                registro = self._base.leer_evaluacion(id_)
+                if isinstance(registro, RegistroEvaluacion):
+                    contextos[id_] = registro.entrada
+        return contextos

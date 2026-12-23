@@ -249,4 +249,8 @@ class RepositorioCambiosPostgres:
             _E.c.id.in_(list(ids)), _E.c.input_snapshot.is_not(None)
         )
         filas = self._leer(lambda c: [tuple(f) for f in c.execute(consulta)])
-        return {i: ContextoEvaluacion.desde_json(entrada) for i, entrada in filas}
+        contextos: dict[UUID, ContextoEvaluacion] = {}
+        for id_, entrada in filas:
+            with _filas.si_se_puede_leer():
+                contextos[id_] = ContextoEvaluacion.desde_json(entrada)
+        return contextos

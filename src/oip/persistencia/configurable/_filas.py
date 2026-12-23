@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping
+import logging
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from decimal import Decimal
 from typing import Any
 
 from oip.catalogos import Nivel, Resultado
+from oip.evaluacion.contexto import ErrorSerializacion
 from oip.persistencia.configurable.protocolo import (
     Avance,
     Cambio,
@@ -24,8 +27,11 @@ __all__ = [
     "fila_avance",
     "fila_cambio",
     "oferta_de_fila",
+    "si_se_puede_leer",
     "version_de_fila",
 ]
+
+_log = logging.getLogger("oip.configurable")
 
 #: Primero lo que se ve en Oportunidades, después lo que espera revisión y al final lo demás.
 ORDEN_DE_RESULTADOS = {
@@ -41,6 +47,16 @@ ORDEN_DE_RESULTADOS = {
         )
     )
 }
+
+
+@contextmanager
+def si_se_puede_leer() -> Iterator[None]:
+    """Deja pasar una evaluación guardada que no se puede leer, con aviso en el log. El error cita
+    la ruta del campo, nunca su valor (DEC-181)."""
+    try:
+        yield
+    except ErrorSerializacion as error:
+        _log.warning("una evaluación guardada no se puede leer (%s)", error)
 
 
 def fila_cambio(id_version: int, cambio: CambioNuevo, ahora: dt.datetime) -> Fila:

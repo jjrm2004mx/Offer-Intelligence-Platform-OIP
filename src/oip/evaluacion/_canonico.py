@@ -41,6 +41,7 @@ from oip.evaluacion._tipos import (
     DECIMAL_ANY,
     campos_dataclass,
     campos_modelo,
+    campos_que_pueden_faltar,
     elemento_de_tupla,
     es_mapa,
     es_union,
@@ -230,6 +231,12 @@ def _decodificar(dato: Any, tipo: Any, ruta: str) -> Any:
             raise ErrorSerializacion(f"{ruta or '(raíz)'}: {error}") from None
     if isinstance(tipo, type) and issubclass(tipo, BaseModel):
         campos_m = campos_modelo(tipo)
+        # Un parámetro opcional que ganó la configuración después de guardar el JSON falta en uno
+        # viejo: queda sin escribir, y las reglas del modelo deciden si con ese ``schemaVersion``
+        # debía venir (DEC-363). Ninguno más puede faltar (DEC-238).
+        agregables = campos_que_pueden_faltar(tipo)
+        if isinstance(dato, dict):
+            campos_m = tuple(c for c in campos_m if c[1] in dato or c[1] not in agregables)
         _exigir_claves(dato, [alias for _, alias, _ in campos_m], ruta)
         valores = {
             alias: _decodificar(dato[alias], a, ruta_de(ruta, alias)) for _, alias, a in campos_m
@@ -331,7 +338,8 @@ def desde_json(texto: str | bytes, tipo: Any) -> Any:
     """Lee el JSON canónico de ``a_json`` como un valor del ``tipo`` (CTR-06).
 
     Estricto (DEC-238): rechaza claves que falten o sobren, números con punto, booleanos
-    como enteros, textos como números y fechas sin UTC. Levanta ``ErrorSerializacion``.
+    como enteros, textos como números y fechas sin UTC. Levanta ``ErrorSerializacion``. Solo
+    puede faltar un parámetro opcional de la configuración, que queda sin escribir (DEC-363).
     """
     if isinstance(texto, bytes):
         texto = texto.decode("utf-8")

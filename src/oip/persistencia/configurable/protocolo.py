@@ -181,5 +181,6 @@ class RepositorioCambios(Protocol):
         ...
 
     def contextos(self, ids: Iterable[UUID]) -> Mapping[UUID, ContextoEvaluacion]:
-        """Los datos con que se evaluó cada una (``input_snapshot``, CTR-06)."""
+        """Los datos con que se evaluó cada una (``input_snapshot``, CTR-06). Una que no se puede
+        leer no viene: no detiene a las demás (DEC-363)."""
         ...

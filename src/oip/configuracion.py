@@ -42,7 +42,7 @@ from functools import cache
 from importlib import resources
 from pathlib import Path
 from types import MappingProxyType
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
@@ -210,6 +210,11 @@ def _tabla(clave: Any, valor: Any, *, minimo: int = 0) -> Any:
 
 class _Seccion(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    #: Cada evaluación y cada versión guardan la configuración como era ese día. Al leerlas, un
+    #: parámetro opcional que se agregó después cuenta como no escrito, igual que en un archivo
+    #: que no lo trae (DEC-363). Uno nuevo es opcional o pide otro ``schemaVersion``.
+    LO_OPCIONAL_PUEDE_FALTAR: ClassVar[bool] = True
 
 
 # --- PAR-01 general --------------------------------------------------------------------

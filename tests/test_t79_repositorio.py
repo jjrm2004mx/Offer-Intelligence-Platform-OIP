@@ -15,6 +15,7 @@ from sqlalchemy import text
 import test_t06_tester as t06
 from config_v4 import configuracion_v4
 from configurable_datos import AL, CARGADA, NIVELES, Tablero, con_rol
+from configuracion_guardada import como_ese_dia, esquema
 from oip.catalogos import Nivel, Resultado
 from oip.persistencia.configurable import (
     MAX_NOTA,
@@ -244,6 +245,36 @@ def test_los_datos_con_que_se_evaluo_cada_una(t):
         assert contexto == t.repo.leer_evaluacion(id_).entrada
     assert t.cambios.contextos([]) == {}
     assert t.cambios.contextos([t.ids()]) == {}
+
+
+@pytest.mark.parametrize("muestra", ["2026-12-04.1", "2026-12-17.1", "2026-12-22.2"])
+def test_lo_guardado_con_una_configuracion_de_antes_se_lee(t, muestra):
+    """DEC-363: ni la evaluación ni la versión traen los parámetros que se agregaron después."""
+    ids = [o.id for o in t.cambios.ofertas(AL)]
+    t.reescribir(
+        "evaluation",
+        "input_snapshot",
+        lambda entrada: como_ese_dia(entrada["configuracion"]["contenido"], muestra),
+    )
+    contextos = t.cambios.contextos(ids)
+    assert contextos.keys() == set(ids)
+    for id_, contexto in contextos.items():
+        assert contexto.configuracion.contenido.schema_version == esquema(muestra)
+        assert contexto == t.repo.leer_evaluacion(id_).entrada
+    t.reescribir("config_version", "content", lambda contenido: como_ese_dia(contenido, muestra))
+    version = t.cambios.version(t.version.id)
+    assert version.configuracion.contenido.schema_version == esquema(muestra)
+
+
+def test_una_evaluacion_ilegible_no_viene_y_no_detiene_a_las_demas(t):
+    mala, *otras = [o.id for o in t.cambios.ofertas(AL)]
+
+    def sin_configuracion(entrada):
+        if entrada["id_evaluacion"] == str(mala):
+            del entrada["configuracion"]
+
+    t.reescribir("evaluation", "input_snapshot", sin_configuracion)
+    assert t.cambios.contextos([mala, *otras]).keys() == set(otras)
 
 
 def test_una_oferta_recalculada_reemplaza_a_la_anterior(t):

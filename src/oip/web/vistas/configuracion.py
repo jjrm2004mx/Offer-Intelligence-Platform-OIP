@@ -314,6 +314,14 @@ def _efecto_en_ofertas(i: Impacto) -> Efecto:
     frases = [_frase_de_ofertas(i)]
     if i.avisos:
         frases.append(_cuantas(i.avisos, "te llegaría como aviso.", "te llegarían como avisos."))
+    if i.fallidas:
+        frases.append(
+            _cuantas(
+                i.fallidas,
+                "no se pudo calcular: se queda como está.",
+                "no se pudieron calcular: se quedan como están.",
+            )
+        )
     if not i.completo:
         frases.append(f"Se revisaron {i.revisadas:,}; las demás se calculan al guardar.")
     niveles = tuple(

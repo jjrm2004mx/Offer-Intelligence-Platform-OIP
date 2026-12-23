@@ -1671,7 +1671,8 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8480/entrar   # 200
 
 **5. Comprobar en el tablero**, sin cambiar ningún valor: en Configuración › Qué comprar no sale el
 aviso "Aquí solo puedes ver los valores", y **Guardar** sin tocar nada responde "No había nada que
-guardar". Inicio abre y dice cuántas ofertas convienen.
+guardar". Inicio abre y dice cuántas ofertas convienen. Abren también el Detalle de una oferta
+evaluada antes del 23 de diciembre y la versión más vieja de Configuración › Historial (DEC-363).
 
 **6. Cargar un archivo después de cambiar valores en el tablero.** `oip config cargar` no pisa en
 silencio lo que se cambió en el tablero: si el archivo trae otros valores, no carga nada, los

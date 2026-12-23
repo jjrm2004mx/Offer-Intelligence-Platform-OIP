@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -213,6 +214,25 @@ class Tablero:
         propuesta = configurador.proponer(slug, activa.id, escrito, ahora)
         assert propuesta.edicion.configuracion is not None, propuesta.edicion.errores
         return configurador.guardar(activa, propuesta.edicion.configuracion, ahora, autor=autor)
+
+    def reescribir(self, tabla: str, columna: str, cambiar: Callable[[Any], None]) -> None:
+        """Cambia el JSON guardado en cada fila, como si lo hubiera escrito otra versión del
+        código. Ninguna parte de OIP puede hacer esto: lo guardado no se edita."""
+        if isinstance(self.repo, RepositorioMemoria):
+            for fila in self.repo._tablas[tabla].filas:
+                datos = json.loads(fila[columna])
+                cambiar(datos)
+                fila[columna] = json.dumps(datos)
+            return
+        from sqlalchemy import select
+
+        from oip.persistencia.tablas import metadata
+
+        t = metadata.tables[tabla]
+        with self.repo._motor.begin() as c:  # type: ignore[attr-defined]
+            for id_, datos in c.execute(select(t.c.id, t.c[columna])).all():
+                cambiar(datos)
+                c.execute(t.update().where(t.c.id == id_).values({columna: datos}))
 
 
 NIVELES = {

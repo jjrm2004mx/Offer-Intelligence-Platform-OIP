@@ -19,7 +19,7 @@ from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from oip.evaluacion.contexto import RegistroEvaluacion
+from oip.evaluacion.contexto import ErrorSerializacion, RegistroEvaluacion
 from oip.evaluacion.reevaluacion import con_otra_configuracion
 from oip.persistencia.configurable import Avance, RepositorioCambios
 from oip.persistencia.repositorios import Repositorio, VersionConfiguracion
@@ -101,14 +101,14 @@ class Recalculador:
         return cambiaron
 
     def _recalcular(self, id_: UUID, version: VersionConfiguracion, ahora: datetime) -> bool:
-        anterior = self._repo.leer_evaluacion(id_)
-        if (
-            not isinstance(anterior, RegistroEvaluacion)
-            or anterior.id_version_configuracion == version.id
-            or anterior.evaluado_en >= ahora
-        ):
-            return False
         try:
+            anterior = self._repo.leer_evaluacion(id_)
+            if (
+                not isinstance(anterior, RegistroEvaluacion)
+                or anterior.id_version_configuracion == version.id
+                or anterior.evaluado_en >= ahora
+            ):
+                return False
             nueva = con_otra_configuracion(
                 anterior,
                 version.configuracion,
@@ -120,8 +120,10 @@ class Recalculador:
                 return False
             self._repo.guardar_evaluacion(nueva)
         except (ArithmeticError, LookupError, TypeError, ValueError) as error:
-            # Un dato raro o un número que no cabe no detiene a las demás: esa oferta se queda
-            # como estaba (DEC-327).
-            _log.warning("oip-ingesta: una oferta no se recalculó (%s)", type(error).__name__)
+            # Una evaluación que no se puede leer, un dato raro o un número que no cabe no detiene
+            # a las demás: esa oferta se queda como estaba (DEC-327, DEC-363).
+            # El error de lectura cita la ruta del campo, nunca su valor (DEC-181).
+            causa = error if isinstance(error, ErrorSerializacion) else type(error).__name__
+            _log.warning("oip-ingesta: una oferta no se recalculó (%s)", causa)
             return False
         return (nueva.resultado, nueva.nivel_aviso) != (anterior.resultado, anterior.nivel_aviso)
