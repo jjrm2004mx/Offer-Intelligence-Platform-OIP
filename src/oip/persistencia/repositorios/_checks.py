@@ -9,9 +9,10 @@ y se viola solo si da falso, como en PostgreSQL.
 Entiende el subconjunto de SQL que usan los ``CHECK`` del esquema: ``AND``, ``OR``, ``NOT``,
 ``=``, ``<>``, ``<``, ``<=``, ``>``, ``>=``, ``~`` (expresión regular), ``IN (...)``,
 ``BETWEEN``, ``IS [NOT] NULL``, ``IS [NOT] DISTINCT FROM``, ``<@ ARRAY[...]::text[]``,
-subíndices (``reasons[1]``, desde 1) y las funciones ``btrim``, ``cardinality`` y
-``jsonb_typeof``. Un ``CHECK`` con otra forma levanta ``NotImplementedError`` al importar el
-módulo: así una regla nueva del esquema no queda sin aplicar en memoria sin que nadie lo note.
+subíndices (``reasons[1]``, desde 1) y las funciones ``btrim``, ``cardinality``,
+``char_length`` y ``jsonb_typeof``. Un ``CHECK`` con otra forma levanta
+``NotImplementedError`` al importar el módulo: así una regla nueva del esquema no queda sin
+aplicar en memoria sin que nadie lo note.
 En particular (decisión 19 del #34), al importar:
 
 - el único cast admitido es ``::text[]``; cualquier otro (``::integer``, ``::text``) cambia
@@ -183,6 +184,7 @@ def _jsonb_typeof(valor: Any) -> Any:
 _FUNCIONES: Mapping[str, Callable[[Any], Any]] = {
     "btrim": lambda v: None if v is None else v.strip(" "),
     "cardinality": lambda v: None if v is None else len(v),
+    "char_length": lambda v: None if v is None else len(v),
     "jsonb_typeof": _jsonb_typeof,
 }
 

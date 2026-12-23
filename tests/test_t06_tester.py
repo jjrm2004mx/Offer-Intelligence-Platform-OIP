@@ -53,6 +53,7 @@ from oip.persistencia import tablas
 from oip.persistencia.adquisicion import tablas as tablas_adquisicion
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.busqueda import tablas as tablas_busqueda
+from oip.persistencia.configurable import tablas as tablas_config
 from oip.persistencia.repositorios import (
     VARIABLE_URL,
     CapturaNueva,
@@ -114,6 +115,7 @@ def _limpiar(motor) -> None:
             *tablas_avisos.metadata.tables,
             *tablas_adquisicion.metadata.tables,
             *tablas_busqueda.metadata.tables,
+            *tablas_config.metadata.tables,
             "alembic_version",
         ]
     )
@@ -984,6 +986,7 @@ def test_head_coincide_con_el_modelo_vigente(motor):
                 *tablas_avisos.metadata.tables,
                 *tablas_adquisicion.metadata.tables,
                 *tablas_busqueda.metadata.tables,
+                *tablas_config.metadata.tables,
             }
         )
     ]
