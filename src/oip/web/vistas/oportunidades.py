@@ -1,5 +1,5 @@
-"""Pantalla Oportunidades (CMP-38; design.md §10): vigentes, historial, solo referencia, las que
-no convienen y las "ya no recomendadas"."""
+"""Pantalla Oportunidades (CMP-38; design.md §10): vigentes, historial, las que no convienen y las
+"ya no recomendadas"."""
 
 from __future__ import annotations
 
@@ -206,8 +206,8 @@ def _grupos(consultas: Any, filtro: FiltroEvaluaciones) -> list[dict[str, Any]]:
 
 
 def _pestanas(pedido: _Solicitud, resumen: Any, no_convienen: int, al: str) -> list[dict[str, Any]]:
-    """Todas, cada nivel, Solo referencia y No convienen. Las cuentas son de las vigentes: solo
-    salen ahí y sin otro filtro, que es cuando coinciden con lo que muestra cada pestaña."""
+    """Todas, cada nivel y No convienen. Las cuentas son de las vigentes: solo salen ahí y sin otro
+    filtro, que es cuando coinciden con lo que muestra cada pestaña."""
     filtro, pares = pedido.filtro, pedido.pares
     abiertas = filtro.resultados == FiltroEvaluaciones.oportunidades().resultados
     base = {k: v for k, v in pares.items() if k not in ("nivel", "resultado")}
@@ -235,15 +235,9 @@ def _pestanas(pedido: _Solicitud, resumen: Any, no_convienen: int, al: str) -> l
             for nivel, n in por_nivel
         ),
         pestana(
-            "Solo referencia",
-            {**base, "resultado": [Resultado.SOLO_REFERENCIA.value]},
-            filtro.resultados == {Resultado.SOLO_REFERENCIA.value},
-            None,
-        ),
-        pestana(
             "No convienen",
             {**base, "resultado": EN_CONTRA},
-            filtro.resultados == set(EN_CONTRA),
+            bool(filtro.resultados) and filtro.resultados <= set(EN_CONTRA),
             no_convienen,
         ),
     ]
@@ -299,10 +293,7 @@ def oportunidades(solicitud: Request) -> Response:
         for vista, texto in (("vigentes", "Vigentes"), ("historial", "Historial"))
     ]
     # La pestaña ya dice cuáles se ven: solo se listan los demás filtros en uso.
-    con_pestana = es_oportunidades or filtro.resultados in (
-        {Resultado.SOLO_REFERENCIA.value},
-        set(EN_CONTRA),
-    )
+    con_pestana = es_oportunidades or filtro.resultados == set(EN_CONTRA)
     contexto: dict[str, Any] = {
         "fragmento": _es_fragmento(solicitud),
         "ultimo_dato": resumen.ultimo_dato,

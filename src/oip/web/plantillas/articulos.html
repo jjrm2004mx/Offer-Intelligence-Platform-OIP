@@ -12,7 +12,7 @@
 </div>
 <form class="filtros" method="get" action="/articulos" hx-get="/articulos" hx-target="#resultados" hx-trigger="change, submit, input changed delay:350ms from:find input[type=search]" hx-replace-url="true" hx-sync="this:replace" aria-label="Filtros">
 <input type="hidden" name="al" value="{{ al }}">
-{{ buscador(q, "Marca, modelo o código de barras") }}
+{{ buscador(q, "Marca, modelo o código") }}
 {% for grupo in grupos %}
 {{ menu_filtro(grupo) }}
 {% endfor %}

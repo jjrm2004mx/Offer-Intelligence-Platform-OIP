@@ -135,12 +135,13 @@ Nada va en mayúsculas sostenidas: los encabezados se escriben normal ("Ganas po
 
 | | Tablero de OIP |
 |---|---|
-| Estructura | Menú lateral fijo de 220 px y el lienzo a la derecha. De 768 a 1,279 px el menú es un riel de íconos de 68 px. En el teléfono es una barra arriba con el botón "Menú" (§8) |
+| Estructura | Menú lateral fijo de 220 px (192 px de 1,280 a 1,439) y el lienzo a la derecha. De 768 a 1,279 px el menú es un riel de íconos de 68 px. En el teléfono es una barra arriba con el botón "Menú" (§8). En una pantalla baja, como la de una laptop, sus renglones se juntan para que se vea completo |
 | Contenedor | 78rem en pantallas de lectura y 120rem en listas (DEC-358) |
 | Separación de bloques | 32 px entre bloques, 16 px entre tarjetas |
 | Tarjeta | Relleno de 20 px, borde de 1 px, `--radius` y `--sombra-tarjeta` |
 | Alto de lo que se toca | 40 px en la computadora (32 px en botones chicos) y **44 px con el dedo** (`pointer: coarse`) |
-| Cortes | 640 (dos columnas) · 768 (menú fijo y tablas) · 900 y 1,100 (columnas de contenido) · 1,280 (menú con nombres). Por debajo de 768 px **las tablas se vuelven tarjetas** (§8) |
+| Cortes | 640 (dos columnas) · 768 (menú fijo) · 900 y 1,100 (columnas de contenido) · 1,100 (tablas) · 1,280 (menú con nombres) · 1,440 (más aire a los lados y entre columnas). Por debajo de 1,100 px **las tablas se vuelven tarjetas** (§8): sus columnas ya no caben sin encimarse |
+| Laptop | De 1,280 px de ancho por 720 de alto se ven al menos cinco ofertas en Oportunidades: pestañas, vista, filtros y orden caben en dos renglones y cada oferta, en uno de 84 px |
 
 ---
 
@@ -252,7 +253,7 @@ Los dos ejes se ven **a la vez**, sin mezclarse (DEC-131): el nivel usa la escal
 
 - **Menú:** una barra arriba con la marca y el botón "Menú", que abre el mismo menú lateral encima del contenido. Se cierra con el botón, tocando afuera o con Escape.
 - **Encabezado:** el título y sus botones van en el mismo renglón. Los botones quedan solo con su ícono, de 44 × 44 px, y su nombre sigue ahí para los lectores de pantalla.
-- **Tablas:** por debajo de 768 px cada renglón es una **tarjeta**:
+- **Tablas:** por debajo de 1,100 px cada renglón es una **tarjeta**: una por renglón en el teléfono y de dos o tres en una tableta, según quepan:
   1. Arriba, la ficha del producto; a su derecha, el precio y hace cuánto (`en-cel-lado`, `en-cel-lado-2`).
   2. En medio, los datos que deciden, con su etiqueta y de tres en tres (de dos en dos con `cel-2`).
   3. Lo largo, como el motivo o qué hacer, a lo ancho (`en-cel-fila`); lo secundario, al pie (`en-cel-pie`).
@@ -375,7 +376,7 @@ Ejemplo ilustrativo, con cifras inventadas:
 - [ ] El contraste AA pasa en claro y en oscuro, también en `text-tertiary` y en las insignias (`tests/test_t79_colores.py`).
 - [ ] Las cifras usan `tabular-nums` y van alineadas a la derecha. Un dato ausente muestra `—`.
 - [ ] El foco es visible en todo lo que se puede tocar; lo activo lleva `aria-current` o `aria-pressed`; las tablas, `aria-sort`.
-- [ ] De 320 a 1,920 px no hay scroll horizontal; por debajo de 768 px las tablas se ven como tarjetas y las áreas de toque miden 44 px o más.
+- [ ] De 320 a 1,920 px no hay scroll horizontal ni texto encima de otro; por debajo de 1,100 px las tablas se ven como tarjetas, y con el dedo las áreas de toque miden 44 px o más.
 - [ ] Sin scripts, los filtros, el orden, "Ver más" y guardar en Configuración siguen funcionando.
 - [ ] Todo valor de Configuración trae nombre, qué cambia si se mueve, unidad y límites, y su efecto se ve antes de guardar.
 - [ ] La barra de modo desarrollo se ve cuando `modo_red = desarrollo`.

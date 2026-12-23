@@ -94,7 +94,7 @@ La UI debe cubrir esto:
 | Dentro de cada nivel, orden por rendimiento mensual | Oportunidades | Sí |
 | Los dos canales con sus números | Detalle (y columnas opcionales en la lista) | Sí |
 | Cola de revisión manual, con su nivel calculado | Revisión manual | Sí, con la evaluación vigente de §7 punto 1 |
-| Solo referencia | Oportunidades, pestaña | Sí, con la evaluación vigente de §7 punto 1 |
+| Solo referencia | Oportunidades, pestaña "No convienen" (DEC-360) | Sí, con la evaluación vigente de §7 punto 1 |
 | "Ya no recomendado" | Oportunidades, bloque | Sí |
 | Oportunidades **en espera** (el viaje no paga, C3) | Oportunidades, bloque | No: el viaje es de la parte C |
 | **"Ya no disponible"** | Oportunidades, bloque | No: pasa a la pista de datos (scraper) y no bloquea la UI (§7 punto 11) |
@@ -132,8 +132,9 @@ rinde arriba. Es la pantalla de inicio.
   por el otro canal (S-33, DEC-219). Si no coinciden, la fila lo dice ("nivel en Venta local").
 - Un bloque **"Ya no recomendadas"**: reevaluaciones que perdieron su nivel con aviso. Salen en
   el tablero y en el resumen, sin aviso inmediato (REQ §3.2.5, DEC-204).
-- Una pestaña **"Solo referencia"**: ofertas con descuento real de 20 % a menos de 25 %, que
-  según RN-003 solo se ven en el tablero (necesita un dato que falta, §7 punto 1).
+- Las de **"Solo referencia"**: ofertas con descuento real de 20 % a menos de 25 %, que según
+  RN-003 solo se ven en el tablero (necesita un dato que falta, §7 punto 1). Tuvieron su pestaña;
+  desde DEC-360 van en "No convienen", con las descartadas y las que no llegan a ningún nivel.
 - Cuando existan sus datos: los bloques **"En espera"** (el viaje no alcanza el mínimo de su
   zona, C3; parte C) y **"Ya no disponible"** (pista de datos), y la marca **"aviso no
   entregado"** (C11; parte C).

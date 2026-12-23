@@ -159,8 +159,13 @@ def test_la_pestana_no_convienen_junta_las_descartadas_y_las_que_no_llegan(abrir
     con_motivo = cliente.get(f"/oportunidades?{EN_CONTRA}&motivo=SIN CANAL DISPONIBLE").text
     assert pestana(con_motivo) == ("No convienen", True)  # con un filtro, sin cuenta
     assert _filtros_puestos(con_motivo) == ["Sin canal disponible"]
-    una = cliente.get("/oportunidades?resultado=DESCARTADA").text
-    assert pestana(una)[1] is False and _filtros_puestos(una) == ["Descartada"]
+    # Con uno solo de sus resultados sigue en la pestaña, y el filtro dice cuál.
+    for resultado, filtro in (("DESCARTADA", "Descartada"), ("SOLO_REFERENCIA", "Solo referencia")):
+        una = cliente.get(f"/oportunidades?resultado={resultado}").text
+        assert pestana(una)[1] is True and _filtros_puestos(una) == [filtro]
+    # Lo que espera revisión manual todavía puede convenir: no es de esta pestaña.
+    revision = cliente.get("/oportunidades?resultado=REVISION_MANUAL").text
+    assert pestana(revision)[1] is False
 
 
 # --- Detalle ---------------------------------------------------------------------------------

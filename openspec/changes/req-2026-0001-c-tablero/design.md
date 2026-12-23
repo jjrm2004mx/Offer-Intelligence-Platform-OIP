@@ -210,7 +210,7 @@ Las pantallas, sus campos, filtros, acciones y bocetos son los de `docs/diseno/m
 |---|---|---|---|
 | Entrar | `/entrar` | — | Usuario y contraseña; mensaje genérico de error ("Usuario o contraseña incorrectos") |
 | Inicio (T79) | `/` | §17 | Lo más importante del día: ganancia posible, las mejores, lo que toca revisar, clientes, viaje, descuentos por evaluar y estado del Worker |
-| Oportunidades | `/oportunidades` (y `/` hasta T79) | §2 | Embudo; pestañas **Oportunidades** y **Solo referencia**; vistas **Vigentes** e **Historial**; bloque **Ya no recomendadas**; chips de filtro; orden; **Exportar CSV** con los mismos filtros y el mismo `al`. Lugar reservado (oculto) para "en espera", "aviso no entregado" y "ya no disponible" |
+| Oportunidades | `/oportunidades` (y `/` hasta T79) | §2 | Embudo; pestañas **Oportunidades** y **Solo referencia** (desde T79, una por nivel y **No convienen**, §17); vistas **Vigentes** e **Historial**; bloque **Ya no recomendadas**; chips de filtro; orden; **Exportar CSV** con los mismos filtros y el mismo `al`. Lugar reservado (oculto) para "en espera", "aviso no entregado" y "ya no disponible" |
 | Detalle | `/evaluaciones/{id}` | §3 | Veredicto, en una frase, motivos y marcas, eje 1, **los dos canales lado a lado** (RN-018) con el elegido marcado solo en `NIVEL_ASIGNADO` y `SIN_NIVEL` (DEC-306), y por separado el canal de mejor ganancia y el de mejor nivel cuando difieren (S-33); desglose (DEC-340, T46); datos usados; historia; "Descargar entrada (JSON)" |
 | Revisión manual | `/revision-manual` | §5 | Nivel calculado de cada canal (S-30), motivo, "qué la resolvería" (texto de CMP-29), desde cuándo |
 | Cargas | `/cargas` y `/cargas/{id}` | §6 | Conteos, rechazos por motivo y por renglón con "qué significa", evaluaciones de la carga |
@@ -374,7 +374,7 @@ sequenceDiagram
 
 **Lectura (precisa CTR-08 y CTR-11).** `titulo` y `categoria` en las filas y los detalles, también en el JSON de la API; `id_producto` y `datos_de` en el detalle; `producto`, `nivel` y `motivo_principal` en las evaluaciones de una carga; `Resumen.por_nivel`; y, en el puerto, `hoy(al) -> Hoy`, que usa solo Inicio, y `no_convienen(al) -> NoConvienen`, de Inicio y Oportunidades: cuántas da `FiltroEvaluaciones.no_convienen()` y cuántas tienen cada motivo (las dos, sin ruta en la API). La batería de contrato lo prueba en los dos adaptadores.
 
-**Pantallas.** La guía de estilo v1.5 fija los tokens, los componentes, el teléfono y el modo oscuro. Las vistas pasan de un módulo a un paquete (`oip/web/vistas/`, una por pantalla). HTMX sigue siendo el único JavaScript: menús, tarjetas, tooltip de la gráfica y barra de guardar son HTML y CSS, y sin scripts todo se puede usar.
+**Pantallas.** La guía de estilo v1.5 fija los tokens, los componentes, el teléfono, la tableta (tarjetas por debajo de 1,100 px) y el modo oscuro. Las vistas pasan de un módulo a un paquete (`oip/web/vistas/`, una por pantalla). HTMX sigue siendo el único JavaScript: menús, tarjetas, tooltip de la gráfica y barra de guardar son HTML y CSS, y sin scripts todo se puede usar.
 
 **Seguridad (precisa §16).** Lo que se agrega es escribir configuración, y va acotado en cuatro capas: sesión de usuario (un token solo lee), mismo `Origin` y cookie `SameSite=Strict`, un rol que solo inserta en dos tablas y la validación completa del esquema en el servidor. La autoría sale de la sesión, nunca del formulario. Las secciones no enseñan secretos, el chat de Telegram ni el equipo autorizado, tampoco en el historial.
 
