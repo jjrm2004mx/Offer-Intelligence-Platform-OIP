@@ -9,7 +9,8 @@ Los métodos de Artículos (``articulos``, ``articulos_todos``, ``articulo``, ``
 ``disponibilidad``, ``amazon`` y ``capturas``) son de T47; ``resultados_reales`` y ``tiendas``,
 de T53; ``viajes``, ``avisos_no_entregados`` y ``avisos_de_tienda``, y el ``viaje`` y el
 ``aviso`` de cada fila de evaluación, de T60 (CTR-19); ``descubiertos``, de T77;
-``solicitudes``, ``solicitudes_detalle`` y ``solicitud``, de T74 (parte D, CTR-34).
+``solicitudes``, ``solicitudes_detalle`` y ``solicitud``, de T74 (parte D, CTR-34); ``hoy``, de
+la pantalla Inicio (DEC-360).
 """
 
 from collections.abc import Mapping
@@ -41,6 +42,7 @@ from oip.lectura.modelos import (
     FilaEvaluacion,
     FilaRevision,
     FilaSolicitud,
+    Hoy,
     Pagina,
     PuntoAmazon,
     ResultadoRealLeido,
@@ -64,6 +66,12 @@ class DemasiadasFilas(Exception):
 
 class ConsultasLectura(Protocol):
     def resumen(self, al: datetime) -> Resumen: ...
+
+    def hoy(self, al: datetime) -> Hoy:
+        """Lo que la pantalla Inicio resume a ``al`` (DEC-360): oportunidades abiertas por
+        nivel y su ganancia guardada, revisión manual, lo descubierto hoy, el Worker, las
+        consultas del día a la fuente externa, las pausas y la configuración activa."""
+        ...
 
     def evaluaciones(
         self, filtro: FiltroEvaluaciones, orden: Orden, pagina: PedidoDePagina, al: datetime

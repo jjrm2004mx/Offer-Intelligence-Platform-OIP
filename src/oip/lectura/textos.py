@@ -55,6 +55,7 @@ __all__ = [
     "comercio",
     "en_una_frase",
     "etiqueta",
+    "fuente_de_precio",
     "que_la_resolveria",
     "que_significa",
 ]
@@ -266,7 +267,7 @@ _QUE_SIGNIFICA = {
 
 # "Qué la resolvería" de cada motivo de revisión manual (mapa de pantallas §5).
 _QUE_LA_RESOLVERIA = {
-    Motivo.SIN_HISTORIAL_SUFICIENTE.value: "Más observaciones del producto (parte A)",
+    Motivo.SIN_HISTORIAL_SUFICIENTE.value: "Más días de precios: llegan solos con el seguimiento",
     Motivo.SIN_REFERENCIA_DE_USADOS.value: "Capturar comparables locales por archivo",
     Motivo.COINCIDENCIA_NO_CONFIRMADA.value: "Confirmar el código de barras o el modelo y la marca",
     Motivo.VENDEDOR_EXTERNO.value: "Revisar al vendedor",
@@ -275,10 +276,13 @@ _QUE_LA_RESOLVERIA = {
     Motivo.DEMANDA_DESCONOCIDA.value: "Ficha de Amazon con ranking, o demanda local capturada",
 }
 
+_FUENTES_DE_PRECIO = {"historial_propio": "Historial propio"}
+
 # --- Textos de pantalla ------------------------------------------------------------------
 
 TITULOS = MappingProxyType(
     {
+        "inicio": "Inicio",
         "oportunidades": "Oportunidades",
         "articulos": "Artículos",
         "revision_manual": "Revisión manual",
@@ -288,6 +292,7 @@ TITULOS = MappingProxyType(
         "tiendas": "Tiendas",
         "descubiertos": "Descubiertos",
         "solicitudes": "Solicitudes",
+        "configuracion": "Configuración",
     }
 )
 
@@ -352,6 +357,12 @@ VENDEDOR = MappingProxyType(
         "desconocido": "Desconocido",
     }
 )
+#: Demanda local capturada (RN-017) y a qué se refiere una disponibilidad; en la ficha del
+#: artículo (DEC-360).
+DEMANDA_LOCAL = MappingProxyType({"high": "Alta", "medium": "Media", "low": "Baja"})
+ALCANCE = MappingProxyType(
+    {"store": "En esa tienda", "online": "En línea", "zip": "Para el código postal"}
+)
 EN_LINEA = "en línea"
 SIN_SOLICITUDES = "Sin búsquedas de clientes todavía"
 
@@ -414,6 +425,12 @@ def etiqueta(codigo: StrEnum | str) -> str:
             if base == miembro.value:
                 return f"{_ETIQUETAS[type(miembro)][miembro]} ({dato}"
     return texto
+
+
+def fuente_de_precio(codigo: str) -> str:
+    """De dónde sale el precio habitual (``historial_propio``); otra fuente se devuelve tal
+    cual."""
+    return _FUENTES_DE_PRECIO.get(codigo, codigo)
 
 
 def comercio(codigo: str) -> str:
