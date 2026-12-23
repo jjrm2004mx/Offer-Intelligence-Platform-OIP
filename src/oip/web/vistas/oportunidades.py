@@ -1,5 +1,5 @@
-"""Pantalla Oportunidades (CMP-38; design.md §10): vigentes, historial, solo referencia y los
-"ya no recomendados"."""
+"""Pantalla Oportunidades (CMP-38; design.md §10): vigentes, historial, solo referencia, las que
+no convienen y las "ya no recomendadas"."""
 
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ from oip.web.vistas._comun import (
     _url,
     enlace_seguro,
 )
+from oip.web.vistas._motivos import EN_CONTRA, por_que_no
 
 router = APIRouter()
 
@@ -204,9 +205,9 @@ def _grupos(consultas: Any, filtro: FiltroEvaluaciones) -> list[dict[str, Any]]:
     ]
 
 
-def _pestanas(pedido: _Solicitud, resumen: Any, al: str) -> list[dict[str, Any]]:
-    """Todas, cada nivel y Solo referencia. Las cuentas son de las abiertas: solo salen en las
-    vigentes y sin otro filtro, que es cuando coinciden con lo que muestra cada pestaña."""
+def _pestanas(pedido: _Solicitud, resumen: Any, no_convienen: int, al: str) -> list[dict[str, Any]]:
+    """Todas, cada nivel, Solo referencia y No convienen. Las cuentas son de las vigentes: solo
+    salen ahí y sin otro filtro, que es cuando coinciden con lo que muestra cada pestaña."""
     filtro, pares = pedido.filtro, pedido.pares
     abiertas = filtro.resultados == FiltroEvaluaciones.oportunidades().resultados
     base = {k: v for k, v in pares.items() if k not in ("nivel", "resultado")}
@@ -238,6 +239,12 @@ def _pestanas(pedido: _Solicitud, resumen: Any, al: str) -> list[dict[str, Any]]
             {**base, "resultado": [Resultado.SOLO_REFERENCIA.value]},
             filtro.resultados == {Resultado.SOLO_REFERENCIA.value},
             None,
+        ),
+        pestana(
+            "No convienen",
+            {**base, "resultado": EN_CONTRA},
+            filtro.resultados == set(EN_CONTRA),
+            no_convienen,
         ),
     ]
 
@@ -280,6 +287,8 @@ def oportunidades(solicitud: Request) -> Response:
         no_entregados = consultas.avisos_no_entregados(pedido.al)
 
     resumen = consultas.resumen(pedido.al)
+    no_convienen = consultas.no_convienen(pedido.al)
+    sin_abiertas = es_oportunidades and not (pares.keys() - _SIN_FILTRAR)
     grupos = _grupos(consultas, filtro)
     vistas = [
         {
@@ -290,11 +299,14 @@ def oportunidades(solicitud: Request) -> Response:
         for vista, texto in (("vigentes", "Vigentes"), ("historial", "Historial"))
     ]
     # La pestaña ya dice cuáles se ven: solo se listan los demás filtros en uso.
-    con_pestana = es_oportunidades or filtro.resultados == {Resultado.SOLO_REFERENCIA.value}
+    con_pestana = es_oportunidades or filtro.resultados in (
+        {Resultado.SOLO_REFERENCIA.value},
+        set(EN_CONTRA),
+    )
     contexto: dict[str, Any] = {
         "fragmento": _es_fragmento(solicitud),
         "ultimo_dato": resumen.ultimo_dato,
-        "pestanas": _pestanas(pedido, resumen, al),
+        "pestanas": _pestanas(pedido, resumen, no_convienen.total, al),
         "vistas": vistas,
         "elegidos": _elegidos(
             _RUTA_OPORTUNIDADES,
@@ -310,7 +322,11 @@ def oportunidades(solicitud: Request) -> Response:
         "ya_no": ya_no,
         # El bloque "Ya no recomendadas" sale aunque esté vacío, solo donde se consulta.
         "mostrar_ya_no": es_oportunidades and filtro.vista == "vigentes",
-        "sin_abiertas": es_oportunidades and not (pares.keys() - _SIN_FILTRAR),
+        "sin_abiertas": sin_abiertas,
+        # Sin ninguna abierta, por qué no convienen las que hay.
+        "por_que_no": por_que_no(no_convienen)
+        if sin_abiertas and filtro.vista == "vigentes" and not pagina.filas
+        else None,
         "en_espera": en_espera,
         "no_entregados": no_entregados,
         "no_se_pudo_confirmar": textos.NO_SE_PUDO_CONFIRMAR,

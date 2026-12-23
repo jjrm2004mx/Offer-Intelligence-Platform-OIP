@@ -35,6 +35,9 @@
 
 <div class="dos-columnas">
 <div>
+{% if por_que_no %}
+{% include "_por_que_no.html" %}
+{% else %}
 <section class="bloque" aria-labelledby="mejores">
 <div class="bloque-titulo">
 <h2 id="mejores">Lo mejor ahora</h2>
@@ -66,6 +69,7 @@
 </div>
 {% endif %}
 </section>
+{% endif %}
 
 {% if viajes %}
 <section class="bloque" aria-labelledby="viaje-de-hoy">

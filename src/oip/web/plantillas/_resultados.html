@@ -7,6 +7,9 @@
 {% with tabla = principal, id_tabla = "tabla-evaluaciones" %}
 {% include "_tabla_oportunidades.html" %}
 {% endwith %}
+{% if por_que_no %}
+{% include "_por_que_no.html" %}
+{% endif %}
 {% if no_entregados %}
 <section class="bloque" aria-labelledby="aviso-no-entregado" data-bloque="aviso-no-entregado">
 <h2 id="aviso-no-entregado">Avisos que no llegaron</h2>

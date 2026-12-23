@@ -22,6 +22,7 @@ from oip.web.vistas._comun import (
     _responder,
     enlace_seguro,
 )
+from oip.web.vistas._motivos import en_concreto, explicaciones
 
 router = APIRouter()
 
@@ -110,7 +111,8 @@ def detalle(solicitud: Request, id_texto: str) -> Response:
         requisitos=requisitos(entrada, modelo),
         conceptos=conceptos,
         sin_dato=sin_dato,
-        otros_motivos=[m for m in modelo.motivos if motivo is None or m.codigo != motivo.codigo],
+        motivos=explicaciones(modelo, entrada),
+        en_concreto=en_concreto(modelo),
         fuente=textos.fuente_de_precio(modelo.referencias.fuente_precio_habitual)
         if modelo.referencias is not None and modelo.referencias.fuente_precio_habitual
         else None,

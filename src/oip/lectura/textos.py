@@ -1,9 +1,10 @@
 """El único archivo de textos de la parte C (CMP-29; guía de estilo §11; DEC-199).
 
 Etiqueta en español de cada código de ``oip.catalogos`` y de cada comercio, "qué significa"
-de cada motivo de rechazo, "qué la resolvería" de cada motivo de revisión manual y los
-textos de pantalla. Un código desconocido se devuelve tal cual: una pantalla nunca falla
-por una etiqueta que falta. No contiene lógica de negocio.
+de cada motivo de rechazo, "por qué no conviene" de cada motivo de una evaluación, "qué la
+resolvería" de cada motivo de revisión manual y los textos de pantalla. Un código desconocido se
+devuelve tal cual: una pantalla nunca falla por una etiqueta que falta. No contiene lógica de
+negocio.
 """
 
 from enum import StrEnum
@@ -56,6 +57,7 @@ __all__ = [
     "en_una_frase",
     "etiqueta",
     "fuente_de_precio",
+    "por_que_no",
     "que_la_resolveria",
     "que_significa",
 ]
@@ -265,6 +267,32 @@ _QUE_SIGNIFICA = {
     MotivoRechazo.CIUDAD_NO_CONFIGURADA.value: "La ciudad no está dada de alta",
 }
 
+# Por qué no conviene una oferta con ese motivo, dicho para decidir (DEC-360 punto 12). Sirve
+# igual para una que para varias.
+_POR_QUE_NO = {
+    Motivo.EVITAR.value: "Está en tu lista de productos que no se compran nunca",
+    Motivo.MERCADO_YA_BARATO.value: "Su descuento real es muy bajo: ya se vende casi a ese precio",
+    Motivo.SIN_CANAL_DISPONIBLE.value: (
+        "Falta su precio de venta en Amazon o local, o ese canal no lo admite"
+    ),
+    Motivo.MARGEN_NEGATIVO.value: (
+        "Se perdería dinero: comprarlo y venderlo cuesta más de lo que te pagarían"
+    ),
+    Motivo.SOLO_REFERENCIA.value: "Su descuento real alcanza para comparar, no para comprar",
+    Motivo.SIN_HISTORIAL_SUFICIENTE.value: (
+        "Faltan lecturas de su precio para saber si el descuento es real"
+    ),
+    Motivo.SIN_REFERENCIA_DE_USADOS.value: "Falta un precio de usados con qué compararlo",
+    Motivo.COINCIDENCIA_NO_CONFIRMADA.value: (
+        "No es seguro que sea ese producto: falta su código, o su marca y modelo"
+    ),
+    Motivo.VENDEDOR_EXTERNO.value: "Lo vende un tercero, no el comercio",
+    Motivo.PARTICULAR.value: "Lo vende un particular: hay que verlo en persona",
+    Motivo.RIESGO_DE_PROCEDENCIA.value: "Es de lo que más se roba o se falsifica",
+    Motivo.DEMANDA_DESCONOCIDA.value: "No se sabe qué tan rápido se vende en Amazon",
+    Resultado.SIN_NIVEL.value: "No llega al mínimo de ningún nivel",
+}
+
 # "Qué la resolvería" de cada motivo de revisión manual (mapa de pantallas §5).
 _QUE_LA_RESOLVERIA = {
     Motivo.SIN_HISTORIAL_SUFICIENTE.value: "Más días de precios: llegan solos con el seguimiento",
@@ -467,6 +495,13 @@ def que_significa(motivo_rechazo: StrEnum | str) -> str:
     cual."""
     texto = _codigo(motivo_rechazo)
     return _QUE_SIGNIFICA.get(texto.partition(" (")[0], texto)
+
+
+def por_que_no(motivo: StrEnum | str) -> str:
+    """Por qué no conviene una oferta con ese motivo, o sin nivel, en una frase sin punto final;
+    un código sin texto se devuelve tal cual."""
+    texto = _codigo(motivo)
+    return _POR_QUE_NO.get(texto, texto)
 
 
 def que_la_resolveria(motivo: StrEnum | str) -> str:

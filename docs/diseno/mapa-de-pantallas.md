@@ -25,7 +25,7 @@ teléfono) y el `design.md` del cambio `req-2026-0001-c-tablero` (§17).
 | Menú | Pantalla | Ruta | Pregunta que responde |
 |---|---|---|---|
 | — | **Inicio** | `/` | ¿Qué hay hoy, cuánto dejaría y qué me toca? |
-| Decidir | **Oportunidades** y su **Detalle** | `/oportunidades`, `/evaluaciones/{id}` | ¿Qué conviene comprar y por qué? |
+| Decidir | **Oportunidades** y su **Detalle** | `/oportunidades`, `/evaluaciones/{id}` | ¿Qué conviene comprar, qué no y por qué? |
 | | **Artículos** y su ficha | `/articulos`, `/articulos/{id}` | ¿Cómo se ha movido el precio de este artículo en cada comercio? |
 | | **Viajes** | `/viajes` | ¿A qué tienda conviene ir y cuánto deja el viaje? |
 | | **Tiendas** | `/tiendas` | ¿Qué tan confiable es lo que dice cada tienda? |

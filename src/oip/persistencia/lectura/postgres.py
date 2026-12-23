@@ -75,6 +75,7 @@ from oip.lectura.modelos import (
     FilaRevision,
     FilaSolicitud,
     Hoy,
+    NoConvienen,
     ObservacionUsadaLeida,
     Pagina,
     PuntoAmazon,
@@ -92,7 +93,13 @@ from oip.persistencia import tablas
 from oip.persistencia.adquisicion import tablas as tablas_a
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.lectura import _avisos, _solicitudes
-from oip.persistencia.lectura._hoy import armar_hoy, contar_niveles, inicio_del_dia
+from oip.persistencia.lectura._hoy import (
+    EN_CONTRA,
+    armar_hoy,
+    contar_motivos,
+    contar_niveles,
+    inicio_del_dia,
+)
 from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.lectura.memoria import (
     _codigo,
@@ -373,6 +380,16 @@ class ConsultasLecturaPostgres:
             ultimo_dato=None if ultimo_dato is None else self._momento(ultimo_dato, al),
             por_nivel=contar_niveles(abiertas),
         )
+
+    def no_convienen(self, al: datetime) -> NoConvienen:
+        al = _con_zona(al, "al")
+        consulta = (
+            select(_E.c.result, _E.c.reasons, func.count())
+            .where(_E.c.id.in_(consulta_vigentes(al, resultados=EN_CONTRA)))
+            .group_by(_E.c.result, _E.c.reasons)
+        )
+        filas = self._correr(lambda c: c.execute(consulta).all())
+        return contar_motivos((f[0], f[1], f[2]) for f in filas)
 
     def hoy(self, al: datetime) -> Hoy:
         al = _con_zona(al, "al")

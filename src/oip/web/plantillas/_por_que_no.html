@@ -1,0 +1,17 @@
+{#- Por qué las vigentes no convienen (DEC-360), en Inicio y en Oportunidades: cada motivo en
+    palabras, con cuántas lo tienen y el enlace a ellas (``oip.web.vistas._motivos``). -#}
+{% from "_macros.html" import icono %}
+<section class="bloque" aria-labelledby="por-que-no">
+<div class="bloque-titulo">
+<h2 id="por-que-no">Por qué ninguna conviene</h2>
+<a href="{{ por_que_no.href }}">{{ "Ver la oferta" if por_que_no.total == 1 else "Ver las " ~ por_que_no.total }}{{ icono("derecha", "icono-chico") }}</a>
+</div>
+<div class="tarjeta">
+<ul class="renglones">
+{% for r in por_que_no.razones %}
+<li><a class="renglon" href="{{ r.href }}">{{ icono(r.icono) }}<span class="renglon-texto"><strong>{{ r.titulo }}</strong><span class="data-xs">{{ r.por_que }}.</span><progress value="{{ r.cuantas }}" max="{{ por_que_no.total }}" aria-hidden="true"></progress></span><span class="renglon-dato renglon-cuenta">{{ r.cuantas }}</span>{{ icono("derecha", "icono-chico") }}</a></li>
+{% endfor %}
+</ul>
+</div>
+<p class="body-sm pie-de-tarjeta">{% if por_que_no.razones | length > 1 %}Una oferta puede tener varios motivos. {% endif %}¿OIP es muy exigente? Cambia los mínimos en <a href="/configuracion">Configuración</a> y ve el efecto antes de guardar.</p>
+</section>

@@ -24,6 +24,7 @@ from oip.lectura.modelos import (
     CanalLeido,
     DetalleEvaluacion,
     FilaEvaluacion,
+    NoConvienen,
     Pagina,
     Resumen,
     Viajes,
@@ -151,6 +152,9 @@ class Doble:
 
     def resumen(self, al):
         return Resumen(21, 4, 6, 2, _momento(2))
+
+    def no_convienen(self, al):
+        return NoConvienen(0, ())
 
     def comercios(self):
         return (Codigo.de_comercio("homedepot"), Codigo.de_comercio("particular"))

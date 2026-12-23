@@ -4,6 +4,7 @@
   del día, las pausas y lo descubierto).
 - El título y la categoría del producto en listas y detalles, y qué se evaluó en cada carga.
 - ``requisitos``: qué pide cada nivel y qué tiene la oferta.
+- ``no_convienen`` y ``avance_del_historial``: por qué no convienen y qué les falta.
 
 Corre en memoria y, con base, en PostgreSQL **como** ``oip_lector``: también prueba que el rol
 del tablero puede leer todo esto sin permisos nuevos. Datos sintéticos; nada consulta comercios.
@@ -38,7 +39,7 @@ from oip.lectura.filtros import (
     FiltroRevision,
     Pagina,
 )
-from oip.lectura.requisitos import requisitos
+from oip.lectura.requisitos import avance_del_historial, requisitos
 from oip.persistencia.adquisicion import (
     Latido,
     RepositorioAdquisicionMemoria,
@@ -240,6 +241,86 @@ def test_hoy_sin_la_parte_de_adquisicion():
     h = ConsultasLecturaMemoria(repo, cargar_configuracion(BASE), ZONA).hoy(AL)
     assert (h.consultas, h.worker_activo, h.abiertas) == ((), False, 0)
     assert (h.ganancia_posible, h.ultimo_dato, h.configuracion) == (None, None, None)
+
+
+# --- Por qué no convienen ---------------------------------------------------------------------
+
+
+def _sin_margen(modelo: str, renglones: int) -> list[dict]:
+    """Una oferta que perdería dinero, con sus primeros ``renglones``: ella y los precios de
+    Amazon de hoy, de ayer, de antier…"""
+    return producto(modelo, "Cepillo sintético", "140.00", "150.00", "130.00")[:renglones]
+
+
+@pytest.mark.scenario("C12")
+def test_no_convienen_cuenta_cada_motivo_el_mas_comun_primero(lado):
+    lado.t.cargar(_sin_margen("T-79F", 2), SIN_HISTORIAL, instante=AL - MIN)
+    cuenta = lado.lectura.no_convienen(AL)
+    # T-79D (sin nivel), T-79E (sin canal) y T-79F. El rotomartillo espera revisión: no se cuenta.
+    assert cuenta.total == 3 and lado.lectura.hoy(AL).en_revision == 1
+    assert [(c.codigo, n) for c, n in cuenta.por_motivo] == [
+        ("SIN HISTORIAL SUFICIENTE", 2),
+        ("SIN CANAL DISPONIBLE", 1),
+        ("MARGEN NEGATIVO", 1),
+        ("SIN_NIVEL", 1),
+    ]
+
+    # Cada cuenta es justo lo que ensena la lista con ese filtro.
+    def filas(**filtro) -> int:
+        pagina = Pagina(50)
+        f = FiltroEvaluaciones(**filtro)
+        return len(lado.lectura.evaluaciones(f, ORDEN_EVALUACIONES, pagina, AL).filas)
+
+    en_contra = FiltroEvaluaciones.no_convienen().resultados
+    assert filas(resultados=en_contra) == cuenta.total
+    for codigo, cuantas in cuenta.por_motivo:
+        filtro = (
+            {"resultados": frozenset({codigo.codigo})}
+            if codigo.codigo in en_contra
+            else {"resultados": en_contra, "motivos": frozenset({codigo.codigo})}
+        )
+        assert filas(**filtro) == cuantas, codigo
+
+
+def test_no_convienen_no_ve_nada_posterior_a_su_instante(lado):
+    assert lado.lectura.no_convienen(AL).total == 2
+    antes = lado.lectura.no_convienen(AL - DIA)
+    assert (antes.total, antes.por_motivo) == (0, ())
+
+
+@pytest.mark.parametrize(
+    ("renglones", "lleva"),
+    # Solo la oferta; con el precio de hoy, que no cuenta; con los de uno, tres y cuatro días.
+    [(1, (0, 0)), (2, (0, 0)), (3, (1, 1)), (5, (3, 3)), (6, (4, 4)), (7, None)],
+)
+def test_cuanto_historial_le_falta_a_una_oferta(renglones, lleva):
+    """Con el quinto precio el motor deja de pedirlo, así que ya no hay nada que decir."""
+    t = Lado(ofertas=(_sin_margen("T-79F", renglones),))
+    detalle = t.detalle("T-79F")
+    avance = avance_del_historial(t.lectura.entrada(detalle.id), detalle)
+    assert ("SIN HISTORIAL SUFICIENTE" in {m.codigo for m in detalle.motivos}) == (
+        avance is not None
+    )
+    if lleva is None:
+        assert avance is None and detalle.descuento_real is not None
+    else:
+        assert (avance.precios, avance.dias) == lleva
+        assert (avance.precios_minimos, avance.dias_minimos) == (5, 3)
+
+
+def test_el_historial_que_falta_es_el_de_la_configuracion_con_que_se_evaluo():
+    t = Lado(ofertas=(_sin_margen("T-79F", 6),))
+    detalle = t.detalle("T-79F")
+    entrada = t.lectura.entrada(detalle.id)
+    # Cambiar el mínimo no reescribe lo que ya se decidió.
+    t.t.guardar("descuentos", AL, price_reference__sufficient_history_observations="4")
+    assert avance_del_historial(entrada, detalle).precios_minimos == 5
+    Recalculador(t.t.repo, t.t.cambios, nuevo_id=t.t.ids).tick(AL + MIN)
+    despues = t.detalle("T-79F", AL + 2 * MIN)
+    assert avance_del_historial(t.lectura.entrada(despues.id), despues) is None
+    assert despues.descuento_real is not None
+    for ilegible in (None, {}, {"esquema": "otro"}):
+        assert avance_del_historial(ilegible, detalle) is None
 
 
 # --- Título, categoría y cargas --------------------------------------------------------------

@@ -2,8 +2,8 @@
 
 Junta lo que las demás pantallas ya muestran: las oportunidades abiertas y lo que dejarían, las
 mejores primero, el viaje que conviene, los mejores descuentos por evaluar, lo que espera a Jesús
-y el estado del sistema. No calcula ninguna regla: las cifras salen de ``Hoy`` y de las lecturas de
-cada pantalla, ya con su formato.
+y el estado del sistema. Si ninguna conviene, dice por qué. No calcula ninguna regla: las cifras
+salen de ``Hoy`` y de las lecturas de cada pantalla, ya con su formato.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from oip.web.vistas._comun import (
     enlace_seguro,
     fecha_larga,
 )
+from oip.web.vistas._motivos import por_que_no
 
 router = APIRouter()
 
@@ -180,6 +181,7 @@ def inicio(solicitud: Request) -> Response:
         hoy=hoy,
         reparto=_reparto(hoy),
         mejores=[{"f": f, "canal": _canal(f)} for f in mejores.filas],
+        por_que_no=None if hoy.abiertas else por_que_no(consultas.no_convienen(al)),
         al=iso_utc(mejores.al),
         viajes=consultas.viajes(al).viajes,
         descuentos=_descuentos(consultas.descubiertos(al)),

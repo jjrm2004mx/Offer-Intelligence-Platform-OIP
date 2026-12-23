@@ -172,14 +172,15 @@ Nada va en mayúsculas sostenidas: los encabezados se escriben normal ("Ganas po
 | **Barra de porcentaje** | `<progress>` de 6 px con su cifra arriba | Descuento real y avance. Nunca sin la cifra |
 | **Cascada de la ganancia** | Una barra por paso: en cuánto se vende, cada costo restado y, en verde, lo que queda | En cada canal, a la misma escala. La cuenta sale del desglose guardado (DEC-340); la pantalla no calcula |
 | **Escalera de precios** | Barras del precio de hoy y de sus referencias, a la misma escala | Se ve de golpe si el "antes" está inflado |
-| **Por qué** | Tabla con lo que pide cada nivel y si la oferta lo cumple, con la configuración **con la que se evaluó** | Trae el enlace a "Cambiar estos mínimos" |
+| **Por qué** | Cada motivo en contra con su ícono, su nombre y una frase que lo explica; a lo que le falta historial, dos barras: "4 de 5" precios y en cuántos días. Debajo, la tabla con lo que pide cada nivel y si la oferta lo cumple. Todo con la configuración **con la que se evaluó** | El nombre del motivo nunca va solo: "Sin canal disponible" no dice qué hacer. Si lo decide un valor, trae el enlace a cambiarlo; si depende de un dato, no |
+| **Por qué ninguna conviene** | Tarjeta con un renglón por motivo, del más común al menos: frase, barra y cuántas ofertas lo tienen | Va en Inicio y en Oportunidades cuando no hay ninguna abierta. Cada renglón abre esas ofertas |
 | **Gráfica de precios** | Una línea de 2 px por comercio, puntos de 8 px con borde del fondo, referencias punteadas y rejilla tenue | Un solo eje. Leyenda siempre; etiquetas al final de la línea si caben sin encimarse |
 | **Franja de disponibilidad** | Una barra por comercio con los tramos en que hubo | Lleva su estado y desde cuándo |
 | **Tabla** | Encabezado en `surface-2`, renglones de 44 px o más, orden por columna con `aria-sort` y cifras a la derecha | El renglón entero lleva al detalle; los enlaces de adentro siguen siendo suyos. En Oportunidades son nueve columnas (DEC-360 precisa DEC-356) |
 | **Marca de tiempo relativa** | "hace 3 h"; la hora exacta en `title` | Pasa a `warning` cuando el dato se acerca a su ventana de confianza (RN-007) y a `danger` cuando la excede |
 | **Barra de aviso** | Franja de ancho completo arriba, en `*-soft` | **Obligatoria** en `modo_red: desarrollo` (DEC-121), en `info`, y cuando una fuente está pausada por bloqueo, en `danger`. No se puede cerrar mientras dure la condición |
 | **Desglose de cifras** | Lista `dl` en dos columnas: concepto, monto tabular y el total con una raya arriba | Margen (RN-001) y viaje (RN-008) |
-| **Estado vacío** | Borde punteado, un ícono, qué pasa y qué se puede hacer | "Sin oportunidades hoy" no es un error: se dice con calma |
+| **Estado vacío** | Borde punteado, un ícono, qué pasa y qué se puede hacer | "Sin oportunidades hoy" no es un error: se dice con calma. Si el sistema sabe la razón, se dice ahí mismo |
 | **Mensaje** | Ícono, frase y su acción ("Deshacer"), en `*-soft` | Lo que acaba de pasar o hay que saber. Con `role="status"` |
 | **Ver más** | Botón "Ver 50 más" al pie y "Se ven 50 de 145" | Alarga la misma lista y conserva filtros y orden |
 

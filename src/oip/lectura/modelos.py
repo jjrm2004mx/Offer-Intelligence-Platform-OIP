@@ -323,6 +323,16 @@ class Resumen:
     por_nivel: tuple[tuple[Codigo, int], ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class NoConvienen:
+    """Cuántas vigentes da ``FiltroEvaluaciones.no_convienen()`` a ``al`` y cuántas tienen cada
+    motivo, el más común primero (DEC-360). Una puede tener varios motivos; una sin ninguno se
+    cuenta por su resultado (``SIN_NIVEL``)."""
+
+    total: int
+    por_motivo: tuple[tuple[Codigo, int], ...]
+
+
 # --- Inicio (DEC-360) ------------------------------------------------------------------------
 
 

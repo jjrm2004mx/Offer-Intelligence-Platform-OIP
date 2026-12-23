@@ -61,6 +61,7 @@ from oip.lectura.modelos import (
     Hoy,
     IdentificadorLeido,
     MsrpLeido,
+    NoConvienen,
     ObservacionUsadaLeida,
     Pagina,
     PublicacionLeida,
@@ -81,7 +82,13 @@ from oip.persistencia.adquisicion import tablas as tablas_a
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.avisos.memoria import RepositorioAvisosMemoria
 from oip.persistencia.lectura import _avisos, _descubiertos, _solicitudes
-from oip.persistencia.lectura._hoy import armar_hoy, contar_niveles, inicio_del_dia
+from oip.persistencia.lectura._hoy import (
+    EN_CONTRA,
+    armar_hoy,
+    contar_motivos,
+    contar_niveles,
+    inicio_del_dia,
+)
 from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.repositorios import RegistroRechazo, RepositorioMemoria
 from oip.persistencia.vigente import vigentes_en_memoria
@@ -270,6 +277,15 @@ class ConsultasLecturaMemoria:
             ultimo_dato=None if ultimo is None else self._momento(ultimo, al),
             por_nivel=contar_niveles(vista.por_id[id_]["alert_level"] for id_ in abiertas),
         )
+
+    def no_convienen(self, al: datetime) -> NoConvienen:
+        al = _con_zona(al, "al")
+        vista = _Vista(self._repo, al)
+        en_contra = vigentes_en_memoria(
+            vista.evaluaciones, vista.observaciones, al, resultados=EN_CONTRA
+        )
+        filas = (vista.por_id[id_] for id_ in en_contra)
+        return contar_motivos((e["result"], e["reasons"], 1) for e in filas)
 
     def hoy(self, al: datetime) -> Hoy:
         al = _con_zona(al, "al")

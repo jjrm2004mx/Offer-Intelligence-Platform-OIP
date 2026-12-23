@@ -122,6 +122,7 @@ __all__ = [
     "comparables_de_usados",
     "dia_calendario",
     "dia_evaluado",
+    "diarias_del_habitual",
     "dias_de_historial",
     "disponible_para_mercado_hoy",
     "episodio_vigente",
@@ -317,14 +318,21 @@ def observaciones_diarias(contexto: ContextoEvaluacion) -> tuple[ObservacionDiar
     return _ultimas_del_dia(que_cuentan, _zona(contexto))
 
 
+def diarias_del_habitual(
+    diarias: Iterable[ObservacionDiaria], dia: dt.date, parametros: ParametrosReferencia
+) -> list[ObservacionDiaria]:
+    """Las que cuentan para el precio habitual del ``dia``: las de los ``usual_window_days`` días
+    anteriores, sin ese día (DEC-224 b)."""
+    desde = dia - dt.timedelta(days=parametros.usual_window_days)
+    return [d for d in diarias if desde <= d.dia < dia]
+
+
 def precio_habitual_del_producto(
     diarias: Sequence[ObservacionDiaria], dia: dt.date, parametros: ParametrosReferencia
 ) -> Decimal | None:
-    """Mediana con que se evalúa una oferta del ``dia``: observaciones diarias de los
-    ``usual_window_days`` días anteriores, sin ese día (DEC-224 b). ``None`` sin historial
-    suficiente."""
-    desde = dia - dt.timedelta(days=parametros.usual_window_days)
-    en_ventana = [d for d in diarias if desde <= d.dia < dia]
+    """Mediana con que se evalúa una oferta del ``dia`` (``diarias_del_habitual``). ``None`` sin
+    historial suficiente."""
+    en_ventana = diarias_del_habitual(diarias, dia, parametros)
     if not historial_suficiente(en_ventana, parametros):
         return None
     return mediana([d.precio for d in en_ventana])

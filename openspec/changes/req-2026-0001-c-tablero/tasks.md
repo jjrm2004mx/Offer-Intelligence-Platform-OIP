@@ -282,7 +282,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
   - Las ofertas vigentes se recalculan con sus mismos datos; solo cambia la que da otro resultado u otros números, y no se vuelve a avisar lo ya avisado si no sube de nivel.
   - Un archivo que pisaría valores del tablero no se carga sin decirlo.
   - Lo evaluado y lo guardado con cualquier configuración anterior se sigue leyendo: su Detalle abre, entra en la vista previa y en el recálculo, y se puede volver a esa versión.
-- **Pruebas que escribe:** `tests/test_t79_catalogo.py`, `_edicion.py`, `_cambios_impacto.py`, `_repositorio.py`, `_servicio.py`, `_vivo.py`, `_migracion.py`, `_vistas_configuracion.py`, `_inicio.py`, `_lectura.py`, `_colores.py` y `_lo_guardado.py`; las de pantalla ya existentes, con el HTML nuevo.
+- **Pruebas que escribe:** `tests/test_t79_catalogo.py`, `_edicion.py`, `_cambios_impacto.py`, `_repositorio.py`, `_servicio.py`, `_vivo.py`, `_migracion.py`, `_vistas_configuracion.py`, `_inicio.py`, `_por_que.py`, `_lectura.py`, `_colores.py` y `_lo_guardado.py`; las de pantalla ya existentes, con el HTML nuevo.
 - **Depende de:** T43 a T48, T59 (avisos), T66 y T77 (ingesta), T74 (solicitudes).
 - **DoD:** común; suite completa y de integración en verde; capturas de antes y después en el PR.
 
@@ -294,6 +294,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - [x] 79.6 Proteger los valores del tablero en `oip config cargar` y agregar `oip config exportar`
 - [ ] 79.7 Instalar en Rocky (runbook §1.19) y verificar un cambio y su regreso
 - [x] 79.8 Leer lo guardado con las configuraciones anteriores (DEC-363) y probarlo con una muestra de cada forma
+- [x] 79.9 Explicar por qué no conviene una oferta y qué le falta, en Inicio, Oportunidades y el Detalle
 
 ## Matriz de cobertura
 

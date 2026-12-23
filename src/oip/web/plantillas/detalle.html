@@ -10,6 +10,9 @@
 {% macro total(concepto, monto) %}
 <dt class="desglose-total data-strong">{{ concepto }}</dt><dd class="desglose-total num data-strong">{{ monto.texto }}</dd>
 {% endmacro %}
+{% macro avance_de(concepto, lleva, pide) %}
+<div><dt>{{ concepto }}</dt><dd>{% if lleva < pide %}{{ lleva }} de {{ pide }}{% else %}{{ lleva }} (bastan {{ pide }}){% endif %}</dd><progress value="{{ [lleva, pide] | min }}" max="{{ pide }}" aria-hidden="true"></progress></div>
+{% endmacro %}
 {% macro costo(titulo, c) %}
 <dl class="desglose" aria-label="{{ titulo }}">
 {% for p in c.partes %}{{ parte(p.concepto, p.monto) }}{% endfor %}
@@ -59,7 +62,7 @@
 {% if elegido_visible and d.canal_elegido %}<span class="canal-del-heroe">Canal elegido: {{ d.canal_elegido.texto }}</span>{% endif %}
 </div>
 {% if d.en_una_frase %}<p class="frase">{{ d.en_una_frase }}.</p>
-{% elif d.motivo_principal %}<p class="frase">No se recomienda por ahora: <strong>{{ d.motivo_principal.texto | lower }}</strong>.{% if resolveria %} Qué la resolvería: {{ resolveria[0] | lower }}{{ resolveria[1:] }}.{% endif %}</p>
+{% elif d.motivo_principal %}<p class="frase">No se recomienda por ahora: <strong>{{ d.motivo_principal.texto | lower }}</strong>. {% if resolveria %}Qué la resolvería: {{ resolveria[0] | lower }}{{ resolveria[1:] }}.{% else %}{{ en_concreto }}.{% endif %}</p>
 {% endif %}
 <dl class="heroe-cifras">
 <div><dt>Ganas por unidad</dt><dd><span class="cifra-valor cifra-principal">{{ valor(canal.margen_ajustado if canal else none) }}</span>{% if canal and canal.margen_ajustado_pct %}<span class="cifra-nota">{{ canal.margen_ajustado_pct.texto }} de lo que cuesta</span>{% endif %}</dd></div>
@@ -112,13 +115,21 @@
 
 <section class="tarjeta" aria-labelledby="motivos">
 <h2 id="motivos">Por qué</h2>
-{% if d.motivo_principal or otros_motivos %}
-{% if d.motivo_principal %}<p class="data-strong">Motivo principal: {{ d.motivo_principal.texto }}</p>{% endif %}
-{% if otros_motivos %}
+{% if motivos %}
 <ul class="motivos">
-{% for m in otros_motivos %}<li>{{ icono("atencion", "icono-chico") }}{{ m.texto }}</li>{% endfor %}
-</ul>
+{% for m in motivos %}
+<li>{{ icono(m.icono) }}<div>
+<p class="data-strong">{% if d.motivo_principal and m.motivo.codigo == d.motivo_principal.codigo %}Motivo principal: {% endif %}{{ m.motivo.texto }}</p>
+<p class="body-sm">{{ m.por_que }}.{% if m.ajuste %} <a href="{{ m.ajuste[0] }}">{{ m.ajuste[1] }}</a>{% endif %}</p>
+{% if m.avance %}
+<dl class="dl-estado">
+{{ avance_de("Precios de días anteriores", m.avance.precios, m.avance.precios_minimos) }}
+{{ avance_de("En días distintos", m.avance.dias, m.avance.dias_minimos) }}
+</dl>
 {% endif %}
+</div></li>
+{% endfor %}
+</ul>
 {% elif d.nivel %}
 <p class="body-sm">Pasa todas las reglas y llega a <strong>{{ d.nivel.texto }}</strong> por lo que deja en {{ d.canal_del_nivel.texto if d.canal_del_nivel else "su canal" }}.</p>
 {% else %}

@@ -302,15 +302,15 @@ Todo este cambio es **cambio de seguridad** (primera superficie de red): lleva r
 
 ### 17. Rediseño y Configuración (T79; DEC-360 a DEC-363)
 
-El tablero de T36 a T48 enseñaba los datos; este paso lo convierte en la herramienta con la que Jesús decide y calibra. Son tres cosas que se apoyan: pantallas nuevas (DEC-360), los valores de las reglas a la vista y editables (DEC-361) y las ofertas al día con esos valores (DEC-362). **El motor no cambia sus reglas:** `oip.evaluacion` gana `con_otra_configuracion`, que repite el cálculo con otros valores; el campo `recalculado_en` de la entrada, que solo se escribe en esas evaluaciones (CTR-06 de la parte B), y un nombre propio (`cumple_umbral`) para la comparación de siempre.
+El tablero de T36 a T48 enseñaba los datos; este paso lo convierte en la herramienta con la que Jesús decide y calibra. Son tres cosas que se apoyan: pantallas nuevas (DEC-360), los valores de las reglas a la vista y editables (DEC-361) y las ofertas al día con esos valores (DEC-362). **El motor no cambia sus reglas:** `oip.evaluacion` gana `con_otra_configuracion`, que repite el cálculo con otros valores; el campo `recalculado_en` de la entrada, que solo se escribe en esas evaluaciones (CTR-06 de la parte B), y dos nombres propios (`cumple_umbral` y `diarias_del_habitual`) para cuentas que ya hacía, para que el Detalle use las mismas.
 
 **Componentes:**
 
 | ID | Componente (ruta) | Hace | No hace |
 |---|---|---|---|
-| CMP-85 | `oip/web/vistas/inicio.py` | Pantalla Inicio (`/`): junta lo que ya muestran las demás, con lo más urgente primero | Calcular montos o reglas |
+| CMP-85 | `oip/web/vistas/inicio.py`, `oip/web/vistas/_motivos.py` | Pantalla Inicio (`/`): junta lo que ya muestran las demás, con lo más urgente primero. Por qué no conviene una oferta, en palabras: también en Oportunidades y en el Detalle | Calcular montos o reglas |
 | CMP-86 | `oip/web/barras.py` | Geometría de la cascada de la ganancia, la del viaje y la escalera de precios, a partir de cifras guardadas | HTML; montos nuevos |
-| CMP-87 | `oip/lectura/requisitos.py` | "Qué pide cada nivel": los mínimos de la configuración **con la que se evaluó** y si la oferta los cumple, con la comparación del motor | Volver a asignar el nivel |
+| CMP-87 | `oip/lectura/requisitos.py` | "Qué pide cada nivel": los mínimos de la configuración **con la que se evaluó** y si la oferta los cumple, con la comparación del motor. A una sin historial suficiente, cuántos precios de días anteriores lleva de los que se piden | Volver a asignar el nivel |
 | CMP-88 | `oip/configurable/catalogo.py` | Qué parámetros se cambian desde el tablero: nombre, qué cambia si se mueve, unidad y límites, en 12 secciones | Guardar; HTML |
 | CMP-89 | `oip/configurable/edicion.py` | Del formulario a una `ConfiguracionVersionada`: valida cada campo, los niveles en orden y el esquema del archivo | Repetir lo escrito en un error |
 | CMP-90 | `oip/configurable/cambios.py` | Qué cambió entre dos versiones, en palabras | Mostrar el chat de Telegram o el equipo autorizado (DEC-211) |
@@ -372,7 +372,7 @@ sequenceDiagram
 - **Qué recalcula:** todo lo que entra en la evaluación. No recalculan la búsqueda (`acquisition`), los avisos (`alerts`), las búsquedas de clientes (`client_search`), los viajes (`trips`) ni las tiendas, salvo su tope de piezas.
 - **Qué no se cambia aquí:** qué comercios se consultan y cómo (G5), la fase, el equipo autorizado, el ritmo y los bloqueos del Worker, el chat y los reintentos de Telegram, la zona horaria, la moneda y las versiones de las RN.
 
-**Lectura (precisa CTR-08 y CTR-11).** `titulo` y `categoria` en las filas y los detalles, también en el JSON de la API; `id_producto` y `datos_de` en el detalle; `producto`, `nivel` y `motivo_principal` en las evaluaciones de una carga; `Resumen.por_nivel`; y `hoy(al) -> Hoy` en el puerto, que usa solo Inicio (sin ruta en la API). La batería de contrato lo prueba en los dos adaptadores.
+**Lectura (precisa CTR-08 y CTR-11).** `titulo` y `categoria` en las filas y los detalles, también en el JSON de la API; `id_producto` y `datos_de` en el detalle; `producto`, `nivel` y `motivo_principal` en las evaluaciones de una carga; `Resumen.por_nivel`; y, en el puerto, `hoy(al) -> Hoy`, que usa solo Inicio, y `no_convienen(al) -> NoConvienen`, de Inicio y Oportunidades: cuántas da `FiltroEvaluaciones.no_convienen()` y cuántas tienen cada motivo (las dos, sin ruta en la API). La batería de contrato lo prueba en los dos adaptadores.
 
 **Pantallas.** La guía de estilo v1.5 fija los tokens, los componentes, el teléfono y el modo oscuro. Las vistas pasan de un módulo a un paquete (`oip/web/vistas/`, una por pantalla). HTMX sigue siendo el único JavaScript: menús, tarjetas, tooltip de la gráfica y barra de guardar son HTML y CSS, y sin scripts todo se puede usar.
 

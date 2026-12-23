@@ -88,6 +88,7 @@ def test_un_codigo_desconocido_se_devuelve_tal_cual(codigo):
     assert textos.etiqueta(codigo) == codigo
     assert textos.que_significa(codigo) == codigo
     assert textos.que_la_resolveria(codigo) == codigo
+    assert textos.por_que_no(codigo) == codigo
     assert textos.comercio(codigo) == codigo
 
 
@@ -125,6 +126,15 @@ def test_que_significa_cada_motivo_de_rechazo():
 )
 def test_que_la_resolveria_cada_motivo_de_revision_manual(motivo):
     assert textos.que_la_resolveria(motivo) not in ("", motivo.value)
+
+
+@pytest.mark.parametrize("motivo", [*Motivo, Resultado.SIN_NIVEL], ids=lambda m: m.name)
+def test_por_que_no_conviene_con_cada_motivo(motivo):
+    """Una frase que no repite la etiqueta, sin punto final: la pantalla lo pone (DEC-360)."""
+    texto = textos.por_que_no(motivo)
+    assert texto not in ("", motivo.value, textos.etiqueta(motivo))
+    assert texto[0].isupper() and texto[-1] not in ".:,;" and len(texto) <= 80
+    assert textos.por_que_no(motivo.value) == texto
 
 
 def test_que_la_resolveria_textos_del_mapa():
