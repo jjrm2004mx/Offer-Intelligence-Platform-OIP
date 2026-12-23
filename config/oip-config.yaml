@@ -15,7 +15,7 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-22.1"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-29] esquema "4": búsqueda por artículo de la parte D
+version: "2026-12-22.2"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-29] esquema "4": búsqueda por artículo de la parte D
 schemaVersion: "4"                    # [d-busqueda-articulo design.md §6] "4" = esquema "3" + client_search
 
 general:                              # PAR-01
@@ -335,7 +335,7 @@ acquisition:                          # PAR-17 [RN-010 v3; a-adquisicion design.
     every_hours: 24
     max_listings: 300
     sources:                          # [DEC-355; design.md §13.5] seguimiento por ID con un servicio de terceros
-      homedepot: {via: serpapi, daily_cap: 8, store_codes: ["1034"]}   # SerpApi Free (250 al mes); 1034 = Otay Mesa
+      homedepot: {via: serpapi, daily_cap: 12, client_reserve: 4, store_codes: ["1034"]}   # SerpApi Free (250 al mes); 1034 = Otay Mesa; [JESÚS 2026-12-22] 12 temporal para la prueba de T76, 4 solo para clientes (antes 8 sin reserva)
   amazon: {every_hours: 6}            # [RN-010 v3 §4.2] ficha de Amazon por producto confirmado (DEC-349 13)
   worker_silence_minutes: 30          # [design.md §8] sin latido en 30 min → aviso WORKER_CAIDO
   recheck_timeout_s: 300              # [design.md §8] espera de la re-consulta antes de "no se pudo confirmar" (C8)

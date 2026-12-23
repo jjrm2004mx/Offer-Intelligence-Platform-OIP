@@ -32,6 +32,7 @@ from oip.adquisicion.planificador import (
     Catalogo,
     DescubiertoPendiente,
     PublicacionSeguida,
+    Trabajo,
     planificar,
 )
 from oip.adquisicion.tipos import CODIGOS_SIN_CONSULTA, descuento_anunciado
@@ -140,7 +141,8 @@ def test_la_configuracion_de_produccion_trae_la_fuente_externa_y_el_g5_de_home_d
     cfg = cargar_configuracion(t66.Path(__file__).parent.parent / "config" / "oip-config.yaml")
     contenido = cfg.contenido
     externo = contenido.acquisition.tracking.sources[HD]
-    assert (externo.via, externo.daily_cap, externo.store_codes) == ("serpapi", 8, ("1034",))
+    assert (externo.via, externo.daily_cap, externo.store_codes) == ("serpapi", 12, ("1034",))
+    assert externo.client_reserve == 4  # T76: solo para búsquedas de cliente
     assert contenido.acquisition.discovery[HD].source == "external"
     # access_mode y active los cambió Jesús (G5 del 2026-12-16, DEC-195).
     assert contenido.retailers[HD].active is True
@@ -484,6 +486,55 @@ def test_orden_de_design_13_5_y_sin_categoria_no_hay_track():
         (TipoTrabajo.TRACK, "300000002"),  # (3) las demás, la de dato más viejo primero
         (TipoTrabajo.TRACK, "300000001"),
     ]  # 300000004 sin category; 300000005 con dato de hoy
+
+
+def test_client_reserve_aparta_busquedas_que_el_seguimiento_no_gasta():
+    """T76: con ``daily_cap`` 8 y ``client_reserve`` 3, el seguimiento pide 5 al día."""
+    ing = Ingesta77(_config(**{"acquisition__tracking__sources": {
+        HD: {"via": "serpapi", "daily_cap": 8, "client_reserve": 3,
+             "store_codes": ["1034"]}}}))  # fmt: skip
+    _diez(ing)
+    ing.servicio.tick(T)
+    assert len(ing.tracks()) == 5
+    ing.servicio.tick(T + MIN)
+    assert len(ing.tracks()) == 5  # la reserva no se libera en el día
+
+
+@pytest.mark.parametrize(("pedidos", "tracks"), [(0, 5), (2, 5), (3, 5), (4, 4), (8, 0)])
+def test_los_request_gastan_primero_la_reserva(pedidos, tracks):
+    cfg = _config(**{"acquisition__tracking__sources": {
+        HD: {"via": "serpapi", "daily_cap": 8, "client_reserve": 3,
+             "store_codes": ["1034"]}}}).contenido  # fmt: skip
+    ahora = T.astimezone(dt.UTC)
+    catalogo = Catalogo(
+        descubiertos=tuple(
+            DescubiertoPendiente(HD, CANONICA.format(f"40000000{n}"), "tools", Decimal(50 - n))
+            for n in range(10)
+        )
+    )
+    hechos = [
+        Trabajo(
+            id=f"pedido-{n}",
+            comercio=HD,
+            tipo=TipoTrabajo.REQUEST,
+            objetivo=f"ZX{n}",
+            estado=EstadoTrabajo.HECHO,
+            creado_en=ahora,
+            busqueda=1,
+            consulta=f"ZX{n}",
+        )
+        for n in range(pedidos)
+    ]
+    nuevos = planificar(catalogo, hechos, {}, ahora, cfg, consultas_hoy={})
+    assert len([n for n in nuevos if n.tipo is TipoTrabajo.TRACK]) == tracks
+
+
+@pytest.mark.parametrize("reserva", [8, 9, -1, "3"])
+def test_client_reserve_invalida(reserva):
+    with pytest.raises(ValueError, match="client_reserve"):
+        _config(**{"acquisition__tracking__sources": {
+            HD: {"via": "serpapi", "daily_cap": 8, "client_reserve": reserva,
+                 "store_codes": ["1034"]}}})  # fmt: skip
 
 
 # --- Observación de SerpApi por el cargador y enlace (77.2) ----------------------------------

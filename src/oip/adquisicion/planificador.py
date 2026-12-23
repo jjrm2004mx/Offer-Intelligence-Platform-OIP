@@ -16,7 +16,8 @@
 - Un comercio con ``discovery.<c>.source: external`` no tiene ``DISCOVER``: sus páginas llegan
   por ``POST /v1/descubrimientos`` desde la fuente externa.
 - Un comercio con ``tracking.sources.<c>`` (SerpApi) no se sigue por URL como los demás: sus
-  ``TRACK`` salen en este orden, uno por tienda de ``store_codes`` y hasta ``daily_cap`` en el
+  ``TRACK`` salen en este orden, uno por tienda de ``store_codes`` y hasta ``daily_cap`` menos
+  ``client_reserve`` (lo apartado para los ``REQUEST``; T76) en el
   día calendario (contando los ya creados hoy): (1) los descubiertos que pasan el filtro
   previo y aún no tienen observación (de mayor a menor descuento anunciado), (2) las
   publicaciones con oportunidad abierta cuyo último dato tiene ``every_hours`` o más, y (3) las
@@ -392,7 +393,8 @@ def planificar(
             and t.tipo is TipoTrabajo.REQUEST
             and _dia_local(t.creado_en, cfg) == hoy
         )
-        cupo = externo.daily_cap - len(de_hoy) - pedidos_cliente
+        # ``client_reserve`` (T76) es solo de los REQUEST: lo que ya gastaron sale primero de ahí.
+        cupo = externo.daily_cap - len(de_hoy) - max(pedidos_cliente, externo.client_reserve)
         for candidato in _candidatos_externos(
             comercio,
             externo.store_codes,

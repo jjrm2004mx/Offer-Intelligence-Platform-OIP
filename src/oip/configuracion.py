@@ -933,12 +933,21 @@ def _sin_repetidas(valores: tuple[Any, ...]) -> tuple[Any, ...]:
 
 class SeguimientoExterno(_Seccion):
     """Seguimiento por ID con un servicio de terceros (DEC-355, design.md §13.5; T77): hoy solo
-    ``serpapi``, un tope de ``TRACK`` por día calendario de ``general.timezone`` y las tiendas
-    (``storeCode``) de cada ``TRACK`` (una búsqueda por producto y tienda)."""
+    ``serpapi``, un tope de búsquedas por día calendario de ``general.timezone`` y las tiendas
+    (``storeCode``) de cada ``TRACK`` (una búsqueda por producto y tienda). ``client_reserve``
+    (T76; 0 si falta): cuántas de ``daily_cap`` son solo para las búsquedas de cliente
+    (``REQUEST``); el seguimiento usa a lo más las demás."""
 
     via: Literal["serpapi"]
     daily_cap: EnteroPositivo
+    client_reserve: Annotated[int, Strict(), Field(ge=0)] = 0
     store_codes: Annotated[_tupla(Codigo), Field(min_length=1), AfterValidator(_sin_repetidas)]
+
+    @model_validator(mode="after")
+    def _reserva_menor_que_el_tope(self) -> SeguimientoExterno:
+        if self.client_reserve >= self.daily_cap:
+            raise ValueError("client_reserve: debe ser menor que daily_cap")
+        return self
 
 
 class Seguimiento(_Seccion):
