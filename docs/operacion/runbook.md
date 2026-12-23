@@ -1484,9 +1484,12 @@ En la vuelta siguiente (60 s) aparece la búsqueda; el detalle se ve en Solicitu
 el 🔎 llega por Telegram. Para repetirla:
 `podman exec oip-ingesta oip solicitud buscar <client_request_id>`.
 
-**5. Tope de SerpApi.** Los `TRACK` y los `REQUEST` gastan juntos `daily_cap` (8 al día; el día
-cambia a medianoche de Tijuana). Un modelo gasta 1 y un GTIN 2. La cola de seguimiento puede
-gastar las 8 en la primera vuelta del día; entonces Home Depot sale "no consultado (tope diario)".
+**5. Tope de SerpApi.** Los `TRACK` y los `REQUEST` gastan juntos `daily_cap` (el día cambia a
+medianoche de Tijuana), y `client_reserve` aparta una parte solo para los `REQUEST`. Un modelo
+gasta 1 y un GTIN 2. Sin reserva, la cola de seguimiento puede gastar todo en la primera vuelta del
+día y Home Depot sale "no consultado (tope diario)". El tope del Worker (`diario` en `[serpapi]` de
+`parametros.toml`) tiene que ser igual o mayor que `daily_cap`. Una imagen anterior a la reserva no
+lee una configuración con `client_reserve`: al volver atrás se quita (§1.10).
 Lo gastado hoy por el Core:
 
 ```bash

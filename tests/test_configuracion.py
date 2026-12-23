@@ -393,6 +393,7 @@ _OPCIONALES = {
     # DEC-355 (T77): fuente externa de descubrimiento y seguimiento por un servicio externo.
     "Descubrimiento.source",
     "Seguimiento.sources",
+    "SeguimientoExterno.client_reserve",  # T76: búsquedas apartadas para clientes
     "ValoresCategoria.commission",
     "ValoresCategoria.return_rate",
     "ValoresCategoria.main_category_size",

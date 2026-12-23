@@ -25,7 +25,8 @@ Reglas de este servicio (precisiones de T73 para G4):
   cupo en el tope del día → "no consultado (tope diario)"; si no, se consulta. Fuera del horario
   de la fase 1 no es un estado: los trabajos esperan y la hora sigue contando (D8 b).
 - **Tope:** con un servicio externo (``tracking.sources``, SerpApi de Home Depot) el tope es su
-  ``daily_cap`` y lo gastan juntos los ``TRACK`` y los ``REQUEST`` de hoy (cada ``REQUEST``,
+  ``daily_cap`` (con ``client_reserve`` apartado para los ``REQUEST``; T76) y lo gastan juntos
+  los ``TRACK`` y los ``REQUEST`` de hoy (cada ``REQUEST``,
   una búsqueda por tienda y una más si es un GTIN; T75); si no alcanza para
   todos los modelos de la búsqueda, el comercio sale "tope diario" (no se pide la mitad). Sin
   servicio externo, en la fase 1, el de ``phase1.daily_cap`` con las consultas de hoy.
