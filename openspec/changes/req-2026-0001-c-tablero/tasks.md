@@ -308,7 +308,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 
 - [x] 83.1 Sección Comercios con sus candados y sus pruebas
 - [x] 83.2 Cambiar la regla en el registro, RN-010 §4.4 y el runbook
-- [ ] 83.3 Instalar en Rocky (runbook §1.22)
+- [x] 83.3 Instalar en Rocky (runbook §1.22; 2026-12-23)
 
 ## Matriz de cobertura
 

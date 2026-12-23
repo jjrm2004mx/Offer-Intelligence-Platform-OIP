@@ -40,7 +40,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 ESTATICOS = RAIZ / "src" / "oip" / "web" / "estaticos"
 
 #: Comercios que se leen por un servicio de terceros (DEC-355, DEC-365).
-SERVICIO = ("homedepot", "target", "walmart")
+SERVICIO = ("homedepot", "target", "walmart", "bestbuy")
 #: Parámetros que se ven en el archivo y no se cambian desde el tablero, con su porqué.
 FUERA = (
     "version",

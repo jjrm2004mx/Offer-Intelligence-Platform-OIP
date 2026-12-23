@@ -141,12 +141,12 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - **Objetivo:** que encender un comercio más sea una decisión de Jesús y no un desarrollo. **Repos:** `oip-worker` y el Core.
 - **Construye:** lectores de SerpApi en el Worker, `serpapi muestras`, `discovery.<c>.source: serpapi`, CTR-35 con el ID de cada comercio, MIG-0015 y la configuración apagada; design §15.
 - **Comportamientos esperados:** apagados, no se crea ningún trabajo ni aparecen en Inicio; encendido, un `DISCOVER` al día por categoría dentro de `daily_cap` y sin tocar la reserva; lo descubierto pasa a `TRACK` como en Home Depot.
-- **Pruebas:** respuestas **sintéticas**. Ninguna prueba ni Claude llama a SerpApi ni a los comercios. Para 81.3, Jesús corre `oip-worker serpapi muestras` en su PC.
+- **Pruebas:** respuestas **sintéticas**. Ninguna prueba ni Claude llama a SerpApi ni a los comercios. Las muestras de 81.3 se corrieron una vez en la PC de Jesús, con su permiso (DEC-368).
 - **Depende de:** T77. **81.4** es G5 de Jesús. **Estimación:** 16 h.
 
 - [x] 81.1 Conexiones en el Worker, con respuestas sintéticas
 - [x] 81.2 Core: planificador, recepción, MIG-0015 y configuración apagada
-- [ ] 81.3 Muestras reales: corregir los lectores, número de tienda de Best Buy, y decidir si GameStop y Nintendo Store se pueden leer
+- [x] 81.3 Muestras reales (2026-12-23): lectores corregidos, Best Buy con la tienda 188, y GameStop y Nintendo Store sin preparar (DEC-368)
 - [ ] 81.4 Encender el primero (G5): términos, plan de SerpApi, tope del Worker y Configuración › Comercios (DEC-367)
 
 ## Matriz de cobertura

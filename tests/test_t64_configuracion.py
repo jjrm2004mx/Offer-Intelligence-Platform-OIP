@@ -76,7 +76,7 @@ def test_la_configuracion_real_es_4_con_todos_los_comercios_apagados():
     assert [k for k, c in contenido.retailers.items() if c.active] == ["homedepot"]
     assert contenido.retailers["homedepot"].access_mode is ModoAcceso.API
     assert contenido.retailers["amazon"].access_mode is ModoAcceso.BROWSER
-    assert list(contenido.acquisition.discovery) == ["homedepot", "target", "walmart"]
+    assert list(contenido.acquisition.discovery) == ["homedepot", "target", "walmart", "bestbuy"]
     # Conserva las secciones del "2".
     assert contenido.trips is not None and contenido.alerts is not None
 

@@ -1,7 +1,7 @@
 """T83: encender y apagar comercios desde Configuración, con candados (DEC-367; RN-010 §4.4).
 
 Sobre la configuración del repo: Home Depot encendido; Target, Walmart y Amazon preparados y
-apagados; Best Buy, GameStop y Nintendo Store sin preparar. Nada consulta comercios.
+apagados; GameStop y Nintendo Store sin preparar. Nada consulta comercios.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 PRODUCCION = cargar_configuracion(RAIZ / "config" / "oip-config.yaml")
 BASE = PRODUCCION.contenido
 HOY = dt.date(2026, 12, 18)
-PREPARADOS = {"homedepot", "target", "walmart", "amazon"}
+PREPARADOS = {"homedepot", "target", "walmart", "bestbuy", "amazon"}
 RUTA = "/configuracion/comercios"
 
 
@@ -50,13 +50,13 @@ def test_solo_se_encienden_los_preparados():
         f"retailers.{k}.{p}" for k in PREPARADOS for p in ("active", "terms_reviewed_on")
     }
     ultimo = _seccion().grupos[-1]
-    assert ultimo.texto.startswith("Best Buy, GameStop, Nintendo")
+    assert ultimo.texto.startswith("GameStop, Nintendo")
     # Un formulario armado a mano tampoco enciende uno sin preparar.
-    nueva = _editar("bestbuy").configuracion.contenido
+    nueva = _editar("gamestop").configuracion.contenido
     assert nueva.retailers == BASE.retailers
 
 
-@pytest.mark.parametrize("comercio", ["target", "walmart", "amazon"])
+@pytest.mark.parametrize("comercio", ["target", "walmart", "bestbuy", "amazon"])
 def test_encender_lo_deja_consultado_por_el_servicio_y_nunca_directo(comercio):
     nueva = _editar(comercio).configuracion.contenido
     r = nueva.retailers[comercio]
@@ -116,7 +116,9 @@ def sitio(tmp_path, credenciales):  # noqa: F811
     preparados = {f"retailers__{k}": crudo["retailers"][k] for k in ("homedepot", "target")}
     configuracion = configuracion_v4(
         acquisition__tracking__sources={
-            k: v for k, v in crudo["acquisition"]["tracking"]["sources"].items() if k != "walmart"
+            k: v
+            for k, v in crudo["acquisition"]["tracking"]["sources"].items()
+            if k in ("homedepot", "target")
         },
         acquisition__amazon__source=crudo["acquisition"]["amazon"]["source"],
         **preparados,
