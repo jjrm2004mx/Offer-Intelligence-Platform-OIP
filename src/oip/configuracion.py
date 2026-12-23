@@ -935,8 +935,8 @@ class SeguimientoExterno(_Seccion):
     """Seguimiento por ID con un servicio de terceros (DEC-355, design.md §13.5; T77): hoy solo
     ``serpapi``, un tope de búsquedas por día calendario de ``general.timezone`` y las tiendas
     (``storeCode``) de cada ``TRACK`` (una búsqueda por producto y tienda). ``client_reserve``
-    (T76; opcional, si falta no se aparta nada): cuántas de ``daily_cap`` son solo para las búsquedas de cliente
-    (``REQUEST``); el seguimiento usa a lo más las demás."""
+    (T76; opcional, si falta no se aparta nada): cuántas de ``daily_cap`` son solo para las
+    búsquedas de cliente (``REQUEST``); el seguimiento usa a lo más las demás."""
 
     via: Literal["serpapi"]
     daily_cap: EnteroPositivo
