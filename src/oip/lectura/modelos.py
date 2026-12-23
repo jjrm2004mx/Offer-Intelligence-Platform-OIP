@@ -348,11 +348,13 @@ class PausaLeida:
 @dataclass(frozen=True, slots=True)
 class ConsultasDeHoy:
     """Las consultas de hoy (día de PAR-01) a la fuente externa de un comercio y su tope diario
-    (PAR-17)."""
+    (PAR-17). ``agotadas``: el Worker avisó hoy que ya no le quedan, aunque la cuenta de OIP no
+    llegue al tope (el Worker también cuenta lo que no pidió OIP; DEC-369)."""
 
     comercio: Codigo
     usadas: int
     tope: int
+    agotadas: bool = False
 
 
 @dataclass(frozen=True, slots=True)

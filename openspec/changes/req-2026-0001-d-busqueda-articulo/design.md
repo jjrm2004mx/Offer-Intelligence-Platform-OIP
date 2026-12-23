@@ -200,6 +200,16 @@ client_search:                      # PAR-18 [RN-011 v2]
 
 **Límite:** un comercio cuyo buscador no da modelo ni código de barras no permite elegir. Las candidatas quedan como publicaciones, igual que en T75, y el seguimiento diario las puede consultar.
 
+### 14. Cuando el Worker ya no tiene consultas (T84; DEC-369)
+
+El Worker lleva su propia cuenta de SerpApi, que incluye lo que OIP no pidió (las muestras de `oip-worker serpapi muestras`). Al llegar a su tope entrega `PRESUPUESTO_AGOTADO` sin consultar.
+
+1. `RepositorioAdquisicion.sin_presupuesto(desde, hasta)` da el comercio y el trabajo de cada `PRESUPUESTO_AGOTADO` de TAB-22.
+2. Al armar, un comercio cuyos trabajos salieron todos así queda `TOPE_DIARIO`, no `ERROR_CONSULTA`.
+3. Con uno en el día de PAR-01, `planear` ya no le pide búsquedas a ese comercio ni a los que usan el mismo servicio (`sin_cupo_externo`), salvo que los datos de hace menos de 1 h alcancen. `Hoy` lo dice con `ConsultasDeHoy.agotadas`.
+
+**Límites:** el primer `PRESUPUESTO_AGOTADO` del día no se puede prever, porque el latido de CTR-24 no trae la cuenta del Worker. El código es el mismo para el tope del mes: ahí el aviso "Mañana se renuevan" no se cumple y se repite cada día. Subir el tope del Worker a medio día no se nota hasta el siguiente.
+
 ## Risks / Trade-offs
 
 - **Hora de respuesta contra la IP de casa** (R-D1): los trabajos de cliente no saltan el horario ni el tope; a cambio, la búsqueda puede quedar parcial fuera de horario.

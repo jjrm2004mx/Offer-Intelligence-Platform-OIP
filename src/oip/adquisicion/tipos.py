@@ -96,6 +96,9 @@ CODIGOS_SIN_CONSULTA = frozenset(
 )
 
 
+#: El Worker ya no tiene consultas de su servicio externo y no llamó (DEC-369).
+PRESUPUESTO_AGOTADO = "PRESUPUESTO_AGOTADO"
+
 #: Escalones de la bitácora (TAB-22) que **no** cuentan en la tasa de bloqueo, el tope diario
 #: ni el horario de la fase 1 (DEC-355; RN-010 v4 §4.6; T77): ``api`` (SerpApi trae la ficha
 #: sin salir de la IP de casa hacia el comercio) y ``navegador`` (el ``ALTO`` de la fuente

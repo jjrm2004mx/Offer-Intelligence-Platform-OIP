@@ -143,7 +143,7 @@
 <div><dt>Última página de ofertas</dt><dd>{% if hoy.ultima_pagina %}{{ hace(hoy.ultima_pagina) }}{% else %}{{ valor(none) }}{% endif %}</dd></div>
 <div><dt>Descubiertos hoy</dt><dd><a href="/descubiertos">{{ hoy.descubiertos_hoy }}</a></dd></div>
 {% for c in hoy.consultas %}
-<div><dt>Consultas de {{ c.comercio.texto }}</dt><dd>{{ c.usadas }} de {{ c.tope }}</dd><progress value="{{ [c.usadas, c.tope] | min }}" max="{{ [c.tope, 1] | max }}" aria-hidden="true"></progress></div>
+<div><dt>Consultas de {{ c.comercio.texto }}</dt><dd>{% if c.agotadas %}Sin consultas por hoy{% else %}{{ c.usadas }} de {{ c.tope }}{% endif %}</dd><progress value="{{ c.tope if c.agotadas else [c.usadas, c.tope] | min }}" max="{{ [c.tope, 1] | max }}" aria-hidden="true"></progress></div>
 {% endfor %}
 {% if hoy.configuracion %}
 <div><dt>Configuración</dt><dd><a href="/configuracion">{{ hoy.configuracion.version }}</a></dd></div>

@@ -700,6 +700,14 @@ Origen: Jesús pidió a Claude correr las muestras de SerpApi ("hazlo tu") y per
 |---|---|---|---|---|
 | DEC-368 | **Target, Walmart y Best Buy se leen bien con respuestas reales; GameStop y Nintendo Store siguen sin preparar.** (1) Best Buy usa la tienda **188 (Chula Vista)** y queda preparado y **apagado**, con electrónica y videojuegos. No dice existencia ni UPC: lo suyo se confirma antes de ir. (2) Un artículo de Target que la tienda no maneja es "solo en línea", no "agotado". (3) Un anuncio se acepta si consta que lo vende el propio comercio. (4) **GameStop y Nintendo Store no van por Google Shopping:** salieron 1 y 2 resultados de 40, sin precio anterior ni identificadores, y en Nintendo el primero era otro artículo. (5) Walmart traerá pocas ofertas propias: 47 de 52 resultados eran de vendedores externos. **Precisa DEC-365 puntos 3 y 4** | VIGENTE (Claude por encargo de Jesús, 2026-12-23; en firme con su G4) | Lo que se afirmaba salía solo de la documentación de SerpApi | `config/oip-config.yaml` 2026-12-23.3; `oip-worker` `docs/runbook/otros-comercios.md`; design §15 de la parte A; T81 |
 
+## 9.45 Avisar que ya no quedan consultas (2026-12-23)
+
+Origen: la primera búsqueda real de Jesús desde el tablero salió "sin resultado (error de consulta)". No hubo error: el Worker ya había llegado a su tope de 12 y no consultó, y el tablero le había dicho que quedaban. Los detalles los tomó Claude y quedan en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-369 | **Si el Worker dice que ya no tiene consultas, OIP le cree por el resto del día.** (1) La búsqueda sale "no consultado (tope diario)", no "error de consulta". (2) Hasta la medianoche de Tijuana, Nueva búsqueda e Inicio lo avisan y no se guarda una búsqueda que no se podría hacer. (3) Vale para todos los comercios que usan el mismo servicio, porque comparten la cuenta. **Precisa DEC-364** | VIGENTE (Claude por encargo de Jesús, 2026-12-23; en firme con su G4) | OIP solo cuenta lo que él pidió; el Worker cuenta también las muestras | `busqueda/`, `adquisicion/planificador.py`, lectura y tablero; `design.md` §14 de la parte D |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

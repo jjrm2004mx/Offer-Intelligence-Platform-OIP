@@ -47,7 +47,7 @@ Puro: los instantes llegan como parámetros (con zona); sin reloj, sin I/O.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -76,6 +76,7 @@ __all__ = [
     "elegir",
     "planificar",
     "puede_consultar",
+    "sin_cupo_externo",
     "via_api",
 ]
 
@@ -291,6 +292,15 @@ def costo_externo(
     if tipo is TipoTrabajo.REQUEST:
         return busquedas_externas(consulta or objetivo, tiendas_externas(comercio, cfg))
     return 1 if tipo in (TipoTrabajo.TRACK, TipoTrabajo.DISCOVER) else 0
+
+
+def sin_cupo_externo(agotados: Collection[str], cfg: Configuracion) -> frozenset[str]:
+    """Los comercios que hoy ya no se pueden consultar si el Worker se quedó sin consultas al
+    pedir las de ``agotados``: todos los que usan el mismo servicio externo, porque comparten la
+    cuenta (DEC-365, DEC-369)."""
+    externos = _adquisicion(cfg).tracking.sources or {}
+    servicios = {externos[c].via for c in agotados if c in externos}
+    return frozenset(c for c, externo in externos.items() if externo.via in servicios)
 
 
 def puede_consultar(

@@ -27,7 +27,12 @@ from oip.adquisicion.planificador import (
     Trabajo,
 )
 from oip.adquisicion.reintentos import SiguienteIntento
-from oip.adquisicion.tipos import MODOS_SIN_TASA, EstadoTrabajo, hubo_consulta
+from oip.adquisicion.tipos import (
+    MODOS_SIN_TASA,
+    PRESUPUESTO_AGOTADO,
+    EstadoTrabajo,
+    hubo_consulta,
+)
 from oip.catalogos import Resultado as ResultadoEvaluacion
 from oip.entradas.validacion import url_canonica
 from oip.persistencia import tablas as tablas_b
@@ -247,6 +252,14 @@ class RepositorioAdquisicionMemoria:
             key=lambda f: (f["at"], f["id"]),
         )
         return tuple(_filas.consulta_de_fila(f) for f in filas)
+
+    def sin_presupuesto(self, desde: dt.datetime, hasta: dt.datetime) -> frozenset[tuple[str, str]]:
+        inicio, fin = instante_utc(desde, "desde"), instante_utc(hasta, "hasta")
+        return frozenset(
+            (f["retailer"], str(f["crawl_job_id"]))
+            for f in self._de(tablas.crawl_log)
+            if f["error_code"] == PRESUPUESTO_AGOTADO and inicio <= f["at"] <= fin
+        )
 
     # --- Pausas y avisos ----------------------------------------------------------------
 

@@ -111,6 +111,18 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - [x] 82.2 Elegir en el detalle y buscar el modelo exacto sin gastar otra consulta
 - [ ] 82.3 Ver una búsqueda real por nombre (después de instalar, runbook §1.20)
 
+## 84. T84 — Decir antes de buscar que ya no quedan consultas (DEC-369)
+
+- **Objetivo:** que "Nueva búsqueda" no prometa consultas que el Worker ya no tiene, y que el detalle diga la causa.
+- **Capacidad:** `busqueda-por-articulo`. **Escenarios:** ninguno nuevo del REQ; D1 a D8 siguen en verde.
+- **Construye (design.md §14):** `sin_presupuesto` en el repositorio de la parte A, `ConsultasDeHoy.agotadas` y los avisos.
+- **Pruebas que escribe:** en `tests/test_t73_servicio.py`, `tests/test_t79_lectura.py` y `tests/test_t80_nueva_busqueda.py`.
+- **Depende de:** T80.
+
+- [x] 84.1 "no consultado (tope diario)" si el Worker devolvió los trabajos sin consultar
+- [x] 84.2 El resto del día, avisar en Nueva búsqueda y en Inicio, y no pedirle más búsquedas de clientes
+- [ ] 84.3 Instalar en Rocky (sin migración)
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

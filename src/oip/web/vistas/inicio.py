@@ -117,13 +117,15 @@ def _pendientes(consultas: Any, hoy: Hoy, al: datetime) -> list[Pendiente]:
             )
         )
     for consulta in hoy.consultas:
-        if consulta.usadas >= consulta.tope:
+        if consulta.agotadas or consulta.usadas >= consulta.tope:
             lista.append(
                 Pendiente(
                     "medidor",
                     "aviso",
                     f"{consulta.comercio.texto} llegó a su tope de hoy",
-                    f"{consulta.usadas} de {consulta.tope} consultas. Mañana sigue solo.",
+                    "Ya no quedan consultas. Mañana sigue solo."
+                    if consulta.agotadas
+                    else f"{consulta.usadas} de {consulta.tope} consultas. Mañana sigue solo.",
                     "/configuracion/busqueda",
                 )
             )
