@@ -537,8 +537,8 @@ def test_los_bloques_con_set_e_no_esconden_fallos_en_listas():
     subshell: dentro de esos bloques ningún paso va en una lista."""
     con_set_e = [b for b in _bloques(_texto_runbook()) if "( set -euo pipefail" in b]
     # PoC, carga sintética de §1.7 (DEC-316), prueba de restauración, del respaldo y de
-    # configuración.
-    assert len(con_set_e) == 5
+    # configuración, y la solicitud de §1.17 (T76).
+    assert len(con_set_e) == 6
     for bloque in con_set_e:
         cuerpo = bloque[bloque.index("( set -euo pipefail") : bloque.rindex("\n)")]
         for linea in cuerpo.splitlines():

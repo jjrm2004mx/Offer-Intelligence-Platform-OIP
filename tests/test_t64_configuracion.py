@@ -64,9 +64,9 @@ def test_la_configuracion_3_de_prueba_carga_con_los_numeros_del_req():
     assert comercio.terms_reviewed_on is None and comercio.robots_exception is None
 
 
-def test_la_configuracion_real_es_3_con_todos_los_comercios_apagados():
+def test_la_configuracion_real_es_4_con_todos_los_comercios_apagados():
     cfg = cargar_configuracion(PRODUCCION)
-    assert cfg.schema_version == "3"
+    assert cfg.schema_version == "4"
     contenido = cfg.contenido
     assert contenido.general.rn_versions["RN-010"] == 3
     assert contenido.acquisition.phase == 1
@@ -370,3 +370,14 @@ def test_la_configuracion_3_se_guarda_y_se_lee_en_json_canonico():
         ).contenido,
     ):
         assert desde_json(a_json(cfg, Configuracion), Configuracion) == cfg
+
+
+def test_la_configuracion_real_trae_la_busqueda_por_articulo_y_el_filtro_temporal():
+    """T76: ``client_search`` con los valores de d-busqueda-articulo design.md §6 y el filtro
+    previo de Home Depot en 5% (temporal, decisión de Jesús del 2026-12-17)."""
+    contenido = cargar_configuracion(PRODUCCION).contenido
+    busqueda = contenido.client_search
+    assert (busqueda.max_age_minutes, busqueda.response_minutes) == (60, 60)
+    assert (busqueda.max_stores_per_retailer, busqueda.max_candidates) == (5, 3)
+    assert str(busqueda.default_tax_rate_pct) == "7.75"
+    assert contenido.acquisition.discovery["homedepot"].prefilter_min_discount_pct == 5
