@@ -147,7 +147,7 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [x] 81.1 Conexiones en el Worker, con respuestas sintéticas
 - [x] 81.2 Core: planificador, recepción, MIG-0015 y configuración apagada
 - [ ] 81.3 Muestras reales: corregir los lectores, número de tienda de Best Buy, y decidir si GameStop y Nintendo Store se pueden leer
-- [ ] 81.4 Encender el primero (G5): términos, plan de SerpApi y PR
+- [ ] 81.4 Encender el primero (G5): términos, plan de SerpApi, tope del Worker y Configuración › Comercios (DEC-367)
 
 ## Matriz de cobertura
 

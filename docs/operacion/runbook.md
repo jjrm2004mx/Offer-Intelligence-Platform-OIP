@@ -1531,7 +1531,8 @@ deploy/oip-contenedor.sh oip config cargar /app/config/oip-config.yaml   # "crea
 systemctl --user restart oip-ingesta oip-avisos oip-web
 ```
 
-**2. Encender Amazon (G5, solo Jesús).** Con Keepa contratado, el Worker actualizado y su llave en
+**2. Encender Amazon (G5, solo Jesús).** Desde T83 se hace en Configuración › Comercios
+(§1.22), sin PR ni carga; lo que sigue es el camino por archivo. Con Keepa contratado, el Worker actualizado y su llave en
 la PC (runbook del Worker): un PR de configuración que en `retailers.amazon` ponga `active: true`,
 `terms_reviewed_on: <fecha>` y `access_mode: api`, con `version` nueva, y se carga como en el paso
 1. La primera vuelta crea un `AMAZON` por producto confirmado. Comprobación:
@@ -1800,7 +1801,27 @@ La migración puede quedarse; bajarla borra lo descubierto de los otros comercio
 
 **5. Encender uno (G5 de Jesús).** Antes, las muestras reales del Worker (`docs/runbook/otros-comercios.md`
 de `oip-worker`). Después: plan de SerpApi que alcance, `[serpapi] diario` y `mensual` en el Worker, y
-un PR aquí con `active: true`, `terms_reviewed_on` y `access_mode: api` del comercio.
+encenderlo en Configuración › Comercios (§1.22).
+
+### 1.22 Encender y apagar comercios desde Configuración (parte C; T83)
+
+Solo cambia la imagen: sin migración, sin secretos y sin configuración nueva. **Instalar no enciende
+nada.**
+
+**1. Imagen.** Se sigue §1.5 y se reinician `oip-web`, `oip-ingesta` y `oip-avisos`. En Configuración
+aparece **Comercios**, con Home Depot encendido y los demás apagados. Si §1.21 no está instalado, solo
+salen Home Depot y Amazon.
+
+**2. Encender uno (solo Jesús, con su usuario).** En Configuración › Comercios: mover el interruptor,
+poner la fecha en que revisó los términos, leer cuántas consultas puede gastar y guardar. Se empieza a
+consultar en un par de minutos. El plan de SerpApi o de Keepa y el tope del Worker se ajustan aparte.
+
+**3. Apagarlo.** El mismo interruptor. "Deshacer" y "Volver a estos valores" no mueven comercios.
+
+**4. Archivo.** Un archivo que traiga otro estado que el del tablero no se carga sin decirlo: con
+`--conservar-tablero` gana lo que Jesús puso en la pantalla (§1.19).
+
+**5. Vuelta atrás.** La imagen anterior (§1.10). Lo encendido sigue encendido: antes se apaga.
 
 ## 2. Trampas conocidas
 

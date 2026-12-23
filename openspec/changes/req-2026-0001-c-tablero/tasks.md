@@ -297,6 +297,19 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - [x] 79.9 Explicar por qué no conviene una oferta y qué le falta, en Inicio, Oportunidades y el Detalle
 - [x] 79.10 Revisar todas las pantallas de 320 a 1,920 px: tarjetas por debajo de 1,100 px, ningún texto encima de otro y cinco ofertas a la vista en una laptop
 
+## 83. T83 — Encender y apagar comercios desde Configuración (`tablero`; DEC-367; revisión: seguridad y dinero)
+
+- **Objetivo:** que Jesús encienda o apague un comercio preparado desde la pantalla, sin archivos ni comandos.
+- **Capacidad:** `tablero`. **Escenarios:** ninguno nuevo del REQ.
+- **Alcance:** sección Comercios, sus candados y lo que dice antes de guardar; design §18. **Fuera de alcance:** encender alguno, preparar otros, el plan de SerpApi y el tope del Worker.
+- **Comportamientos esperados:** solo los preparados tienen interruptor; sin fecha de términos no se enciende; siempre queda en `access_mode: api`; volver a otra versión no mueve comercios; un token no puede.
+- **Pruebas que escribe:** `tests/test_t83_encender_comercios.py`.
+- **Depende de:** T79, T81. **Estimación:** 6 h.
+
+- [x] 83.1 Sección Comercios con sus candados y sus pruebas
+- [x] 83.2 Cambiar la regla en el registro, RN-010 §4.4 y el runbook
+- [ ] 83.3 Instalar en Rocky (runbook §1.22)
+
 ## Matriz de cobertura
 
 | Escenario del REQ | Capacidad | Requisito (spec) | Tarea | RN |

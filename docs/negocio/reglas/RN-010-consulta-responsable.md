@@ -75,7 +75,7 @@ OIP se comporta como un visitante tranquilo: hace pocas consultas, con pausas en
 - Las técnicas de navegación "invisible" (stealth) existen como opción, pero están **deshabilitadas por defecto**. Solo Jesús puede activarlas, comercio por comercio, y queda registrado cuándo y por qué (decisión G5).
 - No se resuelven pruebas de "no soy un robot" con servicios de terceros.
 - **robots.txt** (las indicaciones que cada sitio publica para los programas automáticos) **se respeta por defecto**. Una excepción para un comercio solo la decide Jesús, y queda registrada con fecha y motivo, igual que el cambio a stealth (G5).
-- **Términos de uso:** se revisan **comercio por comercio** antes de activarlo, y la decisión queda registrada. Siempre se prefiere la vía oficial (API o programa de afiliados, DEC-133) cuando exista. Lo que se acepte queda como riesgo R-09 de la arquitectura.
+- **Términos de uso:** se revisan **comercio por comercio** antes de activarlo, y la decisión queda registrada. Solo Jesús enciende o apaga un comercio, en Configuración › Comercios: la pantalla pide la fecha de esa revisión y guarda quién lo hizo y cuándo (DEC-367). Siempre se prefiere la vía oficial (API o programa de afiliados, DEC-133) cuando exista. Lo que se acepte queda como riesgo R-09 de la arquitectura.
 
 **4.5 Desde dónde salen las consultas**
 - **Fase 1 (mientras no hay VPS, DEC-348):** las consultas salen del **programa de consulta (Worker) en la computadora autorizada de Jesús**, con la conexión de la casa. Los comercios ven la dirección de la casa. Se aplican los controles extra de §4.3.

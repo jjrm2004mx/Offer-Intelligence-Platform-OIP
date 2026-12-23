@@ -10,11 +10,13 @@
 {% if guardado.cambios | length > 6 %}<li><a href="/configuracion/historial">y {{ guardado.cambios | length - 6 }} más</a></li>{% endif %}
 </ul>
 </div>
+{% if guardado.se_deshace %}
 <form method="post" action="/configuracion/regresar">
 <input type="hidden" name="version" value="{{ guardado.cambio.base }}">
 <input type="hidden" name="base" value="{{ guardado.cambio.version }}">
 {% if s %}<input type="hidden" name="seccion" value="{{ s.slug }}">{% endif %}
 <button class="boton-mini">{{ icono("deshacer", "icono-chico") }}Deshacer</button>
 </form>
+{% endif %}
 </div>
 {% endif %}

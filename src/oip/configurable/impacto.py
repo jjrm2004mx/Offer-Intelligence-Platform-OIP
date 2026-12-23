@@ -47,11 +47,15 @@ _SIN_NIVEL = len(_ORDEN)
 #: Lo que no entra en la evaluación de una oferta: la búsqueda, los avisos, los clientes, el
 #: historial de tiendas y los viajes. Todo lo demás la mueve.
 _APARTE = ("acquisition.", "alerts.", "client_search.", "records.", "stores.", "trips.")
+#: De un comercio, lo que solo decide si se consulta y cómo.
+_DE_CONSULTA = (".active", ".access_mode", ".terms_reviewed_on")
 
 
 def _mueve(ruta: str) -> bool:
     if ruta.startswith("stores."):
         return ruta.endswith(".max_units_per_customer")  # tope de piezas de una compra
+    if ruta.startswith("retailers."):
+        return not ruta.endswith(_DE_CONSULTA)
     if ruta.startswith("records.local_recalibration."):
         return True  # la demanda local aprende de las ventas reales (RN-018)
     return not ruta.startswith(_APARTE)

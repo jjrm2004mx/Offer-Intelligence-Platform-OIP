@@ -189,13 +189,13 @@ Nada va en mayúsculas sostenidas: los encabezados se escriben normal ("Ganas po
 
 | Componente | Forma | Reglas |
 |---|---|---|
-| **Índice** | Doce tarjetas en cuatro grupos por lo que deciden: Qué te conviene, Cuánto te queda, Viajes y avisos, Qué se busca. Cada una enseña tres de sus valores | Con un buscador por la palabra que use el dueño ("envío", "tope"), no por el nombre interno |
+| **Índice** | Trece tarjetas en cuatro grupos por lo que deciden: Qué te conviene, Cuánto te queda, Viajes y avisos, Qué se busca. Cada una enseña tres de sus valores | Con un buscador por la palabra que use el dueño ("envío", "tope"), no por el nombre interno |
 | **Ajuste** | Nombre, una línea que dice **qué cambia si lo mueves** y el campo con su unidad | Nunca el nombre de la clave. Los porcentajes se escriben como se leen: 40, no 0.40 |
 | **Tabla de ajustes** | Un renglón por nivel, categoría, tienda o rango | Lo que se compara entre sí va junto |
 | **Campo cambiado** | Fondo `marca-suave`, borde `primary` y "Antes: 70 %" debajo | Se ve de un vistazo qué está por guardarse |
 | **Campo con error** | Borde `danger` y la frase debajo: qué pasa y contra qué ("No puede pedir más que Muy recomendable (40 %)") | El valor escrito se conserva. La barra lista los errores con enlace a cada campo |
 | **Barra de guardar** | Pegada abajo: cuántos cambios, cuántas ofertas subirían o bajarían de nivel, cuántas llegarían como aviso, "Ver qué ofertas", una nota opcional, Descartar y Guardar | Se calcula al cambiar un campo, antes de guardar. Con errores, Guardar no se puede tocar |
-| **Guardado** | Mensaje verde con cada cambio ("80 % → 70 %", el anterior tachado) y **Deshacer** | Deshacer guarda una versión nueva; nada se borra |
+| **Guardado** | Mensaje verde con cada cambio ("80 % → 70 %", el anterior tachado) y **Deshacer** | Deshacer guarda una versión nueva; nada se borra. Al encender o apagar un comercio no sale: se deshace con su interruptor (DEC-367) |
 | **Recálculo** | Mensaje azul con su avance: "12 de 32 ofertas al día" | Se actualiza solo y desaparece al terminar |
 | **Historial** | Línea del tiempo: quién, cuándo, la nota y cada cambio; la versión en uso, marcada | "Volver a estos valores" enseña antes qué cambiaría |
 
