@@ -338,3 +338,13 @@ La respuesta usa `POST /v1/resultados` sin cambios.
 #### 14.4 Borrado al cancelar
 
 `oip keepa borrar` cuenta, y con `--confirmar` borra en una transacción: observaciones y recibos de `keepa:*`, las publicaciones que se quedan vacías y la copia de esas observaciones en `evaluation.input_snapshot`. Conserva las evaluaciones con sus referencias y canales calculados; `oip evaluacion recalcular` ya no coincide en las que usaron esos datos. Corre como dueño de la base: ningún rol de servicio gana permisos. Sin migración. En la PC, `oip-worker keepa borrar` hace lo mismo con la bandeja de salida.
+
+### 15. Target, Walmart y Best Buy por SerpApi (DEC-365; T81)
+
+**Flujo.** Igual que Home Depot, salvo el descubrimiento: no hay tarea de Chrome. El planificador crea un `DISCOVER` al día por categoría; el Worker lo resuelve con una búsqueda de SerpApi y entrega los productos por `POST /v1/descubrimientos` (CTR-35, `fuente: "api"`). De ahí en adelante, filtro previo, `TRACK` por ID y evaluación no cambian. El Core no sale a Internet.
+
+- **Configuración:** `discovery.<c>.source: serpapi` (exige `tracking.sources.<c>`). Target y Walmart quedan con su tienda, 12 búsquedas al día y 4 reservadas para clientes; `active: false` y `access_mode: http` no cambian. Best Buy entra cuando se sepa su número de tienda.
+- **Tope:** cada `DISCOVER` gasta una búsqueda de `daily_cap`, antes que los `TRACK`, y nunca toca `client_reserve`. Va a la primera tienda de `store_codes`.
+- **ID:** 9 dígitos en Home Depot y de 5 a 15 en los demás; en Target el enlace termina en `A-<itemId>`. MIG-0015 amplía el `CHECK` de TAB-29.
+- **CTR-24 v1.3** (en el Worker): `DISCOVER` lleva `storeCode`; sin campos nuevos.
+- **Encender uno** (G5 de Jesús): términos revisados, plan de SerpApi, `parametros.toml` del Worker con más presupuesto, y un PR con `active: true`, `terms_reviewed_on` y `access_mode: api`. Pasos en el runbook, §1.21.

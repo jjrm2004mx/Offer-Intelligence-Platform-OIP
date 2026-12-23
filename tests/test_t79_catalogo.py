@@ -39,6 +39,8 @@ from oip.lectura.textos import AUSENTE
 RAIZ = Path(__file__).resolve().parent.parent
 ESTATICOS = RAIZ / "src" / "oip" / "web" / "estaticos"
 
+#: Comercios que se leen por un servicio de terceros (DEC-355, DEC-365).
+SERVICIO = ("homedepot", "target", "walmart")
 #: Parámetros que se ven en el archivo y no se cambian desde el tablero, con su porqué.
 FUERA = (
     "version",
@@ -52,9 +54,8 @@ FUERA = (
     "acquisition.cache_hours.",
     "acquisition.retry_minutes",
     "acquisition.recheck_timeout_s",
-    "acquisition.discovery.homedepot.source",
-    "acquisition.discovery.homedepot.urls",
-    "acquisition.tracking.sources.homedepot.via",
+    *(f"acquisition.discovery.{c}.{p}" for c in SERVICIO for p in ("source", "urls")),
+    *(f"acquisition.tracking.sources.{c}.via" for c in SERVICIO),
     "acquisition.amazon.source.via",
     "alerts.telegram.",  # DEC-211
     "alerts.retry_minutes",

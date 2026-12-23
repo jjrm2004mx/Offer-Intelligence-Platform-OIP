@@ -998,13 +998,15 @@ class Descubrimiento(_Seccion):
     ``source: external`` (DEC-355, design.md §13.5; T77): las páginas las recorre una fuente
     externa (la tarea de Claude in Chrome de Jesús en la fase 1) y llegan por
     ``POST /v1/descubrimientos``; el planificador **no** crea ``DISCOVER`` para el comercio y
-    el filtro previo lo aplica el Core al recibirlas. Ausente, el Worker descubre (T69 directo,
-    en espera)."""
+    el filtro previo lo aplica el Core al recibirlas. ``source: serpapi`` (DEC-365; T81): el
+    planificador crea un ``DISCOVER`` al día por categoría, que el Worker resuelve con una búsqueda
+    del servicio de ``tracking.sources`` y entrega por la misma vía. Ausente, el Worker descubre
+    (T69 directo, en espera)."""
 
     categories: Annotated[_tupla(Categoria), Field(min_length=1), AfterValidator(_sin_repetidas)]
     prefilter_min_discount_pct: Porcentaje
     urls: _tabla(Categoria, Annotated[_tupla(UrlHttps), Field(min_length=1)])
-    source: Literal["external"] | None = None
+    source: Literal["external", "serpapi"] | None = None
 
 
 class Adquisicion(_Seccion):
@@ -1196,6 +1198,15 @@ class Configuracion(_Seccion):
                 continue
             if comercio.amazon_listing:
                 errores.append((ruta, "la ficha de Amazon no tiene descubrimiento"))
+            if descubrimiento.source == "serpapi" and codigo not in (
+                adquisicion.tracking.sources or {}
+            ):
+                errores.append(
+                    (
+                        f"{ruta}.source",
+                        "serpapi exige acquisition.tracking.sources del comercio",
+                    )
+                )
             for categoria, urls in descubrimiento.urls.items():
                 for i, url in enumerate(urls):
                     coincide = _URL_HTTPS.fullmatch(url)

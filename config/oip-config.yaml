@@ -15,7 +15,7 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-23.1"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-29] esquema "4": búsqueda por artículo de la parte D
+version: "2026-12-23.2"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-29] esquema "4": búsqueda por artículo de la parte D
 schemaVersion: "4"                    # [d-busqueda-articulo design.md §6] "4" = esquema "3" + client_search
 
 general:                              # PAR-01
@@ -336,6 +336,9 @@ acquisition:                          # PAR-17 [RN-010 v3; a-adquisicion design.
     max_listings: 300
     sources:                          # [DEC-355; design.md §13.5] seguimiento por ID con un servicio de terceros
       homedepot: {via: serpapi, daily_cap: 12, client_reserve: 4, store_codes: ["1034"]}   # SerpApi Free (250 al mes); 1034 = Otay Mesa; [JESÚS 2026-12-22] 12 temporal para la prueba de T76, 4 solo para clientes (antes 8 sin reserva)
+      # [DEC-365] listos y apagados (retailers.<c>.active: false): no consultan nada. Falta bestbuy: su número de tienda sale de la muestra real.
+      target: {via: serpapi, daily_cap: 12, client_reserve: 4, store_codes: ["1815"]}      # 1815 = Chula Vista East (Eastlake)
+      walmart: {via: serpapi, daily_cap: 12, client_reserve: 4, store_codes: ["2150"]}     # 2150 = 710 Dennery Rd, San Diego 92154
   amazon:                             # [RN-010 v3 §4.2] ficha de Amazon por producto confirmado (DEC-349 13)
     every_hours: 6
     source: {via: keepa, history_days: 90}   # [DEC-359] la da Keepa, sin abrir Amazon; history_days = historial de la primera lectura (RN-002 v3); el motor mira hasta 90 días. Encenderla es G5: amazon con active: true, terms_reviewed_on y access_mode: api
@@ -344,6 +347,8 @@ acquisition:                          # PAR-17 [RN-010 v3; a-adquisicion design.
   discovery:                          # [DEC-349 12] liquidación y ofertas; las URLs las fija la PoC-A (T68)
     homedepot: {categories: [tools, home_lighting], prefilter_min_discount_pct: 5, urls: {},   # [JESÚS 2026-12-17] 5% temporal para ver pantallas con datos reales (el diseño dice 40; volver a 40 al terminar)
                 source: external}     # [DEC-355] las páginas llegan por POST /v1/descubrimientos (Claude in Chrome de Jesús): sin DISCOVER
+    target: {categories: [tools, home_lighting], prefilter_min_discount_pct: 40, urls: {}, source: serpapi}    # [DEC-365] una búsqueda al día por categoría, dentro de daily_cap; apagado
+    walmart: {categories: [tools, home_lighting], prefilter_min_discount_pct: 40, urls: {}, source: serpapi}   # igual
 
 client_search:                        # PAR-18 [RN-011 v2; d-busqueda-articulo design.md §6; CTR-29]
   max_age_minutes: 60                 # [RN-011 v2; DEC-351 3] dato de más de 1 h → se pide de nuevo

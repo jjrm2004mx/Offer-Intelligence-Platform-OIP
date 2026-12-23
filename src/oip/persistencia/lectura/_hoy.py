@@ -17,7 +17,7 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from oip.adquisicion.planificador import busquedas_externas, tiendas_externas
+from oip.adquisicion.planificador import costo_externo
 from oip.adquisicion.tipos import TipoTrabajo
 from oip.catalogos import Motivo, Nivel, Resultado
 from oip.configuracion import Configuracion
@@ -75,16 +75,12 @@ def _consultas(trabajos: Iterable[Fila], cfg: Configuracion) -> tuple[ConsultasD
     usadas: dict[str, int] = {}
     for t in trabajos:
         comercio = t["retailer"]
-        if t["kind"] == TipoTrabajo.TRACK.value:
-            costo = 1
-        elif t["kind"] == TipoTrabajo.REQUEST.value:
-            costo = busquedas_externas(t["query"] or t["target"], tiendas_externas(comercio, cfg))
-        else:
-            continue
+        costo = costo_externo(TipoTrabajo(t["kind"]), t["query"], t["target"], comercio, cfg)
         usadas[comercio] = usadas.get(comercio, 0) + costo
     return tuple(
         ConsultasDeHoy(Codigo.de_comercio(comercio), usadas.get(comercio, 0), externo.daily_cap)
         for comercio, externo in sorted((cfg.acquisition.tracking.sources or {}).items())
+        if cfg.retailers[comercio].active  # un comercio apagado no consulta nada
     )
 
 

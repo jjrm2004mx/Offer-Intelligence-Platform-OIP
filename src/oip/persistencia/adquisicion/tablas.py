@@ -302,7 +302,7 @@ discovered_item = _tabla(
     Column("listing_id", ID),  # TAB-04, sin FOREIGN KEY: la parte A se baja sin tocar B
     PrimaryKeyConstraint("retailer", "item_id", "store_code"),
     _en("oip_category", Categoria),
-    CheckConstraint("item_id ~ '^[0-9]{9}$'", name="item_id_9_digitos"),
+    CheckConstraint("item_id ~ '^[0-9]{5,15}$'", name="item_id_digitos"),
     CheckConstraint("price_current > 0", name="precio_positivo"),
     CheckConstraint("price_was IS NULL OR price_was > 0", name="precio_anterior_positivo"),
     CheckConstraint("last_seen_at >= first_seen_at", name="vista_ordenada"),
