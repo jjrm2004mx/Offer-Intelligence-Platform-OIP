@@ -2,8 +2,8 @@
 
 ## Arquitectura técnica
 
-**Versión:** 2.5 — texto **consolidado** (DEC-191). La v2.5 agrega el **esquema mixto de Home Depot en la fase 1** (DEC-355, §3.4.3): descubrimiento con Claude in Chrome en el navegador de Jesús hacia una página local del Worker y seguimiento por ID con SerpApi; la consulta directa del Worker a Home Depot queda en espera. La v2.4 precisa ADR-002: el Worker del primer cambio de la parte A **no usa Scrapy** (`urllib` + Playwright síncrono, DEC-352). La v2.3 agrega la **fase 1** de la adquisición (DEC-348, DEC-349): el Worker corre en la PC de Jesús y consulta con la IP de casa mientras no hay VPS; el Worker **toma** trabajos del Core en lugar de recibirlos por Scrapyd. Lo demás, igual que la v2.2.
-**Fecha:** 16 de diciembre de 2026 (v2.5: 17 de diciembre)
+**Versión:** 2.6 — texto **consolidado** (DEC-191). La v2.6 pone a **Keepa como fuente de la ficha de Amazon** (DEC-359, §4.3): la llama el Worker, su historial cuenta como propio y sus datos se borran si se cancela. La v2.5 agrega el **esquema mixto de Home Depot en la fase 1** (DEC-355, §3.4.3): descubrimiento con Claude in Chrome en el navegador de Jesús hacia una página local del Worker y seguimiento por ID con SerpApi; la consulta directa del Worker a Home Depot queda en espera. La v2.4 precisa ADR-002: el Worker del primer cambio de la parte A **no usa Scrapy** (`urllib` + Playwright síncrono, DEC-352). La v2.3 agrega la **fase 1** de la adquisición (DEC-348, DEC-349): el Worker corre en la PC de Jesús y consulta con la IP de casa mientras no hay VPS; el Worker **toma** trabajos del Core en lugar de recibirlos por Scrapyd. Lo demás, igual que la v2.2.
+**Fecha:** 16 de diciembre de 2026 (v2.5: 17 de diciembre; v2.6: 22 de diciembre)
 **Estado:** Línea base aprobada para construir por incrementos; las decisiones marcadas "PoC" se cierran con datos
 **Tipo de producto:** Herramienta interna, uso propio, operación todo el año
 **Idioma:** Español
@@ -86,6 +86,7 @@ Historial de cambios desde la v1.0. Los ID se conservan; la sección donde qued�
 | C-47 | *(v2.3)* **El Worker toma trabajos** del Core (`oip-ingesta`, solo `127.0.0.1` o la interfaz WireGuard) y entrega resultados; el Core nunca abre conexiones hacia el Worker. Scrapyd no se usa en la fase 1 (§8). | DEC-349; precisa ADR-010 y ADR-027. |
 | C-48 | *(v2.4)* **El Worker no usa Scrapy** en el primer cambio de la parte A: cliente `urllib` (escalón `http`) y Playwright síncrono (escalón `browser`), con su propio limitador, robots.txt y detector de bloqueo (`oip-worker`, T67). Scrapy, scrapy-playwright y Scrapyd quedan para cuando un comercio o el volumen lo pidan (con un PR que lo diga). | DEC-352 (Jesús, 2026-12-16, en T67): el diseño ya pide limitador, robots.txt, reintentos y detector propios, así que Scrapy casi no aporta, y su reactor (una vez por proceso) complica en Windows el ciclo de un trabajo a la vez. Precisa ADR-002. |
 | C-49 | *(v2.5)* **Esquema mixto de Home Depot en la fase 1** (§3.4.3): el descubrimiento lo hace una tarea de Claude in Chrome en el navegador de Jesús, que entrega un JSON de formato fijo (CTR-35) a una página local del Worker en `127.0.0.1`; el seguimiento por ID lo trae el Worker desde SerpApi (`accessMode: api`). Todo entra al Core por `oip-ingesta` (CTR-24 v1 con `POST /v1/descubrimientos`). La consulta directa del Worker a Home Depot queda en espera. | DEC-355 (Jesús, 2026-12-16): la PoC-A dio 403 tras la primera página; precisa DEC-194 y DEC-349 2 solo para la fase 1. |
+| C-50 | *(v2.6)* **La ficha de Amazon sale de la API de Keepa** (§4.3), que consulta solo el Worker (`access_mode: api`); el historial de Keepa cuenta como historial propio (un dato por día). Reemplaza el lector de la página de Amazon y cambia C-27: Keepa ya no va al final. | DEC-359; precisa ADR-007. |
 
 ---
 
@@ -108,7 +109,7 @@ Los nombres **F1** y **F2** son de la arquitectura; las **partes A a D** son del
 
 **Topología:** **OIP Core** en el servidor de Jesús y **Scraper Worker** en un VPS, en **dos repositorios** (§3.4.1). La casa nunca consulta comercios.
 
-**Stack del Inc. 1:** Python (FastAPI en el Core; en el Worker `urllib` + Playwright, sin Scrapy por DEC-352), PostgreSQL + TimescaleDB, Telegram y Metabase, desplegado con Podman rootless y Quadlets en Rocky Linux, en el Core y en el VPS. **Keepa está diferido** (§4.3).
+**Stack del Inc. 1:** Python (FastAPI en el Core; en el Worker `urllib` + Playwright, sin Scrapy por DEC-352), PostgreSQL + TimescaleDB, Telegram y Metabase, desplegado con Podman rootless y Quadlets en Rocky Linux, en el Core y en el VPS. La ficha de Amazon sale de la API de **Keepa** (DEC-359, §4.3).
 
 ---
 
@@ -157,7 +158,7 @@ margen neto (%)        = margen neto ($) ÷ costo de compra × 100
 - **Mínimo de 60 días en Amazon:** lo usa el castigo por baja (§2.5.1).
 - **Competencia más barata:** precio de mercado hoy < venta en Amazon × 85% → el canal Amazon baja un nivel.
 
-**Fuentes, por etapas** (DEC-123): (1) **historial propio** de OIP reforzado con la comparación entre comercios (sin historial, solo la comparación); (2) **APIs oficiales** de los comercios cuando el producto madure; (3) **Keepa al final** (§4.3). Cada fuente se conecta por una interfaz intercambiable (`PriceReferenceSource`) y cada referencia guarda la fuente usada. Comparadores y sitios de seguimiento son **solo señal**: cada precio se confirma en la ficha del comercio (DEC-154).
+**Fuentes, por etapas** (DEC-123): (1) **historial propio** de OIP reforzado con la comparación entre comercios (sin historial, solo la comparación); (2) en **Amazon**, la API de **Keepa**, cuyo historial cuenta como propio (DEC-359, §4.3); (3) **APIs oficiales** de los comercios cuando el producto madure. Cada fuente se conecta por una interfaz intercambiable (`PriceReferenceSource`) y cada referencia guarda la fuente usada. Comparadores y sitios de seguimiento son **solo señal**: cada precio se confirma en la ficha del comercio (DEC-154).
 
 ### 2.3 Descuento real y descuentos falsos
 
@@ -209,7 +210,7 @@ Todos los valores son iniciales y configurables (DEC-155).
 - Sin ranking, sin vendedores o sin tamaño de categoría: `DEMANDA DESCONOCIDA` → canal Amazon "por revisar".
 - Demanda insuficiente **cierra el canal Amazon, no la oferta**: se evalúa la venta local.
 - **Demanda local** (RN-017): alta 7 días por unidad, media 14 (valor inicial), baja → canal local no viable. Con 5 ventas reales se recalibra.
-- Sin Keepa, el ranking, los vendedores y "N+ comprados el mes pasado" salen de la **ficha de Amazon** que consulta el Worker.
+- El ranking, los vendedores y "N+ comprados el mes pasado" salen de la **ficha de Amazon** que el Worker lee por Keepa (DEC-359).
 
 ### 2.5.1 Rentabilidad ajustada por tiempo
 
@@ -277,7 +278,7 @@ Cada oportunidad se evalúa **por canal** y se elige uno (RN-018, DEC-140, DEC-1
 - Publicación automática en Amazon o Facebook (el adaptador de Amazon queda preparado).
 - Resolver CAPTCHA con servicios de terceros (se registra el bloqueo y se reintenta más tarde).
 - Sesiones con cuentas personales de las tiendas.
-- Keepa en el Inc. 1 (§4.3) y la cuenta de vendedor de Amazon / SP-API.
+- La cuenta de vendedor de Amazon / SP-API.
 - Búsqueda automática en sitios de particulares y Facebook Marketplace con datos observados (DEC-140, DEC-150).
 - Logística y costos transfronterizos de la venta (§6.4).
 
@@ -312,7 +313,7 @@ Los spiders no invocan un navegador concreto: piden el renderizado a una interfa
 - **Fail-closed:** si el Worker no está o su verificación falla, no hay consultas. Nunca hay respaldo desde la casa.
 - **Verificación al arrancar cada trabajo:** el Worker consulta su IP pública y aborta si no es la IP autorizada del VPS.
 - El navegador bloquea imágenes, fuentes y media para reducir consumo.
-- El tráfico a APIs legítimas (Telegram; Keepa y SP-API cuando existan) sale directo desde `oip-api`.
+- El tráfico a APIs legítimas (Telegram; SP-API cuando exista) sale directo desde `oip-api`.
 - **Etapas:** primero el VPS (IPs de datacenter, más propensas a bloqueo; se mide); con volumen, proxies residenciales de pago por GB por fuente (DEC-117).
 - **Modo túnel** (Worker en casa detrás de `oip-egress` por WireGuard o proxy): queda **documentado y sin construir**. La interfaz del Core lo permite (§3.4.1), pero solo se construye y opera el Worker remoto.
 
@@ -375,7 +376,7 @@ Postura (DEC-116): OIP no pretende ocultarse ni evadir restricciones.
 - `modo_red: estricto | desarrollo`, **estricto por defecto**.
 - **Estricto:** toda consulta a comercios va al Worker en el VPS; el Core no tiene ruta de scraping.
 - **Desarrollo:** permite ejecutar en casa **solo** contra una lista permitida (datos guardados, simulaciones, APIs que permiten automatización). Activarlo deja registro (quién y cuándo) y un aviso visible (🧪).
-- **Límite duro, independiente de la aplicación:** el firewall del servidor de Jesús (firewalld / nftables) **deniega por defecto** la salida de los contenedores y solo permite destinos aprobados (Telegram, el endpoint WireGuard del VPS, el registro de imágenes, los servicios de prueba del modo desarrollo; Keepa cuando exista), en un `set` de nftables con resolución DNS controlada. Cualquier otro destino —**incluidos todos los comercios, presentes y futuros**— queda bloqueado sin conocer sus IPs. Cada conexión rechazada se registra y un intento hacia un comercio genera un aviso. Ninguna opción de OIP modifica estas reglas.
+- **Límite duro, independiente de la aplicación:** el firewall del servidor de Jesús (firewalld / nftables) **deniega por defecto** la salida de los contenedores y solo permite destinos aprobados (Telegram, el endpoint WireGuard del VPS, el registro de imágenes, los servicios de prueba del modo desarrollo; `oip-ingesta` no llama a Keepa: lo hace el Worker), en un `set` de nftables con resolución DNS controlada. Cualquier otro destino —**incluidos todos los comercios, presentes y futuros**— queda bloqueado sin conocer sus IPs. Cada conexión rechazada se registra y un intento hacia un comercio genera un aviso. Ninguna opción de OIP modifica estas reglas.
 
 ---
 
@@ -395,7 +396,7 @@ Postura (DEC-116): OIP no pretende ocultarse ni evadir restricciones.
 | **PriceGhost** | Sin LICENSE (solo README) | — | **Descartado** |
 | **changedetection.io** | Apache-2.0 | Disparador de descubrimiento por cambio | Incremento 3 |
 | **TimescaleDB** | Apache-2.0 (core) / TSL (algunas funciones) | Series de tiempo de precios | **Adoptar** |
-| **Keepa API** | Comercial | Historial y Sales Rank de Amazon, complementario | **Diferido** (§4.3) |
+| **Keepa API** | Comercial | Ficha, historial y Sales Rank de Amazon | **Adoptar**, solo desde el Worker (DEC-359, §4.3) |
 | **Amazon SP-API** | Comercial (requiere cuenta de vendedor) | Comisiones exactas, restricciones | Adaptador preparado, desactivado |
 
 ### 4.2 PriceStalker — hallazgos verificados en código (8-nov-2026)
@@ -407,13 +408,15 @@ Postura (DEC-116): OIP no pretende ocultarse ni evadir restricciones.
 
 **Por qué no está en el núcleo:** OIP ya sigue precios con Scrapy para su historial propio. Con PriceStalker el precio se extraería dos veces, el historial quedaría en dos bases y se agrega Node + Puppeteer. Queda como **benchmark** (PoC-D): si extrae notablemente mejor en algún comercio, entra para ese comercio detrás de un adaptador `TrackingProvider`.
 
-### 4.3 Keepa: diferido
+### 4.3 Keepa: fuente de la ficha de Amazon
 
-**No entra en la PoC ni en el Inc. 1** (DEC-124). Las referencias salen del historial propio y de la comparación entre comercios (§2.2).
+**Es la fuente de Amazon del Inc. 1** (DEC-359, que reemplaza DEC-124). Da el precio del botón de compra, los vendedores, el lugar en ventas, las reseñas y "N+ comprados el mes pasado", con historial desde el primer día. OIP no abre las páginas de Amazon.
 
-- **Cuando entre:** solo para productos de Amazon, como fuente **complementaria** de historial de precio y Sales Rank; contratada **por meses** ante una necesidad concreta (por ejemplo, un producto que pide un cliente y que OIP nunca siguió). Sus resultados se guardan y se reutilizan. Su historial es de Amazon, no del mercado completo.
-- La integración puede desarrollarse antes con **respuestas simuladas**, detrás de `PriceReferenceSource`.
-- Referencia (terceros, por confirmar): plan de entrada ~49 €/mes, 20 tokens/min; los tokens expiran a los 60 min.
+- **Quién la llama:** solo el Worker (`oip_worker/consulta/keepa.py`), con `access_mode: api`. El Core no sale a Internet por esto: recibe la observación del contrato 3.1 por `oip-ingesta`. Claude y las pruebas usan respuestas sintéticas.
+- **Historial:** la primera lectura de un producto trae 90 días, un dato por día, y cuenta como historial propio (RN-002 v3). Es el historial de Amazon, no el del mercado completo.
+- **Frescura:** cada dato lleva la hora en que Keepa lo vio, no la de la consulta. Pasadas 48 h deja de contar como precio de hoy.
+- **Costo:** plan de €49 al mes, 20 tokens por minuto que expiran a los 60 min; una lectura gasta hasta 4. Se contrata por mes y se cancela cuando se quiera.
+- **Al cancelar:** los términos de Keepa piden borrar sus datos en 60 días: `oip keepa borrar` (runbook §1.18). Las evaluaciones hechas se conservan.
 - **Filosofía de contratación** (DEC-125): gratis o local primero; pago por consumo cuando sea posible; suscripción solo con valor comprobado.
 
 ---
@@ -786,7 +789,7 @@ Los dos hosts tienen endpoint WireGuard y firewall propio (§3.4.1, §3.6).
 - **Quadlets** (`.container`, `.network`, `.volume`) gestionados por `systemd --user`, con `loginctl enable-linger`, en cada host y desde su propio repo.
 - **Todos los puertos en `127.0.0.1`** (DEC-178); la única puerta a la red (o ninguna) se decide en la Etapa 3. Lo demás, por túnel SSH o WireGuard. El firewall solo no basta: hacen falta las dos capas.
 - La **API de solo lectura y el tablero** solo se alcanzan por la VPN del servidor de Jesús, con autenticación; los accesos denegados se registran (REQ-2026-0001 §10).
-- **Secretos** con `podman secret` (token de Telegram, credenciales de la base, claves WireGuard, tokens por servicio; Keepa cuando exista).
+- **Secretos** con `podman secret` (token de Telegram, credenciales de la base, claves WireGuard, tokens por servicio); la llave de Keepa vive en un archivo de la PC del Worker.
 - **Runbook de operación** (DEC-183): tabla maestra de los dos hosts (contenedores, puertos, redes, quién habla con quién) y trampas conocidas T-01 a T-15 del insumo del stack de tickets.
 - Desarrollo local: `podman-compose`, en `modo_red: desarrollo` (§3.6).
 
@@ -824,7 +827,7 @@ Herramienta: logs estructurados y métricas en Postgres visibles en Metabase; Pr
 | R-04 | Precio en tienda distinto al en línea / liquidación no visible | Alto | Seguimiento por tienda; fuente registrada; aviso por precio distinto; cobertura parcial aceptada |
 | R-05 | Restricciones de venta no detectadas | Alto | Tabla de restricciones en tres niveles; venta local si Amazon está restringido; SP-API cuando haya cuenta |
 | R-07 | Cambios de HTML rompen spiders | Alto | JSON-LD primero, Spidermon, pruebas por comercio; el Worker en su propio repo |
-| R-08 | Costo de Keepa cuando entre | Medio | Diferido; contratación por meses ante una necesidad concreta; resultados guardados (§4.3) |
+| R-08 | Costo y dependencia de Keepa | Medio | Contratación por mes; la fuente es configuración (`acquisition.amazon.source`); al cancelar se borran sus datos (§4.3) |
 | R-09 | Términos de uso de los sitios | Medio/alto (aceptado) | Uso interno, frecuencia baja, robots.txt por defecto, términos revisados por comercio, sin datos personales |
 | R-10 | Fugas de memoria del navegador | Medio | Límites de contextos, reciclaje, métricas; VPS que crece con datos |
 | R-11 | SSRF desde URLs descubiertas | Crítico | §10 |
@@ -840,7 +843,7 @@ Herramienta: logs estructurados y métricas en Postgres visibles en Metabase; Pr
 | R-21 | Pocas o ninguna opción disponible para un cliente | Medio | "Otras opciones" y aviso de repetir la búsqueda (RN-011) |
 | R-22 | Contratos Core ↔ Worker desalineados entre repos | Alto | Spec en los dos repos, versión mayor, N y N-1, mismo `Change: <id>` (§8) |
 | R-23 | Resultados perdidos si el túnel o el Core caen | Medio | Bandeja de salida con reintentos y deduplicación en el Core (§8) |
-| R-24 | Sin Keepa, poco historial propio al inicio | Medio | `SIN HISTORIAL SUFICIENTE` → revisión manual; comparación entre comercios y MSRP, con calidad máxima "Precio competitivo"; Keepa por meses si hace falta |
+| R-24 | Poco historial propio al inicio | Medio | En Amazon, 90 días de Keepa (DEC-359); en lo demás, `SIN HISTORIAL SUFICIENTE` → revisión manual; comparación entre comercios y MSRP, con calidad máxima "Precio competitivo" |
 | R-25 | Una función con IA decide mal o el proveedor cambia | Medio | Camino sin IA, interruptor de tres modos, banco etiquetado y pruebas sin modelo (§5.5) |
 | R-26 | Migración que daña el historial de precios | Alto | Migraciones versionadas, respaldo previo, etiqueta de rollback y PoC para TimescaleDB (§7.4) |
 
@@ -852,7 +855,7 @@ Herramienta: logs estructurados y métricas en Postgres visibles en Metabase; Pr
 
 - Comercios: **Home Depot, Walmart, Target, Best Buy, GameStop, Nintendo Store** y la ficha de Amazon (en línea y tiendas de la zona de San Diego).
 - Extracción con JSON-LD primero y Playwright selectivo, desde el Worker en el VPS.
-- Identificación por código de barras o modelo + marca; referencias de precio del **historial propio** y de la comparación entre comercios (sin Keepa).
+- Identificación por código de barras o modelo + marca; referencias de precio del **historial propio** (en Amazon, también el de Keepa, DEC-359) y de la comparación entre comercios.
 - Motor de oportunidad completo (§2) **por canal**, con tablas manuales de comisiones, envíos y restricciones; capturas manuales de particulares y de venta local.
 - Viajes, avisos por Telegram con el formato de la guía de estilo §10, y tablero en Metabase.
 - **Búsqueda por artículo** (RN-011): captura por Jesús y resultado ordenado.
@@ -875,7 +878,6 @@ Herramienta: logs estructurados y métricas en Postgres visibles en Metabase; Pr
 - SP-API cuando exista la cuenta de vendedor: comisiones exactas, restricciones y base para publicar.
 - changedetection.io sobre páginas de liquidación.
 - RabbitMQ si hay varios nodos; proxies si la tasa de bloqueo lo exige.
-- Keepa, si una necesidad concreta lo justifica (§4.3).
 
 ### PoCs (antes o durante el Incremento 1)
 
@@ -900,7 +902,7 @@ En casa solo se prueba en `modo_red: desarrollo` contra la lista permitida.
 | ADR-004 | PriceStalker opcional detrás de `TrackingProvider`, fijado en v2.0.0 | PoC-D |
 | ADR-005 | OIP mantiene el catálogo maestro; producto ≠ publicación | Aprobada |
 | ADR-006 | Oportunidad = margen sobre referencias de mercado; el descuento anunciado solo descubre | Aprobada |
-| ADR-007 | Referencia de precio **por etapas** detrás de una interfaz intercambiable: historial propio + comparación → APIs oficiales → Keepa al final, complementario y solo para Amazon | Aprobada (modificada por DEC-123 y DEC-124; Keepa diferido) |
+| ADR-007 | Referencia de precio **por etapas** detrás de una interfaz intercambiable: historial propio + comparación; en Amazon, Keepa; después, APIs oficiales | Aprobada (modificada por DEC-123 y DEC-359) |
 | ADR-008 | SP-API: adaptador preparado, desactivado | Aprobada |
 | ADR-009 | Tienda física con inventario por sucursal y costo de viaje por zonas | Aprobada |
 | ADR-010 | Scrapyd + cola en Postgres; RabbitMQ diferido | Aprobada (precisada por DEC-349: Scrapyd no se usa en la fase 1) |

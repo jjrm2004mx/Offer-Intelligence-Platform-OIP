@@ -83,6 +83,11 @@
   cada vuelta (antes del planificador de A: el cliente pasa primero) y ``oip avisos`` manda
   los 🔎 y 🛑 de las búsquedas (T73). Con "3", nada cambia.
 
+- ``oip keepa borrar [--confirmar]`` (DEC-359; T70): borra todo lo que trajo Keepa (sus
+  términos dan 60 días después de cancelar) y conserva las evaluaciones, sin la copia de esos
+  datos. Sin ``--confirmar`` solo dice cuántas filas serían, en JSON. Conecta como dueño de la
+  base (``OIP_DATABASE_URL`` y el secreto ``oip_db_password``).
+
 Sin lógica propia: arma las dependencias y llama a la configuración (CMP-04), al cargador
 (CMP-08) y al repositorio (CMP-20). Es el **borde** que lee el reloj: sin ``--instante``, el
 instante de la carga (o el ``loaded_at`` de la configuración) es el del reloj, en UTC
@@ -119,6 +124,8 @@ from oip.persistencia.repositorios import ErrorRepositorio, Repositorio
 from oip.persistencia.repositorios.conexion import fijar_log_de_psycopg
 
 if TYPE_CHECKING:
+    from sqlalchemy import Engine
+
     from oip.avisos.botones import FirmaBotones
     from oip.avisos.telegram import Emisor
     from oip.persistencia.adquisicion import RepositorioAdquisicion
@@ -136,6 +143,7 @@ FabricaOperativos = Callable[["RepositorioAvisos"], object]
 FabricaIngesta = Callable[[Mapping[str, str], Path], tuple["RepositorioAdquisicion", Repositorio]]
 FabricaBusqueda = Callable[[Mapping[str, str], Path], "RepositorioBusqueda"]
 FabricaBusquedasAvisos = Callable[["RepositorioAvisos"], object]
+FabricaMotor = Callable[[Mapping[str, str], Path], "Engine"]
 
 _PAUSA_S = 30.0
 _MODOS = ("real", "desarrollo")
@@ -150,6 +158,13 @@ def _repositorio_postgres() -> Repositorio:
     from oip.persistencia.repositorios import RepositorioPostgres, crear_motor, url_de_conexion
 
     return RepositorioPostgres(crear_motor(url_de_conexion()))
+
+
+def _motor_postgres(entorno: Mapping[str, str], secretos: Path) -> Engine:
+    """El motor como dueño de la base (``oip_db_password``), para ``oip keepa borrar``."""
+    from oip.persistencia.repositorios import crear_motor, url_de_conexion
+
+    return crear_motor(url_de_conexion(entorno, secretos / "oip_db_password"))
 
 
 def _instante(texto: str) -> dt.datetime:
@@ -401,6 +416,15 @@ def _analizador() -> argparse.ArgumentParser:
     buscar.add_argument("id", type=_id_solicitud)
     estado_s = acciones_solicitud.add_parser("estado", help="una búsqueda y sus opciones")
     estado_s.add_argument("numero", type=_numero)
+
+    keepa = comandos.add_parser("keepa", help="datos de Amazon que trae Keepa (DEC-359)")
+    acciones_keepa = keepa.add_subparsers(dest="accion", required=True)
+    borrar = acciones_keepa.add_parser(
+        "borrar", help="borrar todos los datos de Keepa al cancelar el servicio (60 días)"
+    )
+    borrar.add_argument(
+        "--confirmar", action="store_true", help="borrar de verdad; sin esto solo cuenta"
+    )
 
     ingesta = comandos.add_parser("ingesta", help="servicio oip-ingesta del Worker (CMP-65)")
     acciones_ingesta = ingesta.add_subparsers(dest="accion", required=True)
@@ -765,6 +789,7 @@ def main(
     repositorios_ingesta: FabricaIngesta = _repositorios_ingesta_postgres,
     repositorio_busqueda: FabricaBusqueda = _repositorio_busqueda_postgres,
     busquedas: FabricaBusquedasAvisos = _busquedas_postgres,
+    motor: FabricaMotor = _motor_postgres,
 ) -> int:
     """Corre un comando de ``oip``. ``repositorio`` y ``reloj`` se pueden cambiar (pruebas)."""
     fijar_log_de_psycopg()
@@ -812,6 +837,15 @@ def main(
             errores,
             secretos,
             repositorios_ingesta,
+        )
+    if argumentos.comando == "keepa":
+        return _keepa(
+            argumentos.confirmar,
+            os.environ if entorno is None else entorno,
+            salida,
+            errores,
+            secretos,
+            motor,
         )
     if argumentos.comando == "solicitud":
         return _solicitud(
@@ -962,6 +996,33 @@ def _adquisicion(
         cerrar = getattr(repo, "cerrar_conexiones", None)
         if callable(cerrar):
             cerrar()
+
+
+def _keepa(
+    confirmar: bool,
+    entorno: Mapping[str, str],
+    salida: TextIO,
+    errores: TextIO,
+    secretos: Path,
+    fabrica: FabricaMotor,
+) -> int:
+    """``oip keepa borrar`` (DEC-359; T70)."""
+    from oip.persistencia.borrado import METODO_KEEPA, borrar_fuente
+
+    motor = None
+    try:
+        motor = fabrica(entorno, secretos)
+        borrado = borrar_fuente(motor, METODO_KEEPA, confirmar=confirmar)
+    except ErrorRepositorio as error:
+        print(f"oip: {error}", file=errores)  # sin la URL, la contraseña ni el SQL
+        return 1
+    finally:
+        if motor is not None:
+            motor.dispose()
+    print(json.dumps(borrado.a_json()), file=salida)
+    if not confirmar:
+        print("oip: no se borró nada; repita con --confirmar para borrar", file=errores)
+    return 0
 
 
 def _json_busqueda(b: Busqueda, opciones: Sequence[OpcionGuardada]) -> dict[str, object]:

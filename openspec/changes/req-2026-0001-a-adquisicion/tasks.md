@@ -91,17 +91,17 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [ ] 69.1 Página local, `descubrimiento.toml`, validación de CTR-35 y entrega a la bandeja y a `POST /v1/descubrimientos`
 - [ ] 69.2 Cliente de SerpApi para `TRACK` con A8 (Home Depot) en verde y prompt corto final de Claude in Chrome
 
-## 70. T70 — Spider de la ficha de Amazon
+## 70. T70 — Ficha de Amazon por Keepa (DEC-359)
 
-- **Objetivo:** referencia de precio y demanda de Amazon para cada producto confirmado.
+- **Objetivo:** referencia de precio y demanda de Amazon para cada producto confirmado, con historial desde el primer día. **Repos:** `oip-worker` y el Core.
 - **Capacidad:** `ficha-de-amazon`. **Escenarios:** A10.
-- **Construye:** CMP-71.
-- **Comportamientos esperados:** búsqueda por GTIN y, si no, por marca + modelo con coincidencia exacta; A10: "300+", 9 vendedores, ranking 8,500 → 300, 9, 8,500; sin oferta nueva hoy → `buyBoxPrice: null`; sin coincidencia → `OK` sin observación; nunca inicia sesión.
-- **Pruebas:** páginas sintéticas; `oip-worker probar` en la PC; recorrido real solo después de que Jesús registre `terms_reviewed_on` (R-A2).
-- **Depende de:** T78 (piloto; T69 y T77 para tener productos confirmados). La vía de Amazon (consulta directa o API oficial) se confirma con Jesús antes de empezar, con lo que dejó la PoC-A. **Estimación:** 12 h.
+- **Construye:** CMP-71, CTR-24 v1.2 en los dos repos, `acquisition.amazon.source`, `oip keepa borrar`, `[keepa]` en el Worker, `keepa consultar`, `keepa borrar` y `probar --keepa`; design §14.
+- **Comportamientos esperados:** búsqueda por ASIN conocido, GTIN y, si no, marca + modelo con coincidencia exacta; A10: "300+", 9 vendedores, ranking 8,500 → 300, 9, 8,500; sin oferta nueva hoy → `buyBoxPrice: null`; sin coincidencia → `OK` sin observación y sin volver a pedirla antes de 6 h; historial de un dato por día que no se duplica; la hora es la del dato de Keepa; la llave nunca sale en logs ni errores; el borrado quita los datos de Keepa y conserva lo demás.
+- **Pruebas:** respuestas de Keepa **sintéticas**. Ninguna prueba ni Claude llama a Keepa ni a Amazon. Para 70.2, Jesús corre `oip-worker keepa consultar` en su PC.
+- **Depende de:** T77 (productos confirmados). **70.2** depende de que Jesús contrate Keepa y encienda Amazon (G5). **Estimación:** 16 h.
 
-- [ ] 70.1 Búsqueda y lectura de la ficha con A10 en verde
-- [ ] 70.2 Recorrido real con Amazon activo y reevaluación de oportunidades
+- [x] 70.1 Cliente de Keepa, historial y borrado con A10 en verde (respuestas sintéticas)
+- [ ] 70.2 Lectura real de los 13 productos evaluados: qué ficha da cada código de barras y qué tan reciente es el precio; reevaluación
 
 ## 71. T71 — Re-consulta real, pruebas de host y primer recorrido completo
 

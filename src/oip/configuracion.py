@@ -960,8 +960,22 @@ class Seguimiento(_Seccion):
     sources: _tabla(Codigo, SeguimientoExterno) | None = None
 
 
+class FuenteFichaAmazon(_Seccion):
+    """De dónde sale la ficha de Amazon (DEC-359; T70): hoy solo ``keepa``, un servicio de
+    terceros que el Worker consulta por código de barras o por marca + modelo.
+    ``history_days`` es cuántos días de historial se piden la primera vez que se lee un
+    producto (cuentan como historial propio, RN-002 v3); ``null`` = no se pide historial."""
+
+    via: Literal["keepa"]
+    history_days: Annotated[int, Strict(), Field(ge=1, le=365)] | None
+
+
 class FichaAmazonAdquisicion(_Seccion):
+    """Ficha de Amazon por producto confirmado (DEC-349 13). ``source`` (opcional, DEC-359;
+    T70): el servicio externo que la da, en lugar de abrir la página."""
+
     every_hours: EnteroPositivo
+    source: FuenteFichaAmazon | None = None
 
 
 _URL_HTTPS = re.compile(r"^https://([a-z0-9.-]+)(?:/[^\s]*)?$")
@@ -1198,7 +1212,23 @@ class Configuracion(_Seccion):
                 errores.append(
                     (f"retailers.{codigo}.access_mode", f"{externo.via} exige access_mode: api")
                 )
+        ficha = adquisicion.amazon.source
         for codigo, comercio in self.retailers.items():
+            if comercio.amazon_listing:
+                es_api = comercio.access_mode is ModoAcceso.API
+                if es_api and ficha is None:
+                    errores.append(
+                        (
+                            f"retailers.{codigo}.access_mode",
+                            "access_mode: api exige acquisition.amazon.source",
+                        )
+                    )
+                elif ficha is not None and comercio.active and not es_api:
+                    # Sin "api", el Worker abriría Amazon directo con la IP de casa.
+                    errores.append(
+                        (f"retailers.{codigo}.access_mode", f"{ficha.via} exige access_mode: api")
+                    )
+                continue
             if comercio.access_mode is ModoAcceso.API and codigo not in externos:
                 errores.append(
                     (

@@ -31,7 +31,7 @@ Copiado del REQ §2 y §3.1, sin ampliarlo, solo lo de este cambio.
 **No incluye**
 - Walmart, Target, Best Buy, GameStop y Nintendo Store: cambios posteriores sobre el mismo motor (DEC-347).
 - La parte D (búsqueda por artículo): este cambio deja la **prioridad del cliente** en la cola (RN-010 §4.3.1), sin la búsqueda.
-- Keepa, APIs de pago (SerpApi entra solo con su plan gratuito; subir de plan es decisión de Jesús, DEC-355), CAPTCHA con terceros, sesiones con cuentas personales, stealth (REQ §2; RN-010 §4.4).
+- Otras APIs de pago (SerpApi entra solo con su plan gratuito; subir de plan es decisión de Jesús, DEC-355; Keepa entra para la ficha de Amazon, DEC-359, y contratarla es de Jesús), CAPTCHA con terceros, sesiones con cuentas personales, stealth (REQ §2; RN-010 §4.4).
 - El modo túnel de DEC-120 y Puppeteer (DEC-043, DEC-349 puntos 9 y 11 de la v1).
 - Que Claude o el Core consulten comercios (DEC-173, DEC-194). La única excepción es la tarea de Claude in Chrome que Jesús programa en su navegador (DEC-355).
 
@@ -50,14 +50,14 @@ Copiado del REQ §2 y §3.1, sin ampliarlo, solo lo de este cambio.
 
 ## Capabilities
 
-Cuatro capacidades, **16 escenarios**: A1, A2 (a) a (c), A3, A4, A5, A6 (a) a (c), A7, A8, A9 (a) y (b), A10 y A11.
+Cuatro capacidades, **18 escenarios**: A1, A2 (a) a (c), A3, A4, A5, A6 (a) a (c), A7, A8, A9 (a) y (b), A10 (tres) y A11.
 
 ### New Capabilities
 
 - `consulta-responsable`: ritmo, pausas por bloqueo, reintentos, caché y prioridad (A1, A2 a, b, c, A3, A4, A5; 7 escenarios).
 - `salida-de-red`: quién y desde dónde consulta, por fase (A6 a, b, c; 3 escenarios, pruebas de host).
 - `adquisicion-home-depot`: descubrimiento con filtro previo, seguimiento, observación e identificación (A7, A8, A9 a, b, A11; 5 escenarios).
-- `ficha-de-amazon`: lectura y guardado de la ficha (A10; 1 escenario).
+- `ficha-de-amazon`: lectura, historial y borrado de la ficha (A10; 3 escenarios).
 
 ### Modified Capabilities
 

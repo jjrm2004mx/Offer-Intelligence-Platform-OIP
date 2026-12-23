@@ -402,6 +402,8 @@ _OPCIONALES = {
     "ProductoRef.gtin",
     "ProductoRef.brand",
     "ProductoRef.model",
+    # Fuente de la ficha de Amazon (DEC-359, T70): ausente = sin servicio externo.
+    "FichaAmazonAdquisicion.source",
 }
 
 

@@ -1,0 +1,750 @@
+[
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "199.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": null
+  },
+  "extractedAt": "2026-12-02T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "199.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": null
+  },
+  "extractedAt": "2026-12-03T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "199.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": null
+  },
+  "extractedAt": "2026-12-04T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "199.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": null
+  },
+  "extractedAt": "2026-12-05T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "199.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-06T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "199.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-07T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "199.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-08T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "199.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-09T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "199.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-10T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "unconfirmed"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": null,
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-11T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "199.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "unconfirmed"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": null,
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-12T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-13T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 7,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-14T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 9,
+   "rankMain": 9000,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-15T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 9,
+   "rankMain": 8500,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 200
+  },
+  "extractedAt": "2026-12-16T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 9,
+   "rankMain": 8500,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 300
+  },
+  "extractedAt": "2026-12-17T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 9,
+   "rankMain": 8500,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 300
+  },
+  "extractedAt": "2026-12-18T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 9,
+   "rankMain": 8500,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 300
+  },
+  "extractedAt": "2026-12-19T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 9,
+   "rankMain": 8500,
+   "rankSub": 45,
+   "reviews": 120,
+   "boughtLastMonth": 300
+  },
+  "extractedAt": "2026-12-20T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 9,
+   "rankMain": 8500,
+   "rankSub": 40,
+   "reviews": 120,
+   "boughtLastMonth": 300
+  },
+  "extractedAt": "2026-12-21T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 9,
+   "rankMain": 8500,
+   "rankSub": 40,
+   "reviews": 120,
+   "boughtLastMonth": 300
+  },
+  "extractedAt": "2026-12-22T07:59:00+00:00",
+  "extractionMethod": "keepa:history",
+  "blocked": false
+ },
+ {
+  "recordType": "observation",
+  "schemaVersion": "3.1",
+  "retailerCode": "amazon",
+  "storeCode": null,
+  "productUrl": "https://www.amazon.com/dp/B0SINT0001",
+  "title": "Taladro sintético MS-100",
+  "brand": "Marca Sintética",
+  "model": "MS-100",
+  "gtin": "00045242000012",
+  "category": "tools",
+  "price": {
+   "current": "189.00",
+   "was": null,
+   "currency": "USD"
+  },
+  "seller": "comercio",
+  "condition": "new",
+  "availability": {
+   "state": "in_stock"
+  },
+  "purchaseMode": "envio",
+  "amazonListing": {
+   "buyBoxPrice": "189.00",
+   "sellersNew": 9,
+   "rankMain": 8500,
+   "rankSub": 40,
+   "reviews": 120,
+   "boughtLastMonth": 300
+  },
+  "extractedAt": "2026-12-22T19:00:00+00:00",
+  "extractionMethod": "keepa:product",
+  "blocked": false
+ }
+]

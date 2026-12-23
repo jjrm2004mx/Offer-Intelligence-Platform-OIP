@@ -24,7 +24,12 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from oip.adquisicion.pausas import Consulta, Pausa
-from oip.adquisicion.planificador import Catalogo, DescubiertoPendiente, Trabajo
+from oip.adquisicion.planificador import (
+    Catalogo,
+    DatosFicha,
+    DescubiertoPendiente,
+    Trabajo,
+)
 from oip.adquisicion.reintentos import SiguienteIntento
 from oip.adquisicion.tipos import (
     CODIGOS_SIN_CONSULTA,
@@ -514,3 +519,35 @@ class RepositorioAdquisicionPostgres:
             abiertas=abiertas,
             descubiertos=self.descubiertos_pendientes(),
         )
+
+    def datos_ficha(self, producto: UUID, comercio: str, metodo: str) -> DatosFicha | None:
+        exigir_tipo(producto, UUID, "producto")
+        exigir_tipo(comercio, str, "comercio")
+        exigir_tipo(metodo, str, "metodo")
+        pr, pi = tablas_b.product, tablas_b.product_identifier
+        li, po = tablas_b.listing, tablas_b.price_observation
+
+        def tx(c: Connection) -> tuple[Any, ...]:
+            def leer(consulta: Any) -> list[Fila]:
+                return [dict(r._mapping) for r in c.execute(consulta)]
+
+            return (
+                leer(select(pr).where(pr.c.id == producto)),
+                leer(select(pi).where(pi.c.product_id == producto)),
+                leer(select(li).where(li.c.product_id == producto)),
+                leer(
+                    select(
+                        po.c.listing_id,
+                        po.c.category,
+                        po.c.extraction_method,
+                        func.max(po.c.observed_at).label("observed_at"),
+                    )
+                    .where(po.c.product_id == producto)
+                    .group_by(po.c.listing_id, po.c.category, po.c.extraction_method)
+                ),
+            )
+
+        filas, identificadores, publicaciones, precios = self._correr(tx)
+        if not filas:
+            return None
+        return _catalogo.ficha(filas[0], identificadores, publicaciones, precios, comercio, metodo)
