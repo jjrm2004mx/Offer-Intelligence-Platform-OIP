@@ -77,8 +77,8 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - **Comportamientos esperados:** Jesús carga un archivo con una solicitud real (un modelo que Home Depot vende); en menos de 1 h (dentro del horario) llega el 🔎 y el detalle se ve en el tablero; sin basura en Rocky (BD y archivos temporales) ni puertos nuevos.
 - **Depende de:** T71 y T75. **Estimación:** 8 h.
 
-- [ ] 76.1 Runbook y actualización de los servicios
-- [ ] 76.2 Recorrido real con evidencia en el PR
+- [x] 76.1 Runbook y actualización de los servicios
+- [x] 76.2 Recorrido real con evidencia en el PR
 
 ## Matriz de cobertura
 
