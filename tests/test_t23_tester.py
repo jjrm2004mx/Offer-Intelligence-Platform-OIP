@@ -400,7 +400,9 @@ def test_los_archivos_que_usa_el_runbook_existen_en_el_repo():
     texto = _runbook()
     assert "/app/config/oip-config.yaml" in texto
     assert (RAIZ / "config" / "oip-config.yaml").is_file()
-    for archivo in re.findall(r"/datos/([\w.]+)", texto):
+    # solicitud.jsonl lo escribe el propio bloque de §1.17 en un directorio temporal (T76).
+    assert '> "$d/solicitud.jsonl"' in texto
+    for archivo in set(re.findall(r"/datos/([\w.]+)", texto)) - {"solicitud.jsonl"}:
         assert (RAIZ / "tests" / "fixtures" / "archivos" / archivo).is_file(), archivo
     for relativo in re.findall(r"deploy/[\w./-]+", texto):
         assert (RAIZ / relativo.rstrip(".")).exists(), relativo

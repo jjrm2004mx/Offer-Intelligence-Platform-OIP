@@ -81,9 +81,9 @@ def test_esquemas_soportados():
 
 
 def test_la_configuracion_real_trae_las_secciones_de_c_con_stores_vacio():
-    # Desde T64 la configuración real es "3", que conserva las secciones del "2".
+    # Desde T76 la configuración real es "4", que conserva las secciones del "2".
     cfg = cargar_configuracion(PRODUCCION)
-    assert cfg.schema_version == "3"
+    assert cfg.schema_version == "4"
     assert dict(cfg.contenido.stores) == {}
     trips, alerts, records = cfg.contenido.trips, cfg.contenido.alerts, cfg.contenido.records
     assert trips.zone_min_profit[Zona.LEJOS] == Decimal("150.00")
