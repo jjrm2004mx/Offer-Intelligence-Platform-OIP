@@ -15,8 +15,8 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-17.3"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-23] esquema "3": adquisición de la parte A
-schemaVersion: "3"                    # [a-adquisicion design.md §8] "3" = esquema "2" + acquisition y consulta responsable por comercio
+version: "2026-12-22.1"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-29] esquema "4": búsqueda por artículo de la parte D
+schemaVersion: "4"                    # [d-busqueda-articulo design.md §6] "4" = esquema "3" + client_search
 
 general:                              # PAR-01
   timezone: America/Tijuana           # [DEC-234 (5)] día calendario de las ventanas
@@ -342,3 +342,14 @@ acquisition:                          # PAR-17 [RN-010 v3; a-adquisicion design.
   discovery:                          # [DEC-349 12] liquidación y ofertas; las URLs las fija la PoC-A (T68)
     homedepot: {categories: [tools, home_lighting], prefilter_min_discount_pct: 5, urls: {},   # [JESÚS 2026-12-17] 5% temporal para ver pantallas con datos reales (el diseño dice 40; volver a 40 al terminar)
                 source: external}     # [DEC-355] las páginas llegan por POST /v1/descubrimientos (Claude in Chrome de Jesús): sin DISCOVER
+
+client_search:                        # PAR-18 [RN-011 v2; d-busqueda-articulo design.md §6; CTR-29]
+  max_age_minutes: 60                 # [RN-011 v2; DEC-351 3] dato de más de 1 h → se pide de nuevo
+  default_conditions: [new]           # [DEC-246] estados aceptados si la solicitud no los trae
+  zones: [ZONA_1, ZONA_2]             # [RN-011 v2 §4.6] tiendas a revisar
+  max_stores_per_retailer: 5          # [RN-011 v2 §4.6]
+  max_candidates: 3                   # [design.md §4] fichas candidatas por modelo
+  combine: {max_retailers: 2, min_savings_pct: 10}   # [RN-011 v2 §4.4; DEC-351 13] 1 = no juntar piezas
+  response_minutes: 60                # [RN-011 v2; D8] después: parcial y aviso 🛑
+  default_tax_rate_pct: 7.75          # [S-25] en puntos
+  tax_by_postal_code: {}              # "92174": 7.75 (código postal entre comillas) → tasa en puntos

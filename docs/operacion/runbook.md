@@ -6,7 +6,7 @@ Jesús (Rocky Linux 10.2 + Podman rootless) con la parte B** del REQ-2026-0001 (
 `req-2026-0001-b-evaluacion`). El VPS (`oip-worker`) tiene su propio runbook en su repo; el
 servicio HTTP de la parte C (`oip-web`) se despliega en §1.12, el servicio de avisos por Telegram
 (`oip-avisos`) en §1.13, el bot (`oip-bot`) en §1.14 y la ingesta del Worker de la parte A
-(`oip-ingesta`) en §1.16.
+(`oip-ingesta`) en §1.16. La búsqueda por artículo de la parte D (T76) no agrega servicios: §1.17.
 
 Reglas que valen para todos los comandos de este documento:
 
@@ -196,7 +196,7 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
      migraciones se lanzan a mano, **después del respaldo** del paso 3.
 
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
-   (debe decir `0010_descubiertos (head)` con las migraciones de hoy).
+   (debe decir `0012_lector_solicitudes (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
 
 Ninguna migración se edita ni se reemplaza por un `ALTER` manual (DEC-179). Desde el primer
@@ -230,7 +230,7 @@ cd ~/oip-pruebas
   $A current                                                      # 0001_esquema
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 0
   $A upgrade head
-  $A current                                                      # 0010_descubiertos (head)
+  $A current                                                      # 0012_lector_solicitudes (head)
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 3
   podman exec oip-db dropdb -U oip oip_poc_migraciones
 )
@@ -584,7 +584,7 @@ construir, respaldo y su prueba, `systemctl --user restart oip-migraciones`). De
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0010_descubiertos (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
 mkdir -p ~/oip/config
 cp config/*.yaml ~/oip/config/
 ls -l ~/oip/config
@@ -870,7 +870,7 @@ su prueba, migración si hace falta) y se copia `config/` como en §1.12, paso 1
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0010_descubiertos (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
 cp config/*.yaml ~/oip/config/
 ```
 
@@ -1178,7 +1178,7 @@ respaldo y su prueba, migración):
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0010_descubiertos (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
 file deploy/quadlet/oip-bot.container deploy/oip-salida.sh      # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
 ```
@@ -1258,7 +1258,7 @@ cola queda vacía mientras los comercios sigan con `active: false`.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0010_descubiertos (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
 podman exec oip-db psql -U oip -d oip -tAc \
   "SELECT rolcanlogin, rolconnlimit FROM pg_roles WHERE rolname = 'oip_ingesta'"   # f|3
 ```
@@ -1299,7 +1299,7 @@ carga sus observaciones con el cargador de la parte B y da una vuelta del planif
 cd ~/oip-pruebas
 ss -ltn | grep -c ':8481 '                                      # 0: libre
 podman ps --format '{{.Names}} {{.Ports}}' | grep -c 8481       # 0
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0010_descubiertos (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
 cp config/*.yaml ~/oip/config/
 file deploy/quadlet/oip-ingesta.container deploy/oip-salida.sh  # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
@@ -1418,6 +1418,89 @@ systemctl --user is-active oip-ingesta   # inactive
 
 No borra nada de la base; para quitar el `LOGIN` del rol: `ALTER ROLE oip_ingesta NOLOGIN` con
 el dueño.
+
+### 1.17 Búsqueda por artículo (parte D; T76)
+
+No agrega contenedores, puertos ni secretos: usa `oip-ingesta` (crea y cierra las búsquedas),
+`oip-avisos` (🔎 lista y 🛑 pasa 1 h) y `oip-web` (pantalla Solicitudes). Trae MIG-0011
+(TAB-30, TAB-31, `crawl_job.search_id` y `query`), MIG-0012 (columnas de `client_request` para
+`oip_lector`) y la configuración "4" (`client_search`). **Ningún comando de esta sección consulta
+comercios**: la consulta la hace el Worker en la PC de Jesús.
+
+**1. Imagen y esquema.** Se sigue §1.5 tal cual (etiqueta de vuelta atrás, respaldo y su prueba,
+construir, migrar). La imagen nueva también lee la configuración "3": se instala primero, y con
+"3" la búsqueda queda apagada.
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
+systemctl --user restart oip-ingesta oip-avisos oip-web
+systemctl --user is-active oip-ingesta oip-avisos oip-web      # active (tres veces)
+~/oip/bin/oip-salida.sh mostrar oip-ingesta                    # la tabla inet oip_salida
+```
+
+**2. Worker de la PC.** Se actualiza **antes** de pasar a "4" (uno sin T75 contesta un `REQUEST`
+con `ERROR` `SIN_URL`). Se detienen `oip-worker correr` y `descubrimiento servir`, sin una
+corrida de descubrimiento a la mitad, y en el clon del Worker (PowerShell):
+
+```powershell
+git pull --ff-only
+.venv\Scripts\pip install -e ".[dev,navegador]"
+.venv\Scripts\oip-worker verificar
+```
+
+Después se vuelven a arrancar los dos. El túnel SSH no se toca.
+
+**3. Configuración "4".** Con el PR de la configuración fusionado:
+
+```bash
+cd ~/oip-pruebas
+git pull --ff-only
+cp config/*.yaml ~/oip/config/
+deploy/oip-contenedor.sh oip config cargar /app/config/oip-config.yaml   # "created": true
+systemctl --user restart oip-ingesta oip-avisos oip-web
+```
+
+**4. Una solicitud.** Un renglón de JSON Lines en un directorio temporal, con el cliente solo por
+alias (RNF-11). `items` lleva de 1 a 3 modelos o GTIN; `modality`, `link_only` o
+`buy_and_deliver`. El archivo se borra al terminar:
+
+```bash
+cd ~/oip-pruebas
+( set -euo pipefail
+  d="$(mktemp -d ~/oip/solicitud.XXXXXX)"
+  trap 'rm -rf "$d"' EXIT
+  chmod 755 "$d"
+  printf '%s\n' '{"recordType": "client_request", "clientAlias": "ALIAS", "items": ["MODELO"], "quantity": 1, "modality": "link_only", "date": "AAAA-MM-DD"}' > "$d/solicitud.jsonl"
+  chmod 644 "$d/solicitud.jsonl"
+  OIP_DATOS_DIR="$d" deploy/oip-contenedor.sh oip cargar /datos/solicitud.jsonl   # loaded: 1
+)
+echo "solicitud: $?"   # 0
+podman exec oip-db psql -U oip -d oip -At \
+  -c "SELECT id, client_request_id, state, outcome FROM client_search ORDER BY id DESC LIMIT 1"
+```
+
+En la vuelta siguiente (60 s) aparece la búsqueda; el detalle se ve en Solicitudes del tablero y
+el 🔎 llega por Telegram. Para repetirla:
+`podman exec oip-ingesta oip solicitud buscar <client_request_id>`.
+
+**5. Tope de SerpApi.** Los `TRACK` y los `REQUEST` gastan juntos `daily_cap` (8 al día; el día
+cambia a medianoche de Tijuana). Un modelo gasta 1 y un GTIN 2. La cola de seguimiento puede
+gastar las 8 en la primera vuelta del día; entonces Home Depot sale "no consultado (tope diario)".
+Lo gastado hoy por el Core:
+
+```bash
+cd ~/oip-pruebas
+podman exec oip-db psql -U oip -d oip -At -c "SELECT kind, state, count(*) FROM crawl_job
+  WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'America/Tijuana')
+                      AT TIME ZONE 'America/Tijuana' GROUP BY 1, 2 ORDER BY 1, 2"
+```
+
+**6. Vuelta atrás.** Para apagar la búsqueda basta volver a una configuración "3" con un
+`version` nuevo (§1.10). Para quitar el esquema, con la configuración "3" ya activa y los tres
+servicios detenidos: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade
+0010_descubiertos` (borra las búsquedas, sus opciones y sus `REQUEST`; las solicitudes de
+`client_request` se quedan), la imagen anterior (§1.10) y arrancar los servicios.
 
 ## 2. Trampas conocidas
 
