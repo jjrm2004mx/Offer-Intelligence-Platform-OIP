@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icono %}
+{% from "_solicitud_campos.html" import barra, estado %}
+{% block titulo %}Nueva búsqueda · {{ titulos["solicitudes"] }}{% endblock %}
+{% macro atributos(nombre, ayuda=true) -%}
+id="c-{{ nombre }}" name="{{ nombre }}" aria-describedby="c-{{ nombre }}-estado{% if ayuda %} c-{{ nombre }}-ayuda{% endif %}"{% if errores[nombre] %} aria-invalid="true"{% endif %}
+{%- endmacro %}
+{% block contenido %}
+<a class="migas" href="/solicitudes">{{ icono("izquierda", "icono-chico") }}{{ titulos["solicitudes"] }}</a>
+<div class="cabecera-pantalla">
+<div>
+<h1>Nueva búsqueda</h1>
+<p class="subtitulo">Escribe lo que busca tu cliente. OIP revisa dónde conviene comprarlo y te avisa por Telegram al terminar.</p>
+</div>
+</div>
+{% if not puede_guardar %}
+<div class="mensaje mensaje-aviso">{{ icono("candado") }}<p>Todavía no se pueden pedir búsquedas desde aquí: falta activar el permiso de guardar en el servidor.</p></div>
+{% elif sin_worker %}
+<div class="mensaje mensaje-aviso">{{ icono("robot") }}<p><strong>El Worker no da señal.</strong> Puedes pedir la búsqueda, pero empieza hasta que tu PC esté encendida y el Worker abierto.</p></div>
+{% endif %}
+<form class="ajustes-de-seccion nueva-busqueda" method="post" action="/solicitudes/nueva" autocomplete="off" novalidate{% if puede_guardar %} hx-post="/solicitudes/nueva/vista-previa" hx-trigger="change, input changed delay:500ms" hx-target="#cupo" hx-swap="innerHTML" hx-sync="this:replace"{% endif %}>
+<fieldset class="sin-marco"{% if not puede_guardar %} disabled{% endif %}>
+<section class="tarjeta grupo-ajustes" aria-labelledby="grupo-que">
+<h2 id="grupo-que">Qué busca</h2>
+<ul class="ajustes">
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-articulo-1">Modelo o código de barras</label>
+<span class="ajuste-ayuda" id="c-articulo-1-ayuda">Cópialo tal como viene en la caja o en la página. Un nombre general, como "taladro", no encuentra el artículo exacto.</span>
+{{ estado("articulo-1", errores, notas) }}</div>
+<input type="text" value="{{ e.articulo[0] }}" maxlength="{{ max_articulo }}" placeholder="Ej.: 3697-27" spellcheck="false" required{% if not e.articulo[0] %} autofocus{% endif %} {{ atributos("articulo-1") }}>
+</li>
+{% for n in (2, 3) %}
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-articulo-{{ n }}">{{ "Otro que también le sirve" if n == 2 else "Uno más" }} <span class="opcional">(opcional)</span></label>
+{% if n == 2 %}<span class="ajuste-ayuda" id="c-articulo-2-ayuda">Se comparan entre sí y se recomienda el que más conviene. Cada uno gasta sus propias consultas.</span>{% endif %}
+{{ estado("articulo-" ~ n, errores, notas) }}</div>
+<input type="text" value="{{ e.articulo[n - 1] }}" maxlength="{{ max_articulo }}" spellcheck="false" {{ atributos("articulo-" ~ n, n == 2) }}>
+</li>
+{% endfor %}
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-cantidad">Cuántas piezas</label>
+{{ estado("cantidad", errores, notas) }}</div>
+<span class="con-unidad"><input class="largo-5" type="text" inputmode="numeric" value="{{ e.cantidad }}" maxlength="4" {{ atributos("cantidad", false) }}></span>
+</li>
+<li class="ajuste ajuste-ancho">
+<div class="ajuste-texto"><span class="ajuste-nombre">Estado que acepta</span>
+{{ estado("estado", errores, notas) }}</div>
+<div class="casillas" role="group" aria-label="Estado que acepta" aria-describedby="c-estado-estado">
+{% for valor, texto in condiciones %}
+<label class="boton boton-filtro filtro-casilla"><input type="checkbox" name="estado" value="{{ valor }}"{% if valor in e.estados %} checked{% endif %}>{{ texto }}</label>
+{% endfor %}
+</div>
+</li>
+</ul>
+</section>
+<section class="tarjeta grupo-ajustes" aria-labelledby="grupo-quien">
+<h2 id="grupo-quien">Para quién</h2>
+<ul class="ajustes">
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-cliente">Cliente</label>
+<span class="ajuste-ayuda" id="c-cliente-ayuda">Un nombre corto para que tú lo reconozcas. Sin teléfono ni correo.</span>
+{{ estado("cliente", errores, notas) }}</div>
+<input type="text" value="{{ e.alias }}" maxlength="{{ max_alias }}" list="clientes" required {{ atributos("cliente") }}>
+<datalist id="clientes">
+{% for c in clientes %}<option value="{{ c }}"></option>
+{% endfor %}
+</datalist>
+</li>
+<li class="ajuste ajuste-ancho">
+<div class="ajuste-texto"><span class="ajuste-nombre">Cómo se lo vas a dar</span>
+{{ estado("modalidad", errores, notas) }}</div>
+<div class="casillas" role="radiogroup" aria-label="Cómo se lo vas a dar" aria-describedby="c-modalidad-estado">
+{% for valor, texto in modalidades %}
+<label class="boton boton-filtro filtro-casilla"><input type="radio" name="modalidad" value="{{ valor }}"{% if valor == e.modalidad %} checked{% endif %}>{{ texto }}</label>
+{% endfor %}
+</div>
+</li>
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-cp">Código postal en EE. UU. <span class="opcional">(opcional)</span></label>
+<span class="ajuste-ayuda" id="c-cp-ayuda">Sirve para estimar el impuesto. Vacío, se usa la tasa de Configuración.</span>
+{{ estado("cp", errores, notas) }}</div>
+<span class="con-unidad"><input class="largo-5" type="text" inputmode="numeric" value="{{ e.codigo_postal }}" maxlength="5" {{ atributos("cp") }}></span>
+</li>
+</ul>
+</section>
+</fieldset>
+{% if puede_guardar %}
+<div class="guardar">
+<div class="impacto" id="cupo" aria-live="polite">{{ barra(cupo) }}</div>
+<div class="guardar-acciones">
+<a class="boton" href="/solicitudes">Cancelar</a>
+<button class="boton boton-primario" type="submit">{{ icono("buscar", "icono-chico") }}Buscar</button>
+</div>
+</div>
+{% endif %}
+</form>
+{% endblock %}

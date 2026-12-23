@@ -25,14 +25,16 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import Request
 from fastapi.responses import HTMLResponse, Response
 from jinja2 import Environment, FileSystemLoader
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import QueryParams
+from starlette.exceptions import HTTPException as ErrorHttp
 
 from oip.catalogos import CalidadPrecio, Categoria, Confianza, Motivo, Nivel, Resultado
 from oip.lectura import textos
 from oip.lectura.filtros import FiltroInvalido, Orden
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
 from oip.web.api import ErrorApi, _Parametros, detalle_de_filtro
-from oip.web.navegador import tema_de
+from oip.web.navegador import MAX_FORMULARIO, campos_de, tema_de
 
 _PLANTILLAS = Path(__file__).parent.parent / "plantillas"
 _ENTORNO = Environment(
@@ -235,6 +237,21 @@ class _Formulario(_Parametros):
             return datetime.combine(dia, time.max if fin else time.min, tzinfo=ZoneInfo(zona))
         except (ValueError, ZoneInfoNotFoundError):
             raise FiltroInvalido(nombre, "debe ser una fecha válida") from None
+
+
+async def con_formulario(
+    solicitud: Request,
+    vista: Callable[..., Response],
+    *extra: str,
+    maximo: int = MAX_FORMULARIO,
+) -> Response:
+    """Lee el formulario de un ``POST`` del mismo sitio y de un usuario con sesión, y corre
+    ``vista`` fuera del ciclo de eventos (consulta la base)."""
+    acceso = solicitud.app.state.acceso
+    if not acceso.origen_permitido(solicitud) or acceso.usuario_de(solicitud) is None:
+        raise ErrorHttp(403)
+    campos = await campos_de(solicitud, maximo)
+    return await run_in_threadpool(vista, solicitud, campos, *extra)
 
 
 def _consultas(solicitud: Request) -> Any:

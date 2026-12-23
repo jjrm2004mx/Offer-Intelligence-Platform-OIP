@@ -1,0 +1,18 @@
+{#- Lo que comparten Nueva búsqueda y su vista previa (DEC-364). -#}
+{% from "_macros.html" import icono %}
+
+{#- La nota o el error de un campo. La vista previa lo cambia sola. -#}
+{% macro estado(nombre, errores, notas, aparte=false) -%}
+<span class="ajuste-estado" id="c-{{ nombre }}-estado"{% if aparte %} hx-swap-oob="true"{% endif %}>
+{%- if errores[nombre] %}<span class="ajuste-error">{{ errores[nombre] }}</span>
+{%- elif notas[nombre] %}<span class="ajuste-nota">{{ notas[nombre] }}</span>
+{%- endif -%}
+</span>
+{%- endmacro %}
+
+{% macro barra(cupo) -%}
+<div class="cupo{% if not cupo.se_puede %} es-peligro{% endif %}">{{ icono("medidor" if cupo.se_puede else "atencion", "icono-chico") }}<div>
+{% for frase in cupo.frases %}<p>{{ frase }}</p>
+{% endfor %}
+</div></div>
+{%- endmacro %}

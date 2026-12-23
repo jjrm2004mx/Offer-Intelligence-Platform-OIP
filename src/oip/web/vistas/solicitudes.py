@@ -1,5 +1,5 @@
-"""Pantallas Solicitudes y detalle de una búsqueda (T74, DEC-360; d-busqueda-articulo design.md
-§2 CMP-79).
+"""Pantallas Solicitudes, detalle de una búsqueda (T74, DEC-360; d-busqueda-articulo design.md
+§2 CMP-79) y Nueva búsqueda (T80, DEC-364; CMP-100).
 
 La lista da cada búsqueda de un cliente (artículo, número, alias, estado, recomendada, total y
 fecha) con pestañas por estado y filtro de fechas; el detalle, la recomendada en grande y luego
@@ -8,6 +8,11 @@ comercio sin opciones con su texto, el ahorro, el impuesto y los costos aparte d
 entrega". Mientras la búsqueda sigue abierta, el detalle se vuelve a pedir solo. Nada se calcula
 aquí: las cifras vienen guardadas por el servicio de búsqueda (T73) y ya formateadas (guía §11).
 El alias del cliente solo se ve en estas pantallas (design.md §9).
+
+Nueva búsqueda guarda la solicitud de un cliente y abre su detalle. Mientras se escribe, dice cómo
+se va a buscar cada artículo y cuántas consultas gasta; si hoy no se puede consultar ningún
+comercio, no guarda nada y conserva lo escrito. Pedir una búsqueda exige una sesión de usuario: un
+token ``Bearer`` solo lee.
 """
 
 from __future__ import annotations
@@ -16,14 +21,39 @@ import dataclasses
 from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 
+from oip.busqueda.alta import (
+    MAX_ALIAS,
+    MAX_ARTICULO,
+    ComercioDeHoy,
+    Escrito,
+    Revision,
+    comercios_de_hoy,
+    revisar,
+)
+from oip.busqueda.modelos import EstadoComercio
+from oip.catalogos import Condicion
+from oip.configurable.servicio import SinConfiguracion
+from oip.configuracion import Configuracion
+from oip.entradas.capturas import Modalidad
 from oip.lectura import textos
-from oip.lectura.filtros import ESTADOS_BUSQUEDA
-from oip.lectura.modelos import FilaSolicitud
-from oip.web.api import _P_SOLICITUD, _P_SOLICITUDES, _entero, _existe, filtro_solicitudes
+from oip.lectura.filtros import ESTADOS_BUSQUEDA, FiltroSolicitudes
+from oip.lectura.modelos import FilaSolicitud, Hoy
+from oip.persistencia.busqueda.alta import SolicitudNueva
+from oip.persistencia.repositorios import VersionConfiguracion
+from oip.web.api import (
+    _P_SOLICITUD,
+    _P_SOLICITUDES,
+    ErrorApi,
+    _entero,
+    _existe,
+    filtro_solicitudes,
+)
 from oip.web.vistas._comun import (
     _consultas,
     _elegidos,
@@ -34,12 +64,15 @@ from oip.web.vistas._comun import (
     _responder,
     _titulos_de,
     _url,
+    con_formulario,
     enlace_seguro,
+    pagina_de_error,
 )
 
 router = APIRouter()
 
 _RUTA = "/solicitudes"
+_RUTA_NUEVA = "/solicitudes/nueva"
 _RUTA_API = "/api/v1/solicitudes"
 _P_PANTALLA = _P_SOLICITUDES - {"formato"}
 _VACIO_CON_FILTROS = "Sin búsquedas con estos filtros"
@@ -58,6 +91,9 @@ _COLUMNAS = (
     ("total", "Total", True),
     ("fecha", "Pedida", False),
 )
+_MAX_CLIENTES = 50
+_SIN_PARTE_D = "Falta cargar una configuración con las búsquedas de clientes (esquema 4)."
+_DE_LA_API = "Pedir una búsqueda exige entrar con tu usuario; un token solo puede leer."
 
 
 def _iso(instante: datetime) -> str:
@@ -128,6 +164,7 @@ def solicitudes(solicitud: Request) -> Response:
         "sin_solicitudes": _VACIO_CON_FILTROS if pares else textos.SIN_SOLICITUDES,
         "hay_filtros": bool(pares),
         "exportar": _url(_RUTA_API, pares, al=_iso(al), formato="csv"),
+        "nueva": _RUTA_NUEVA,
     }
     if contexto["fragmento"]:
         respuesta = _responder(solicitud, "_solicitudes_resultados.html", **contexto)
@@ -146,6 +183,218 @@ def solicitudes(solicitud: Request) -> Response:
     return respuesta
 
 
+# --- Nueva búsqueda --------------------------------------------------------------------------
+
+
+def _activa(solicitud: Request) -> VersionConfiguracion | None:
+    """La configuración con la que se pide la búsqueda; ``None`` si no tiene la parte D."""
+    configurador = solicitud.app.state.configurador
+    if configurador is None:
+        return None
+    try:
+        version: VersionConfiguracion = configurador.activa(solicitud.app.state.reloj())
+    except SinConfiguracion:
+        return None
+    cfg = version.configuracion.contenido
+    return None if cfg.client_search is None or cfg.acquisition is None else version
+
+
+def _puede_guardar(solicitud: Request) -> bool:
+    altas = solicitud.app.state.altas
+    return altas is not None and altas.puede_guardar
+
+
+def _limpio(campos: dict[str, list[str]], nombre: str) -> list[str]:
+    return [" ".join(v.split()) for v in campos.get(nombre, [])]
+
+
+def _escrito(campos: dict[str, list[str]]) -> Escrito:
+    def uno(nombre: str) -> str:
+        return (_limpio(campos, nombre) or [""])[-1]
+
+    return Escrito(
+        articulos=tuple(uno(f"articulo-{n}") for n in (1, 2, 3)),
+        alias=uno("cliente"),
+        cantidad=uno("cantidad"),
+        estados=tuple(_limpio(campos, "estado")),
+        modalidad=uno("modalidad"),
+        codigo_postal=uno("cp"),
+    )
+
+
+def _de_otra(solicitud: Request, numero: str) -> Escrito:
+    """Los datos de una búsqueda anterior, para pedir otra parecida."""
+    d = _existe(_consultas(solicitud).solicitud(_entero(numero), solicitud.app.state.reloj()))
+    return Escrito(
+        articulos=d.articulos,
+        alias="" if d.alias == textos.AUSENTE else d.alias,
+        cantidad=str(d.cantidad),
+        estados=tuple(c.codigo for c in d.estados_aceptados),
+        modalidad=d.modalidad.codigo,
+        codigo_postal=d.codigo_postal or "",
+    )
+
+
+def _comercios(hoy: Hoy, revision: Revision | None, ahora: datetime, cfg: Configuracion) -> Any:
+    return comercios_de_hoy(
+        () if revision is None else revision.items,
+        {c.comercio.codigo: c.usadas for c in hoy.consultas},
+        {p.comercio.codigo for p in hoy.pausas},
+        ahora,
+        cfg,
+    )
+
+
+def _consultas_de(n: int) -> str:
+    return f"{n} consulta" if n == 1 else f"{n} consultas"
+
+
+def _frase(c: ComercioDeHoy) -> str:
+    """Qué pasa hoy con un comercio."""
+    nombre = textos.comercio(c.comercio)
+    if c.estado is EstadoComercio.EN_PAUSA:
+        return f"{nombre} está en pausa y no se consulta."
+    if c.usa is None or c.quedan is None:
+        if c.estado is EstadoComercio.TOPE_DIARIO:
+            return f"{nombre} llegó a su tope de hoy."
+        return f"Se busca en {nombre}."
+    if c.estado is EstadoComercio.TOPE_DIARIO or not c.quedan:
+        if not c.quedan:
+            return f"{nombre} ya no tiene consultas por hoy. Mañana se renuevan."
+        quedan = f"queda{'' if c.quedan == 1 else 'n'} {c.quedan}"
+        return (
+            f"Esta búsqueda pide {_consultas_de(c.usa)} a {nombre} y hoy {quedan}. "
+            "Quita un artículo o pídela mañana."
+        )
+    if not c.usa:
+        return f"Hoy {'queda' if c.quedan == 1 else 'quedan'} {_consultas_de(c.quedan)} a {nombre}."
+    return f"Se busca en {nombre}: usa {c.usa} de las {_consultas_de(c.quedan)} que quedan hoy."
+
+
+def _cupo(comercios: tuple[ComercioDeHoy, ...]) -> dict[str, Any]:
+    """Lo que dice la barra de abajo: en qué comercios se busca y cuánto gasta."""
+    return {
+        "frases": [_frase(c) for c in comercios]
+        or ["Ningún comercio está activo para buscar. Actívalo antes de pedir una búsqueda."],
+        "se_puede": any(c.se_consulta and c.quedan != 0 for c in comercios),
+    }
+
+
+def _pintar_nueva(
+    solicitud: Request,
+    version: VersionConfiguracion,
+    escrito: Escrito,
+    revision: Revision | None = None,
+    estado: int = 200,
+) -> Response:
+    ahora = solicitud.app.state.reloj()
+    consultas = _consultas(solicitud)
+    hoy = consultas.hoy(ahora)
+    anteriores = consultas.solicitudes(FiltroSolicitudes(), ahora)
+    clientes = list(dict.fromkeys(f.alias for f in anteriores if f.alias != textos.AUSENTE))
+    cfg = version.configuracion.contenido
+    return _responder(
+        solicitud,
+        "solicitud_nueva.html",
+        estado,
+        activa="solicitudes",
+        e=escrito,
+        errores={} if revision is None else revision.errores,
+        notas={} if revision is None else revision.notas,
+        clientes=clientes[:_MAX_CLIENTES],
+        condiciones=[(c.value, textos.CONDICION[c.value]) for c in Condicion],
+        modalidades=[(m.value, textos.MODALIDAD[m.value]) for m in Modalidad],
+        cupo=_cupo(_comercios(hoy, revision, ahora, cfg)),
+        sin_worker=not hoy.worker_activo,
+        puede_guardar=_puede_guardar(solicitud),
+        max_articulo=MAX_ARTICULO,
+        max_alias=MAX_ALIAS,
+    )
+
+
+def _revisar(version: VersionConfiguracion, escrito: Escrito, ahora: datetime) -> Revision:
+    cfg = version.configuracion.contenido
+    zona = ZoneInfo(cfg.general.timezone)
+    return revisar(escrito, cfg, zona, ahora.astimezone(zona).date())
+
+
+@router.get(_RUTA_NUEVA, include_in_schema=False)
+@_pantalla
+def nueva(solicitud: Request) -> Response:
+    p = _Formulario(solicitud, frozenset({"de"}))
+    version = _activa(solicitud)
+    if version is None:
+        return pagina_de_error(solicitud, 503, _SIN_PARTE_D)
+    de = p.uno("de")
+    if de is not None:
+        escrito = _de_otra(solicitud, de)
+        revision = _revisar(version, escrito, solicitud.app.state.reloj())
+        return _pintar_nueva(solicitud, version, escrito, revision)
+    cfg = version.configuracion.contenido
+    return _pintar_nueva(
+        solicitud,
+        version,
+        Escrito(estados=tuple(c.value for c in cfg.client_search.default_conditions)),
+    )
+
+
+@_pantalla
+def _vista_previa(solicitud: Request, campos: dict[str, list[str]]) -> Response:
+    """Lo que cambia mientras se escribe: la nota o el error de cada campo ya lleno y la barra de
+    abajo. A un campo vacío todavía no se le reclama."""
+    version = _activa(solicitud)
+    if version is None:
+        return pagina_de_error(solicitud, 503, _SIN_PARTE_D)
+    escrito, ahora = _escrito(campos), solicitud.app.state.reloj()
+    revision = _revisar(version, escrito, ahora)
+    llenos = {nombre for nombre in campos if any(_limpio(campos, nombre))}
+    hoy = _consultas(solicitud).hoy(ahora)
+    return _responder(
+        solicitud,
+        "_solicitud_vista_previa.html",
+        errores={c: e for c, e in revision.errores.items() if c in llenos or c == "estado"},
+        notas=revision.notas,
+        cupo=_cupo(_comercios(hoy, revision, ahora, version.configuracion.contenido)),
+    )
+
+
+@_pantalla
+def _pedir(solicitud: Request, campos: dict[str, list[str]]) -> Response:
+    if solicitud.app.state.acceso.usuario_de(solicitud) is None:
+        raise ErrorApi(403, _DE_LA_API)
+    version = _activa(solicitud)
+    if version is None:
+        return pagina_de_error(solicitud, 503, _SIN_PARTE_D)
+    if not _puede_guardar(solicitud):
+        raise ErrorApi(403, "El tablero no tiene permiso de guardar búsquedas.")
+    escrito, ahora = _escrito(campos), solicitud.app.state.reloj()
+    revision = _revisar(version, escrito, ahora)
+    if revision.solicitud is None:
+        return _pintar_nueva(solicitud, version, escrito, revision, 422)
+    hoy = _consultas(solicitud).hoy(ahora)
+    comercios = _comercios(hoy, revision, ahora, version.configuracion.contenido)
+    if not any(c.se_consulta for c in comercios):
+        # Saldría "no consultado" en todos: mejor decirlo aquí y no perder lo escrito.
+        return _pintar_nueva(solicitud, version, escrito, revision, 409)
+    numero = solicitud.app.state.altas.guardar(
+        SolicitudNueva(uuid4(), uuid4(), revision.solicitud, version.id), ahora
+    )
+    return RedirectResponse(f"{_RUTA}/{numero}", status_code=303)
+
+
+@router.post(f"{_RUTA_NUEVA}/vista-previa")
+async def enviar_vista_previa(solicitud: Request) -> Response:
+    return await con_formulario(solicitud, _vista_previa)
+
+
+@router.post(_RUTA_NUEVA)
+async def enviar_nueva(solicitud: Request) -> Response:
+    return await con_formulario(solicitud, _pedir)
+
+
+# --- Detalle ---------------------------------------------------------------------------------
+
+
 @router.get(f"{_RUTA}/{{numero_texto}}", include_in_schema=False)
 @_pantalla
 def solicitud_detalle(solicitud: Request, numero_texto: str) -> Response:
@@ -153,6 +402,7 @@ def solicitud_detalle(solicitud: Request, numero_texto: str) -> Response:
     al = p.al(solicitud)
     detalle = _existe(_consultas(solicitud).solicitud(_entero(numero_texto), al))
     al_pedido = p.uno("al")
+    se_actualiza = detalle.estado.codigo in _ABIERTAS and al_pedido is None
     consulta = {"formato": ["csv"], **({"al": [al_pedido]} if al_pedido else {})}
     return _responder(
         solicitud,
@@ -161,6 +411,7 @@ def solicitud_detalle(solicitud: Request, numero_texto: str) -> Response:
         d=detalle,
         enlace=enlace_seguro,
         # Con ``al`` fijo la respuesta sería siempre la misma: solo se actualiza la vigente.
-        se_actualiza=detalle.estado.codigo in _ABIERTAS and al_pedido is None,
+        se_actualiza=se_actualiza,
+        sin_worker=se_actualiza and not _consultas(solicitud).hoy(al).worker_activo,
         exportar=_url(f"{_RUTA_API}/{detalle.numero}", consulta),
     )

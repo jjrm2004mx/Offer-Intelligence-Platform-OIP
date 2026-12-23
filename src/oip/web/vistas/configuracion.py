@@ -22,8 +22,6 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from starlette.concurrency import run_in_threadpool
-from starlette.exceptions import HTTPException as ErrorHttp
 
 from oip.catalogos import Nivel
 from oip.configurable.archivo import AUTOR_DE_ARCHIVO
@@ -66,12 +64,12 @@ from oip.persistencia.configurable import MAX_NOTA, BaseCambiada, NoSePuedeGuard
 from oip.persistencia.configurable import Cambio as CambioGuardado
 from oip.persistencia.repositorios import VersionConfiguracion
 from oip.web.api import ErrorApi
-from oip.web.navegador import campos_de
 from oip.web.vistas._comun import (
     _es_fragmento,
     _Formulario,
     _pantalla,
     _responder,
+    con_formulario,
     pagina_de_error,
 )
 
@@ -463,16 +461,7 @@ def _titulo_de_cambio(cambio: CambioGuardado | None, quien: str | None, cuantos:
 # --- Formularios -----------------------------------------------------------------------------
 
 
-async def _con_formulario(
-    solicitud: Request, vista: Callable[..., Response], *extra: str
-) -> Response:
-    """Lee el formulario de un ``POST`` del mismo sitio y de un usuario con sesión, y corre
-    ``vista`` fuera del ciclo de eventos (consulta la base)."""
-    acceso = solicitud.app.state.acceso
-    if not acceso.origen_permitido(solicitud) or acceso.usuario_de(solicitud) is None:
-        raise ErrorHttp(403)
-    campos = await campos_de(solicitud, _MAX_FORMULARIO)
-    return await run_in_threadpool(vista, solicitud, campos, *extra)
+_con_formulario = functools.partial(con_formulario, maximo=_MAX_FORMULARIO)
 
 
 def _numero(campos: Mapping[str, Sequence[str]], nombre: str) -> int:

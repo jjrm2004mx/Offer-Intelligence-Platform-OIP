@@ -5,7 +5,7 @@
 {% endif %}
 {{ pinta_elegidos(elegidos, limpiar) }}
 {% if not filas %}
-{{ vacio("solicitudes", sin_solicitudes, "Prueba con otra pestaña o con otras fechas.", limpiar, "Ver todas") if hay_filtros else vacio("solicitudes", sin_solicitudes, "Cuando registres lo que busca un cliente, aquí verás dónde comprarlo y cuánto cuesta.") }}
+{{ vacio("solicitudes", sin_solicitudes, "Prueba con otra pestaña o con otras fechas.", limpiar, "Ver todas") if hay_filtros else vacio("solicitudes", sin_solicitudes, "Escribe lo que busca un cliente y aquí verás dónde comprarlo y cuánto cuesta.", nueva, "Nueva búsqueda") }}
 {% else %}
 <div class="tabla">
 <table id="tabla-solicitudes">

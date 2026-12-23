@@ -3842,6 +3842,52 @@ table.ajustes-tabla td {
   }
 }
 
+/* Nueva búsqueda: dónde se busca y cuántas consultas gasta. */
+.nueva-busqueda {
+  max-width: 56rem;
+}
+
+.nueva-busqueda .ajuste > input[type="text"] {
+  width: 100%;
+}
+
+.nueva-busqueda .impacto {
+  flex: 1 1 18rem;
+}
+
+.nueva-busqueda .guardar-acciones {
+  flex: 0 1 auto;
+}
+
+.cupo {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.cupo p {
+  margin: 0;
+}
+
+.cupo .icono {
+  flex: none;
+  align-self: center;
+  color: var(--primary);
+}
+
+.cupo.es-peligro .icono {
+  color: var(--danger);
+}
+
+.ajuste-nota,
+.opcional {
+  color: var(--text-secondary);
+}
+
+.opcional {
+  font-weight: 400;
+}
+
 /* "Listo", con lo que cambió y Deshacer. */
 :is(.mensaje, .en-uso) + .con-indice,
 .mensaje + .mensaje {

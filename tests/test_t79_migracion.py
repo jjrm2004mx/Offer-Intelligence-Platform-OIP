@@ -138,7 +138,7 @@ def test_0013_sube_baja_y_vuelve_a_subir_con_versiones_guardadas(motor):
 
 @pytest.mark.integracion
 def test_0013_el_rol_queda_sin_login_con_limite_y_con_tiempo_maximo(motor):
-    ti._alembic(motor, command.upgrade, "head")
+    ti._alembic(motor, command.upgrade, "0013_configuracion")
     with motor.connect() as c:
         fila = c.execute(
             text(

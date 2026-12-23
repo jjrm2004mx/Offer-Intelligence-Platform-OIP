@@ -42,7 +42,7 @@ _VARIABLE = "OIP_TEST_DATABASE_URL"
 _INSTANTE = dt.datetime(2026, 11, 16, 18, 0, tzinfo=dt.UTC)
 _HUELLA = "0" * 64
 #: Revisión vigente (``head``).
-_HEAD = "0013_configuracion"
+_HEAD = "0014_solicitud_en_tablero"
 _0007 = "0007_avisos_y_viajes"
 
 
