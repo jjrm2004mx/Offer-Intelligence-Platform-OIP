@@ -54,85 +54,98 @@ class Borrado:
         }
 
 
-_MARCADAS = """
+# Todo el SQL es fijo: el prefijo del servicio va siempre como parámetro.
+#: Qué se borra se decide antes de tocar nada, en tres tablas temporales de la transacción.
+_PREPARAR = (
+    """
 CREATE TEMPORARY TABLE oip_borrado ON COMMIT DROP AS
 SELECT p.observation_id, p.listing_id, r.idempotency_key
 FROM price_observation p
 LEFT JOIN ingest_receipt r ON r.observation_id = p.observation_id
 WHERE starts_with(p.extraction_method, :metodo)
-"""
-
-_AJENA = "NOT coalesce(starts_with(o->'observacion'->>'extractionMethod', :metodo), false)"
-
-
-def _sin_fuente(campo: str) -> str:
-    """El arreglo ``campo`` de ``input_snapshot`` sin las observaciones del servicio."""
-    return (
-        f"(SELECT coalesce(jsonb_agg(o ORDER BY n), '[]'::jsonb) FROM"  # noqa: S608
-        f" jsonb_array_elements(input_snapshot->'{campo}') WITH ORDINALITY AS t(o, n)"
-        f" WHERE {_AJENA})"
-    )
-
-
-_CON_FUENTE = """
-input_snapshot IS NOT NULL AND EXISTS (
-  SELECT 1 FROM jsonb_array_elements(
-    (input_snapshot->'historial') || (input_snapshot->'fichas_amazon')) AS t(o)
-  WHERE starts_with(o->'observacion'->>'extractionMethod', :metodo))
-"""
-
-_LIMPIAR = f"""
-UPDATE evaluation SET input_snapshot = input_snapshot || jsonb_build_object(
-  'historial', {_sin_fuente("historial")}, 'fichas_amazon', {_sin_fuente("fichas_amazon")})
-WHERE {_CON_FUENTE}
-"""  # noqa: S608 - solo constantes de este módulo; el prefijo va como parámetro
-
-_SOLA = """
-id IN (SELECT listing_id FROM oip_borrado)
-AND NOT EXISTS (SELECT 1 FROM evaluation e WHERE e.listing_id = listing.id)
+""",
+    """
+CREATE TEMPORARY TABLE oip_borrado_publicacion ON COMMIT DROP AS
+SELECT l.id FROM listing l
+WHERE l.id IN (SELECT listing_id FROM oip_borrado)
+AND NOT EXISTS (SELECT 1 FROM evaluation e WHERE e.listing_id = l.id)
 AND NOT EXISTS (
-  SELECT 1 FROM price_observation p WHERE p.listing_id = listing.id
+  SELECT 1 FROM price_observation p WHERE p.listing_id = l.id
   AND p.observation_id NOT IN (SELECT observation_id FROM oip_borrado))
+""",
+    """
+CREATE TEMPORARY TABLE oip_borrado_evaluacion ON COMMIT DROP AS
+SELECT e.id FROM evaluation e
+WHERE e.input_snapshot IS NOT NULL AND EXISTS (
+  SELECT 1 FROM jsonb_array_elements(
+    (e.input_snapshot->'historial') || (e.input_snapshot->'fichas_amazon')) AS t(o)
+  WHERE starts_with(o->'observacion'->>'extractionMethod', :metodo))
+""",
+)
+
+_CONTAR = """
+SELECT
+  (SELECT count(DISTINCT observation_id) FROM oip_borrado),
+  (SELECT count(idempotency_key) FROM oip_borrado),
+  (SELECT count(*) FROM oip_borrado_publicacion),
+  (SELECT count(*) FROM oip_borrado_evaluacion)
 """
 
+#: En orden: ``listing`` va al final por sus llaves foráneas.
+_BORRAR = (
+    """
+DELETE FROM ingest_receipt
+WHERE idempotency_key IN (SELECT idempotency_key FROM oip_borrado)
+""",
+    """
+DELETE FROM worker_receipt
+WHERE idempotency_key IN (SELECT idempotency_key FROM oip_borrado)
+""",
+    """
+DELETE FROM amazon_listing_observation
+WHERE observation_id IN (SELECT observation_id FROM oip_borrado)
+""",
+    """
+DELETE FROM availability_observation
+WHERE observation_id IN (SELECT observation_id FROM oip_borrado)
+""",
+    """
+DELETE FROM price_observation
+WHERE observation_id IN (SELECT observation_id FROM oip_borrado)
+""",
+    "DELETE FROM listing WHERE id IN (SELECT id FROM oip_borrado_publicacion)",
+)
 
-def _contar(c: Connection, consulta: str, **parametros: str) -> int:
-    return int(c.execute(text(f"SELECT count(*) FROM {consulta}"), parametros).scalar_one())  # noqa: S608
+#: ``input_snapshot`` sin las observaciones del servicio, en el mismo orden.
+_LIMPIAR = """
+UPDATE evaluation SET input_snapshot = input_snapshot || jsonb_build_object(
+  'historial', (
+    SELECT coalesce(jsonb_agg(o ORDER BY n), '[]'::jsonb)
+    FROM jsonb_array_elements(input_snapshot->'historial') WITH ORDINALITY AS t(o, n)
+    WHERE NOT coalesce(starts_with(o->'observacion'->>'extractionMethod', :metodo), false)),
+  'fichas_amazon', (
+    SELECT coalesce(jsonb_agg(o ORDER BY n), '[]'::jsonb)
+    FROM jsonb_array_elements(input_snapshot->'fichas_amazon') WITH ORDINALITY AS t(o, n)
+    WHERE NOT coalesce(starts_with(o->'observacion'->>'extractionMethod', :metodo), false)))
+WHERE id IN (SELECT id FROM oip_borrado_evaluacion)
+"""
 
 
 def _borrar(c: Connection, metodo: str, confirmar: bool) -> Borrado:
-    c.execute(text(_MARCADAS), {"metodo": metodo})
-    borrado = Borrado(
+    for consulta in _PREPARAR:
+        c.execute(text(consulta), {"metodo": metodo})
+    observaciones, recibos, publicaciones, evaluaciones = c.execute(text(_CONTAR)).one()
+    if confirmar:
+        c.execute(text(_LIMPIAR), {"metodo": metodo})
+        for consulta in _BORRAR:
+            c.execute(text(consulta))
+    return Borrado(
         hecho=confirmar,
-        observaciones=_contar(
-            c, "(SELECT DISTINCT observation_id FROM oip_borrado) AS observaciones"
-        ),
-        recibos=_contar(c, "oip_borrado WHERE idempotency_key IS NOT NULL"),
-        publicaciones=_contar(c, f"listing WHERE {_SOLA}"),
-        evaluaciones=_contar(c, f"evaluation WHERE {_CON_FUENTE}", metodo=metodo),
+        observaciones=observaciones,
+        recibos=recibos,
+        publicaciones=publicaciones,
+        evaluaciones=evaluaciones,
     )
-    if not confirmar:
-        return borrado
-    c.execute(text(_LIMPIAR), {"metodo": metodo})
-    for tabla in ("ingest_receipt", "worker_receipt"):
-        c.execute(
-            text(
-                f"DELETE FROM {tabla} WHERE idempotency_key IN"  # noqa: S608
-                " (SELECT idempotency_key FROM oip_borrado)"
-            )
-        )
-    # listing va al final por sus llaves foráneas, pero qué se borra se decide antes.
-    solas = list(c.execute(text(f"SELECT id FROM listing WHERE {_SOLA}")).scalars())  # noqa: S608
-    for tabla in ("amazon_listing_observation", "availability_observation", "price_observation"):
-        c.execute(
-            text(
-                f"DELETE FROM {tabla} WHERE observation_id IN"  # noqa: S608
-                " (SELECT observation_id FROM oip_borrado)"
-            )
-        )
-    if solas:
-        c.execute(text("DELETE FROM listing WHERE id = ANY(:ids)"), {"ids": solas})
-    return borrado
 
 
 def borrar_fuente(motor: Engine, metodo: str, *, confirmar: bool) -> Borrado:
