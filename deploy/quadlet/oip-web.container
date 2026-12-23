@@ -1,5 +1,5 @@
-# Tablero y API de solo lectura de la parte C (CMP-34; design.md CTR-13, CTR-15; RNF-1, RNF-2,
-# RNF-3, RNF-8; DEC-339).
+# Tablero y API de lectura de la parte C (CMP-34; design.md CTR-13, CTR-15; RNF-1, RNF-2, RNF-3,
+# RNF-8; DEC-339). Lo único que guarda es la configuración que Jesús cambia en el tablero (DEC-361).
 #
 # - Imagen del Core (localhost/oip-core:latest, Pull=never): Exec=oip web arranca Uvicorn.
 # - Publica SOLO en 127.0.0.1 (DEC-178), en el puerto 8480 del host: el 8000 del servidor lo usa
@@ -7,15 +7,16 @@
 #   ~/.config/containers/systemd/oip-web.container.d/vpn.conf agrega PublishPort con la IP de
 #   wg0 (docs/operacion/runbook.md §1.12). Nunca en todas las interfaces ni con la plantilla de
 #   podman para la IP del host, que el podman de Rocky no reconoce.
-# - Se conecta a la base como oip_lector (MIG-0006), nunca como el dueño. La contraseña, los
-#   usuarios y los tokens llegan como podman secret montado; ningún valor secreto va en este
-#   archivo (RNF-8).
+# - Se conecta a la base como oip_lector (MIG-0006), nunca como el dueño. Para guardar una versión
+#   de la configuración usa otra conexión, como oip_config (MIG-0013), que solo puede agregar filas
+#   en config_version y config_change. Las contraseñas, los usuarios y los tokens llegan como podman
+#   secret montado; ningún valor secreto va en este archivo (RNF-8).
 # - config/ se monta de ~/oip/config (el runbook la copia del clon en el paso 1): un Quadlet no
 #   debe depender de dónde está el clon.
 # - Arranca con el usuario (default.target). No depende de oip-migraciones, que es de una sola
 #   ejecución y se lanza a mano.
 [Unit]
-Description=OIP: tablero y API de solo lectura (oip-web)
+Description=OIP: tablero y API de lectura (oip-web)
 Wants=oip-db.service
 After=oip-db.service
 
@@ -31,6 +32,8 @@ NoNewPrivileges=true
 # :z (compartida, no :Z): oip-avisos monta el mismo directorio (T61).
 Volume=%h/oip/config:/app/config:ro,z
 Secret=oip_lector_password,type=mount,target=/run/secrets/oip_lector_password
+# §1.19: sin este secreto creado, el contenedor no arranca.
+Secret=oip_config_password,type=mount,target=/run/secrets/oip_config_password
 Secret=oip_web_usuarios,type=mount,target=/run/secrets/oip_web_usuarios
 Secret=oip_api_tokens,type=mount,target=/run/secrets/oip_api_tokens
 # Ajustes de CTR-13 (valores iniciales). OIP_WEB_HOST=0.0.0.0 es la interfaz DENTRO del
@@ -39,6 +42,7 @@ Secret=oip_api_tokens,type=mount,target=/run/secrets/oip_api_tokens
 Environment=OIP_WEB_HOST=0.0.0.0
 Environment=OIP_WEB_PUERTO=8000
 Environment=OIP_LECTURA_DATABASE_URL=postgresql://oip_lector@oip-db:5432/oip
+Environment=OIP_CONFIG_DATABASE_URL=postgresql://oip_config@oip-db:5432/oip
 Environment=OIP_CONFIG=/app/config/oip-config.yaml
 Environment=OIP_WEB_LIMITE=50
 Environment=OIP_WEB_LIMITE_MAX=200
