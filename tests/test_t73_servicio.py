@@ -138,7 +138,15 @@ class Entorno:
         assert reporte.cargados == 1, reporte.a_json()
         return reporte
 
-    def entregar(self, trabajo: Trabajo, observaciones=(), *, ahora: dt.datetime, outcome="OK"):
+    def entregar(
+        self,
+        trabajo: Trabajo,
+        observaciones=(),
+        *,
+        ahora: dt.datetime,
+        outcome="OK",
+        error="SIN_EXTRACTOR",
+    ):
         """El Worker toma ``trabajo`` y entrega su resultado por ``oip-ingesta``."""
         assert self.adquisicion.latido(1, EQUIPO, ahora)
         tomado = self.adquisicion.tomar(ahora, comercio=trabajo.comercio)
@@ -148,7 +156,7 @@ class Entorno:
             "outcome": outcome,
             "durationMs": 1200,
             "accessMode": "browser",
-            "errorCode": None if outcome == "OK" else "SIN_EXTRACTOR",
+            "errorCode": None if outcome == "OK" else error,
             "observations": list(observaciones),
             "candidates": [],
         }
@@ -385,6 +393,14 @@ def test_home_depot_por_serpapi_comparte_el_tope_de_8_con_el_seguimiento():
     )
 
 
+def test_si_el_worker_ya_no_tiene_consultas_no_se_le_pide_aunque_la_cuenta_alcance():
+    cfg = _config_serpapi()
+    pedido = _solicitud_de(items=[MODELO])
+    plan = planear(pedido, {}, {}, {}, [], T, cfg, agotados={"homedepot"})
+    assert plan.comercios["homedepot"] is EstadoComercio.TOPE_DIARIO
+    assert "homedepot" not in [c for c, _ in plan.pedidos]
+
+
 def test_el_planificador_de_a_cuenta_los_request_de_hoy_en_el_tope_de_serpapi():
     cfg = _config_serpapi()
     pedidos = [
@@ -507,6 +523,25 @@ def test_un_request_fallido_deja_el_comercio_sin_resultado_por_error(e):
     assert b.estado is EstadoBusqueda.LISTA
     assert b.comercios[TP] is EstadoComercio.ERROR_CONSULTA
     assert EstadoComercio.ERROR_CONSULTA.texto == "sin resultado (error de consulta)"
+
+
+def test_sin_presupuesto_en_el_worker_sale_tope_diario_y_no_error(e):
+    e.solicitud()
+    e.servicio.tick(T)
+    trabajos = {t.comercio: t for t in e.repo.trabajos(1)}
+    ya = T + 5 * MIN
+    e.entregar(trabajos[TP], outcome="ERROR", error="PRESUPUESTO_AGOTADO", ahora=ya)
+    e.entregar(trabajos[TP2], outcome="ERROR", ahora=ya)
+    e.servicio.tick(T + 7 * MIN)
+    b = e.repo.leer(1)
+    assert b.estado is EstadoBusqueda.LISTA
+    assert b.comercios[TP] is EstadoComercio.TOPE_DIARIO
+    assert b.comercios[TP2] is EstadoComercio.ERROR_CONSULTA
+    # Solo lo que cae entre los dos instantes, los dos incluidos.
+    dicho = {(TP, trabajos[TP].id)}
+    assert e.adq.sin_presupuesto(ya, ya) == dicho
+    assert e.adq.sin_presupuesto(T, ya - MIN) == e.adq.sin_presupuesto(ya + MIN, ya + 2 * MIN)
+    assert e.adq.sin_presupuesto(ya + MIN, ya + 2 * MIN) == frozenset()
 
 
 def test_con_todo_en_cache_la_busqueda_queda_lista_en_la_misma_vuelta(e):

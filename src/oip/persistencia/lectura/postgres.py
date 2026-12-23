@@ -36,6 +36,7 @@ from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
+from oip.adquisicion.tipos import PRESUPUESTO_AGOTADO
 from oip.catalogos import Canal, EstadoCanal, Motivo, Nivel, Resultado
 from oip.configuracion import ConfiguracionVersionada
 from oip.evaluacion.contexto import RegistroEvaluacion
@@ -401,6 +402,7 @@ class ConsultasLecturaPostgres:
         inicio = inicio_del_dia(al, cfg)
         cj, di, dp = tablas_a.crawl_job, tablas_a.discovered_item, tablas_a.discovery_page
         hb, rp = tablas_a.worker_heartbeat, tablas_a.retailer_pause
+        cl = tablas_a.crawl_log
         elegido = _K.alias("elegido")
         abiertas = (
             select(_E.c.id, _E.c.alert_level, elegido.c.total_profit)
@@ -451,6 +453,17 @@ class ConsultasLecturaPostgres:
                     select(cj.c.retailer, cj.c.kind, cj.c.target, cj.c.query).where(
                         cj.c.created_at >= inicio, cj.c.created_at <= al
                     ),
+                ),
+                agotados=set(
+                    c.execute(
+                        select(cl.c.retailer)
+                        .distinct()
+                        .where(
+                            cl.c.error_code == PRESUPUESTO_AGOTADO,
+                            cl.c.at >= inicio,
+                            cl.c.at <= al,
+                        )
+                    ).scalars()
                 ),
                 pausas=_filas(c, select(*rp.c).where(rp.c.started_at <= al)),
                 configuracion=None if version is None else self._leida(dict(version), al),

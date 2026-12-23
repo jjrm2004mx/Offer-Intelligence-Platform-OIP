@@ -252,6 +252,7 @@ def _comercios(hoy: Hoy, revision: Revision | None, ahora: datetime, cfg: Config
         {p.comercio.codigo for p in hoy.pausas},
         ahora,
         cfg,
+        agotados={c.comercio.codigo for c in hoy.consultas if c.agotadas},
     )
 
 

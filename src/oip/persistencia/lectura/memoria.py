@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from oip.adquisicion.tipos import PRESUPUESTO_AGOTADO
 from oip.catalogos import Canal, EstadoCanal, Motivo, Nivel, Resultado
 from oip.configuracion import ConfiguracionVersionada
 from oip.evaluacion.contexto import Referencias, RegistroEvaluacion
@@ -332,6 +333,11 @@ class ConsultasLecturaMemoria:
             trabajos=[
                 f for f in de_a(tablas_a.crawl_job, "created_at") if f["created_at"] >= inicio
             ],
+            agotados={
+                f["retailer"]
+                for f in de_a(tablas_a.crawl_log, "at")
+                if f["at"] >= inicio and f["error_code"] == PRESUPUESTO_AGOTADO
+            },
             pausas=de_a(tablas_a.retailer_pause, "started_at"),
             configuracion=None if activa is None else self._leida(activa, al),
         )

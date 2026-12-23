@@ -34,6 +34,7 @@ from oip.adquisicion.reintentos import SiguienteIntento
 from oip.adquisicion.tipos import (
     CODIGOS_SIN_CONSULTA,
     MODOS_SIN_TASA,
+    PRESUPUESTO_AGOTADO,
     EstadoTrabajo,
     TipoTrabajo,
 )
@@ -238,6 +239,20 @@ class RepositorioAdquisicionPostgres:
             )
         )
         return tuple(_filas.consulta_de_fila(f) for f in filas)
+
+    def sin_presupuesto(self, desde: dt.datetime, hasta: dt.datetime) -> frozenset[tuple[str, str]]:
+        inicio, fin = instante_utc(desde, "desde"), instante_utc(hasta, "hasta")
+        filas = self._correr(
+            lambda c: _leer(
+                c,
+                _L,
+                _L.c.error_code == PRESUPUESTO_AGOTADO,
+                _L.c.at >= inicio,
+                _L.c.at <= fin,
+                orden=(_L.c.at, _L.c.id),
+            )
+        )
+        return frozenset((f["retailer"], str(f["crawl_job_id"])) for f in filas)
 
     # --- Pausas y avisos ----------------------------------------------------------------
 

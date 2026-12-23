@@ -183,6 +183,14 @@ def test_inicio_cuenta_lo_descubierto():
     assert hoy == {t77.HD: (0, 8), "target": (2, 8)}
 
 
+def test_sin_consultas_en_uno_se_acaban_en_todos_los_del_mismo_servicio():
+    """Comparten la cuenta de SerpApi (DEC-369)."""
+    cfg = _config().contenido
+    assert not any(c.agotadas for c in _consultas([], cfg))
+    assert all(c.agotadas for c in _consultas([], cfg, {t77.HD}))
+    assert not any(c.agotadas for c in _consultas([], cfg, {"amazon"}))  # Keepa es otra cuenta
+
+
 # --- Recepción ------------------------------------------------------------------------------
 
 

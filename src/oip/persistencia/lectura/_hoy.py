@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import datetime as dt
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from oip.adquisicion.planificador import costo_externo
+from oip.adquisicion.planificador import costo_externo, sin_cupo_externo
 from oip.adquisicion.tipos import TipoTrabajo
 from oip.catalogos import Motivo, Nivel, Resultado
 from oip.configuracion import Configuracion
@@ -69,7 +69,9 @@ def contar_motivos(grupos: Iterable[tuple[str, Iterable[str], int]]) -> NoConvie
     return NoConvienen(total, tuple((Codigo.de(codigo), n) for codigo, n in orden))
 
 
-def _consultas(trabajos: Iterable[Fila], cfg: Configuracion) -> tuple[ConsultasDeHoy, ...]:
+def _consultas(
+    trabajos: Iterable[Fila], cfg: Configuracion, agotados: Collection[str] = ()
+) -> tuple[ConsultasDeHoy, ...]:
     if cfg.acquisition is None:
         return ()
     usadas: dict[str, int] = {}
@@ -77,8 +79,14 @@ def _consultas(trabajos: Iterable[Fila], cfg: Configuracion) -> tuple[ConsultasD
         comercio = t["retailer"]
         costo = costo_externo(TipoTrabajo(t["kind"]), t["query"], t["target"], comercio, cfg)
         usadas[comercio] = usadas.get(comercio, 0) + costo
+    sin_cupo = sin_cupo_externo(agotados, cfg)
     return tuple(
-        ConsultasDeHoy(Codigo.de_comercio(comercio), usadas.get(comercio, 0), externo.daily_cap)
+        ConsultasDeHoy(
+            Codigo.de_comercio(comercio),
+            usadas.get(comercio, 0),
+            externo.daily_cap,
+            agotadas=comercio in sin_cupo,
+        )
         for comercio, externo in sorted((cfg.acquisition.tracking.sources or {}).items())
         if cfg.retailers[comercio].active  # un comercio apagado no consulta nada
     )
@@ -102,11 +110,14 @@ def armar_hoy(
     ultimo_dato: dt.datetime | None,
     worker_visto: dt.datetime | None,
     trabajos: Iterable[Fila],
+    agotados: Collection[str],
     pausas: Iterable[Fila],
     configuracion: VersionConfiguracionLeida | None,
 ) -> Hoy:
     """``abiertas`` son ``(id, nivel del aviso, ganancia total del canal elegido)`` de cada
-    oportunidad vigente; ``trabajos``, los de hoy de TAB-21; ``pausas``, las filas de TAB-23."""
+    oportunidad vigente; ``trabajos``, los de hoy de TAB-21; ``agotados``, los
+    comercios que hoy ya no pudo consultar el Worker por falta de consultas (TAB-22;
+    DEC-369); ``pausas``, las filas de TAB-23."""
     filas = list(abiertas)
     ganancias = [g for _, _, g in filas if g is not None]
     vigentes = sorted(
@@ -123,7 +134,7 @@ def armar_hoy(
         ultimo_dato=None if ultimo_dato is None else momento(ultimo_dato),
         worker_visto=None if worker_visto is None else momento(worker_visto),
         worker_activo=_activo(worker_visto, al, cfg),
-        consultas=_consultas(trabajos, cfg),
+        consultas=_consultas(trabajos, cfg, agotados),
         pausas=tuple(
             PausaLeida(
                 Codigo.de_comercio(p.comercio), None if p.hasta is None else momento(p.hasta)

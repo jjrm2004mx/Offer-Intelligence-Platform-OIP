@@ -28,8 +28,10 @@ Reglas de este servicio (precisiones de T73 para G4):
   ``daily_cap`` (con ``client_reserve`` apartado para los ``REQUEST``; T76) y lo gastan juntos
   los ``TRACK`` y los ``REQUEST`` de hoy (cada ``REQUEST``,
   una búsqueda por tienda y una más si es un GTIN; T75); si no alcanza para
-  todos los modelos de la búsqueda, el comercio sale "tope diario" (no se pide la mitad). Sin
-  servicio externo, en la fase 1, el de ``phase1.daily_cap`` con las consultas de hoy.
+  todos los modelos de la búsqueda, el comercio sale "tope diario" (no se pide la mitad).
+  También sale "tope diario" si hoy el Worker ya dijo que no le quedan: él cuenta además lo que
+  no pidió OIP (DEC-369). Sin servicio externo, en la fase 1, el de ``phase1.daily_cap``
+  con las consultas de hoy.
 - **Caché de 1 h** (``client_search.max_age_minutes``): un modelo no se pide a un comercio si ya
   hay una observación suya de ese comercio con ``extractedAt`` de **menos** de 60 min **en
   línea** y en **cada** tienda elegida (Zonas 1 y 2, hasta 5 por cercanía a la garita). Si
@@ -41,14 +43,15 @@ Reglas de este servicio (precisiones de T73 para G4):
   trabajos de la búsqueda (las candidatas del buscador, aunque solo coincidan por nombre). Si
   ninguna es lo que se escribió, Jesús elige cuál es en el tablero (DEC-366).
 - **Estado de un comercio consultado** al armar: con un trabajo abierto, "sin respuesta todavía"
-  (solo en una ``PARCIAL``); con todos ``FALLIDO``, "sin resultado (error de consulta)"; si no,
+  (solo en una ``PARCIAL``); con todos ``FALLIDO``, "sin resultado (error de consulta)", o "no
+  consultado (tope diario)" si el Worker los devolvió porque ya no le quedaban consultas; si no,
   "sin resultado" cuando no dejó opciones.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
@@ -57,6 +60,7 @@ from oip.adquisicion.planificador import (
     Trabajo,
     busquedas_externas,
     costo_externo,
+    sin_cupo_externo,
     tiendas_externas,
     via_api,
 )
@@ -162,11 +166,14 @@ def planear(
     recientes: Sequence[Observacion],
     ahora: dt.datetime,
     cfg: Configuracion,
+    *,
+    agotados: Collection[str] = (),
 ) -> Plan:
     """El plan de una búsqueda a ``ahora`` (ver el docstring del módulo). ``consultas_hoy`` son
     las consultas del día por comercio (bitácora de A) y ``pedidos_hoy`` lo que gastan los
     ``TRACK``, ``DISCOVER`` y ``REQUEST`` creados hoy por comercio (el tope de un servicio externo).
-    ``recientes``: las observaciones de los artículos de la solicitud, de cualquier antigüedad."""
+    ``recientes``: las observaciones de los artículos de la solicitud, de cualquier antigüedad.
+    ``agotados``: los comercios a los que el Worker ya no les puede preguntar hoy (DEC-369)."""
     busqueda = _busqueda(cfg)
     adquisicion = cfg.acquisition
     if adquisicion is None:  # pragma: no cover - _busqueda ya lo exige
@@ -191,6 +198,7 @@ def planear(
         if comercio in externos and via_api(comercio, cfg):
             costo = sum(busquedas_externas(i.texto, tiendas) for i in faltan)
             sin_cupo = pedidos_hoy.get(comercio, 0) + costo > externos[comercio].daily_cap
+            sin_cupo = sin_cupo or (bool(faltan) and comercio in agotados)
         elif adquisicion.phase == 1:
             sin_cupo = bool(faltan) and consultas_hoy.get(comercio, 0) >= tope_fase1
         else:
@@ -204,10 +212,13 @@ def planear(
 
 
 def estado_al_armar(
-    plan: Mapping[str, EstadoComercio], trabajos: Sequence[Trabajo]
+    plan: Mapping[str, EstadoComercio],
+    trabajos: Sequence[Trabajo],
+    sin_presupuesto: Collection[str] = (),
 ) -> dict[str, EstadoComercio]:
     """El estado de cada comercio al armar la lista: los que no se consultaron, igual que en
-    el plan; los consultados, según sus trabajos (ver el docstring del módulo)."""
+    el plan; los consultados, según sus trabajos (ver el docstring del módulo).
+    ``sin_presupuesto``: los trabajos que el Worker devolvió sin consultar (DEC-369)."""
     salida: dict[str, EstadoComercio] = {}
     for comercio, estado in plan.items():
         if estado not in (EstadoComercio.PENDIENTE, EstadoComercio.CONSULTADO):
@@ -217,7 +228,10 @@ def estado_al_armar(
         if any(t.estado in _ABIERTOS for t in propios):
             salida[comercio] = EstadoComercio.PENDIENTE
         elif propios and all(t.estado is EstadoTrabajo.FALLIDO for t in propios):
-            salida[comercio] = EstadoComercio.ERROR_CONSULTA
+            sin_consultar = all(t.id in sin_presupuesto for t in propios)
+            salida[comercio] = (
+                EstadoComercio.TOPE_DIARIO if sin_consultar else EstadoComercio.ERROR_CONSULTA
+            )
         else:
             salida[comercio] = EstadoComercio.CONSULTADO
     return salida
@@ -301,6 +315,11 @@ class ServicioBusqueda:
             pedidos[t.comercio] = pedidos.get(t.comercio, 0) + costo
         return consultas, pedidos
 
+    def _agotados(self, ahora: dt.datetime) -> frozenset[str]:
+        """Los comercios a los que el Worker ya no les puede preguntar hoy (DEC-369)."""
+        dichos = self._a.sin_presupuesto(self._inicio_del_dia(ahora), ahora)  # type: ignore[attr-defined]
+        return sin_cupo_externo({comercio for comercio, _ in dichos}, self._cfg)
+
     def _de_los_articulos(
         self, solicitud: SolicitudCliente, desde: dt.datetime, ahora: dt.datetime
     ) -> list[ObservacionRegistrada]:
@@ -373,7 +392,14 @@ class ServicioBusqueda:
         recientes = [r.observacion for r in leidas]
         consultas, pedidos_hoy = self._hoy(ahora)
         plan = planear(
-            guardada.solicitud, self._pausas(), consultas, pedidos_hoy, recientes, ahora, self._cfg
+            guardada.solicitud,
+            self._pausas(),
+            consultas,
+            pedidos_hoy,
+            recientes,
+            ahora,
+            self._cfg,
+            agotados=self._agotados(ahora),
         )
         trabajos = [
             Trabajo(
@@ -418,7 +444,8 @@ class ServicioBusqueda:
             )
             for r in sorted(datos.values(), key=lambda r: (r.observacion.extracted_at, str(r.id)))
         ]
-        comercios = estado_al_armar(busqueda.comercios or {}, trabajos)
+        dichos = self._a.sin_presupuesto(busqueda.iniciada_en, ahora)  # type: ignore[attr-defined]
+        comercios = estado_al_armar(busqueda.comercios or {}, trabajos, {t for _, t in dichos})
         lista = armar_opciones(guardada.solicitud, entrada, comercios, ahora, self._cfg)
         estado = EstadoBusqueda.PARCIAL if abiertos else EstadoBusqueda.LISTA
         if not self._repo.guardar_lista(busqueda.numero, lista, estado, comercios, ahora):

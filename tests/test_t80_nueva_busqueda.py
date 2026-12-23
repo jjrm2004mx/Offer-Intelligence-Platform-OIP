@@ -400,6 +400,35 @@ def test_sin_consultas_por_hoy_no_se_pierde_lo_escrito(tmp_path):
     sitio.enviar(sitio.llenar(articulo_1=MODELO, cliente="Dos"), 303)
 
 
+def test_si_el_worker_ya_no_tiene_consultas_se_dice_antes_de_buscar(tmp_path):
+    """El caso real del 2026-12-23: OIP creía que quedaban y el Worker ya no tenía (DEC-369)."""
+    sitio = Sitio(tmp_path, _config(tope=8))
+    sitio.enviar(sitio.llenar(articulo_1=MODELO, cliente="Uno"), 303)
+    sitio.e.servicio.tick(T)
+    (trabajo,) = sitio.e.repo.trabajos(1)
+    sitio.e.entregar(trabajo, ahora=T + MIN, outcome="ERROR", error="PRESUPUESTO_AGOTADO")
+    sitio.e.servicio.tick(T + 2 * MIN)
+    sitio.ahora = T + 3 * MIN
+    detalle = _llano(sitio.abrir("/solicitudes/1"))
+    assert "no consultado (tope diario)" in detalle and "error de consulta" not in detalle
+    sin = "Home Depot ya no tiene consultas por hoy. Mañana se renuevan."
+    assert sin in _llano(sitio.abrir("/solicitudes/nueva"))
+    r = sitio.enviar(sitio.llenar(articulo_1=GTIN, cliente="Dos"), 409)
+    assert sin in _llano(r.text) and 'value="Dos"' in r.text
+    assert len(sitio.e.repo.listar()) == 1
+    inicio = _llano(sitio.abrir("/"))
+    assert "Home Depot llegó a su tope de hoy" in inicio and "Sin consultas por hoy" in inicio
+    # Una que ya estaba pedida tampoco se le manda al Worker.
+    sitio.e.solicitud(instante=sitio.ahora, items=[GTIN])
+    sitio.e.servicio.tick(sitio.ahora)
+    assert sitio.e.repo.leer(2).comercios[HD] is EstadoComercio.TOPE_DIARIO
+    assert sitio.e.repo.trabajos(2) == ()
+    # Mañana vuelve a haber.
+    sitio.ahora = T + dt.timedelta(days=1)
+    sitio.cliente.post("/entrar", data={"usuario": "jesus", "contrasena": CLAVE})
+    assert "Hoy quedan 8 consultas a Home Depot." in _llano(sitio.abrir("/solicitudes/nueva"))
+
+
 def test_usar_los_datos_en_otra_busqueda(sitio):
     formulario = sitio.llenar(articulo_1=MODELO, cliente="Taller", cantidad="4", cp="92173")
     formulario["estado"] = ["new", "open_box"]

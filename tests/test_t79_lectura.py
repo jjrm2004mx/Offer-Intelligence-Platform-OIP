@@ -22,7 +22,8 @@ import test_t06_tester as t06
 from config_v3 import BASE
 from config_v4 import configuracion_v4
 from configurable_datos import AL, CARGADA, DIA, HORA, MIN, OFERTAS, Tablero, con_rol, producto
-from oip.adquisicion import EstadoTrabajo, TipoTrabajo
+from oip.adquisicion import EstadoTrabajo, SiguienteIntento, TipoTrabajo
+from oip.adquisicion import Resultado as ResultadoConsulta
 from oip.adquisicion.pausas import Pausa
 from oip.adquisicion.planificador import Trabajo
 from oip.catalogos import Resultado
@@ -45,7 +46,11 @@ from oip.persistencia.adquisicion import (
     RepositorioAdquisicionMemoria,
     RepositorioAdquisicionPostgres,
 )
-from oip.persistencia.adquisicion.protocolo import PaginaDescubierta, ProductoDescubierto
+from oip.persistencia.adquisicion.protocolo import (
+    ConsultaRegistrada,
+    PaginaDescubierta,
+    ProductoDescubierto,
+)
 from oip.persistencia.configurable import RepositorioCambiosMemoria, RepositorioCambiosPostgres
 from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria
 from oip.persistencia.lectura.postgres import ConsultasLecturaPostgres
@@ -197,6 +202,27 @@ def test_hoy_lleva_la_cuenta_de_consultas_del_dia_en_tijuana(lado):
     )
     (homedepot,) = lado.lectura.hoy(AL).consultas
     assert (homedepot.usadas, homedepot.tope) == (3, 8)
+
+
+def test_hoy_dice_si_el_worker_se_quedo_sin_consultas(lado):
+    def agotado(n: int, cuando: dt.datetime) -> None:
+        trabajo = lado.trabajo(n, cuando)
+        lado.adq.crear_trabajos([trabajo])
+        assert lado.adq.tomar({HD}, cuando, cuando + MIN).id == trabajo.id
+        consulta = ConsultaRegistrada(
+            UUID(int=0x7920_0000 + n), trabajo.id, HD, cuando, ResultadoConsulta.ERROR, 1, 0,
+            "api", "PRESUPUESTO_AGOTADO",
+        )  # fmt: skip
+        assert lado.adq.cerrar(0, consulta, SiguienteIntento(EstadoTrabajo.FALLIDO, None))
+
+    agotado(1, MEDIANOCHE - SEG)  # ayer
+    (homedepot,) = lado.lectura.hoy(AL).consultas
+    assert (homedepot.agotadas, homedepot.usadas) == (False, 0)
+    agotado(2, AL - MIN)
+    (homedepot,) = lado.lectura.hoy(AL).consultas
+    assert (homedepot.agotadas, homedepot.usadas) == (True, 1)
+    (homedepot,) = lado.lectura.hoy(AL - HORA).consultas
+    assert not homedepot.agotadas
 
 
 def test_hoy_cuenta_lo_descubierto_desde_la_medianoche_de_tijuana(lado):

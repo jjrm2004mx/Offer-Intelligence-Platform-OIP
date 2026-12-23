@@ -196,16 +196,19 @@ def comercios_de_hoy(
     en_pausa: Collection[str],
     ahora: dt.datetime,
     cfg: Configuracion,
+    *,
+    agotados: Collection[str] = (),
 ) -> tuple[ComercioDeHoy, ...]:
     """Cada comercio con adquisición, en orden de código. ``usadas`` son las consultas de hoy a
-    los servicios externos y ``en_pausa``, los comercios en pausa. Es un aviso antes de pedir: no
+    los servicios externos y ``en_pausa``, los comercios en pausa; a los
+    ``agotados`` el Worker ya no les puede preguntar hoy (DEC-369). Es un aviso antes de pedir: no
     ve los datos de hace menos de 1 h (que no gastan) y quien decide es la búsqueda."""
     pausas = {
         c: (Pausa(comercio=c, inicio=ahora, hasta=None, escalon=1, bloqueadas=0, total=0),)
         for c in en_pausa
     }
     pedido = SolicitudCliente.model_construct(items=tuple(i.texto for i in items))
-    plan = planear(pedido, pausas, {}, usadas, (), ahora, cfg)
+    plan = planear(pedido, pausas, {}, usadas, (), ahora, cfg, agotados=agotados)
     externos = {} if cfg.acquisition is None else (cfg.acquisition.tracking.sources or {})
     salida = []
     for comercio, estado in plan.comercios.items():
@@ -216,5 +219,7 @@ def comercios_de_hoy(
             tiendas = tiendas_externas(comercio, cfg)
             usa = sum(busquedas_externas(i.texto, tiendas) for i in items)
             quedan = max(0, externos[comercio].daily_cap - usadas.get(comercio, 0))
+            if comercio in agotados:
+                quedan = 0
         salida.append(ComercioDeHoy(comercio, estado, usa, quedan))
     return tuple(salida)

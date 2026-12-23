@@ -223,6 +223,11 @@ class RepositorioAdquisicion(Protocol):
         el Worker no llegó a consultar, así que no cuentan en la tasa ni en el tope diario."""
         ...
 
+    def sin_presupuesto(self, desde: dt.datetime, hasta: dt.datetime) -> frozenset[tuple[str, str]]:
+        """``(comercio, trabajo)`` de lo que el Worker entregó con ``desde ≤ instante ≤ hasta``
+        sin consultar porque ya no le quedaban consultas del servicio externo (DEC-369)."""
+        ...
+
     # --- Pausas (TAB-23) y avisos (TAB-24) ----------------------------------------------
 
     def pausas(self, comercio: str | None = None) -> tuple[Pausa, ...]:
