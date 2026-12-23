@@ -56,6 +56,7 @@ from oip.adquisicion.pausas import Pausa, en_pausa
 from oip.adquisicion.planificador import (
     Trabajo,
     busquedas_externas,
+    costo_externo,
     tiendas_externas,
     via_api,
 )
@@ -164,7 +165,7 @@ def planear(
 ) -> Plan:
     """El plan de una búsqueda a ``ahora`` (ver el docstring del módulo). ``consultas_hoy`` son
     las consultas del día por comercio (bitácora de A) y ``pedidos_hoy`` lo que gastan los
-    ``TRACK`` y ``REQUEST`` creados hoy por comercio (el tope de un servicio externo).
+    ``TRACK``, ``DISCOVER`` y ``REQUEST`` creados hoy por comercio (el tope de un servicio externo).
     ``recientes``: las observaciones de los artículos de la solicitud, de cualquier antigüedad."""
     busqueda = _busqueda(cfg)
     adquisicion = cfg.acquisition
@@ -296,13 +297,7 @@ class ServicioBusqueda:
         }
         pedidos: dict[str, int] = {}
         for t in self._a.trabajos_creados_desde(inicio):  # type: ignore[attr-defined]
-            if t.tipo is TipoTrabajo.TRACK:
-                costo = 1
-            elif t.tipo is TipoTrabajo.REQUEST:
-                tiendas = tiendas_externas(t.comercio, self._cfg)
-                costo = busquedas_externas(t.consulta or t.objetivo, tiendas)
-            else:
-                continue
+            costo = costo_externo(t.tipo, t.consulta, t.objetivo, t.comercio, self._cfg)
             pedidos[t.comercio] = pedidos.get(t.comercio, 0) + costo
         return consultas, pedidos
 

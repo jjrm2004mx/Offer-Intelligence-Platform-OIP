@@ -37,6 +37,7 @@ from oip.configuracion import (
     ComisionPorTramos,
     Configuracion,
     CuentaAmazon,
+    Descubrimiento,
     TasaAsignada,
     TasaPropia,
     TipoAviso,
@@ -1667,6 +1668,19 @@ def _avisos(c: Configuracion) -> Seccion:
 # --- 10. Búsqueda automática -----------------------------------------------------------------
 
 
+def _si_esta_apagado(c: Configuracion, codigo: str) -> str:
+    return "" if c.retailers[codigo].active else " Se usa cuando el comercio esté encendido."
+
+
+def _como_se_descubre(c: Configuracion, codigo: str, d: Descubrimiento) -> str:
+    quien = (
+        "SerpApi busca ofertas una vez al día por categoría"
+        if d.source == "serpapi"
+        else "La tarea de Chrome lee las páginas de ofertas"
+    )
+    return f"{quien}; aquí decides cuáles vale la pena seguir." + _si_esta_apagado(c, codigo)
+
+
 def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
     grupos: list[Grupo] = []
     for codigo, d in a.discovery.items():
@@ -1674,14 +1688,14 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
         grupos.append(
             Grupo(
                 f"Descubrir ofertas en {comercio}",
-                "La tarea de Chrome lee las páginas de ofertas; aquí decides cuáles vale la pena "
-                "seguir.",
+                _como_se_descubre(c, codigo, d),
                 (
                     _pct(
                         f"acquisition.discovery.{codigo}.prefilter_min_discount_pct",
                         "Descuento anunciado mínimo",
                         "Un artículo descubierto con menos descuento no se sigue ni se evalúa. "
                         "Aplica a lo que se descubra desde ahora.",
+                        contexto=comercio,
                     ),
                     Campo(
                         ("acquisition", "discovery", codigo, "categories"),
@@ -1689,12 +1703,12 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
                         Tipo.VARIAS,
                         "Lo demás se guarda como descubierto, sin seguimiento.",
                         opciones=tuple((k, t) for k, t in _de_enum(Categoria) if k in c.categories),
+                        contexto=comercio,
                     ),
                 ),
                 "RN-003, RN-010",
             )
         )
-        del d
     seguimiento: list[Campo] = [
         _entero(
             "acquisition.tracking.every_hours",
@@ -1720,7 +1734,8 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
                 f"{base}.daily_cap",
                 f"Consultas al día en {comercio}",
                 "consultas",
-                "Las hace SerpApi. El plan gratis trae 250 al mes: 8 al día.",
+                "Las hace SerpApi. El plan gratis trae 250 al mes: 8 al día."
+                + _si_esta_apagado(c, codigo),
                 a=1000,
             )
         )
@@ -1728,7 +1743,7 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
             seguimiento.append(
                 _entero(
                     f"{base}.client_reserve",
-                    "Reservadas para tus clientes",
+                    f"Reservadas para tus clientes en {comercio}",
                     "consultas",
                     "El seguimiento no las toca; quedan para las búsquedas que pides.",
                     de=0,
@@ -1738,8 +1753,9 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
         seguimiento.append(
             _lista(
                 f"{base}.store_codes",
-                "Tiendas para ver la existencia",
-                "Números de tienda, uno por renglón. 1034 es Otay Mesa.",
+                f"Tiendas de {comercio} para ver la existencia",
+                "Números de tienda, uno por renglón."
+                + (" 1034 es Otay Mesa." if codigo == "homedepot" else ""),
             )
         )
     grupos.append(

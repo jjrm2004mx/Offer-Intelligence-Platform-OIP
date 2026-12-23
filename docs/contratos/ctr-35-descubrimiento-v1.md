@@ -41,8 +41,8 @@ Una página de ofertas = un documento. UTF-8, sin BOM.
 |---|---|---|---|
 | `schema` | texto | Sí | Exactamente `oip-descubrimiento/1` |
 | `fuente` | texto | Sí | `navegador` o `api` |
-| `comercio` | texto | Sí | Clave del comercio en `descubrimiento.toml` (hoy solo `homedepot`) |
-| `pagina.categoria` | texto | Sí | Clave de una categoría de `descubrimiento.toml` |
+| `comercio` | texto | Sí | Clave del comercio en `descubrimiento.toml` (hoy solo `homedepot`). Con `fuente: "api"` (T81), un comercio de `[serpapi.comercios]` de `parametros.toml` |
+| `pagina.categoria` | texto | Sí | Clave de una categoría de `descubrimiento.toml`; con `fuente: "api"`, la `category` de OIP |
 | `pagina.url` | texto | Sí | La URL que la página local dio para esta corrida, **idéntica** (con `Nao` si aplica). `https` y un dominio del comercio |
 | `pagina.nao` | entero ≥ 0 | Sí | El desplazamiento que dio la página local (0 si la categoría no tiene paginado) |
 | `pagina.tienda` | texto | Sí | La tienda que mostraba la página. Debe ser la de `descubrimiento.toml` (Otay Mesa = `1034`); si es otra, `estado` = `ALTO` con `motivo` = `TIENDA_DISTINTA` |
@@ -50,12 +50,12 @@ Una página de ofertas = un documento. UTF-8, sin BOM.
 | `pagina.estado` | texto | Sí | `OK` (con productos), `VACIA` (la página abrió sin productos: fin de la lista) o `ALTO` (bloqueo o algo raro; ver §3) |
 | `pagina.motivo` | texto o `null` | Con `ALTO` | Uno de §3. `null` con `OK` y `VACIA` |
 | `productos` | lista | Sí | 1 a 48 con `OK`; vacía con `VACIA` y `ALTO` |
-| `productos[].itemId` | texto | Sí | 9 dígitos (`^[0-9]{9}$`), el ID del enlace `/p/.../<id>`. Sin repetir dentro del documento |
+| `productos[].itemId` | texto | Sí | Home Depot: 9 dígitos (`^[0-9]{9}$`), el ID del enlace `/p/.../<id>`. Los demás (T81): de 5 a 15 dígitos (TCIN de Target, ID de Walmart, SKU de Best Buy). Sin repetir dentro del documento |
 | `productos[].modelo` | texto o `null` | No | El "Model #" tal como aparece |
 | `productos[].nombre` | texto | Sí | 1 a 300 caracteres, sin saltos de línea |
 | `productos[].precioAnterior` | texto decimal o `null` | No | Precio tachado, sin `$` ni comas, con 2 decimales como máximo (`"749.00"`); `null` si no hay |
 | `productos[].precioActual` | texto decimal | Sí | Mayor que 0, 2 decimales como máximo. Si la tarjeta dice "From" o "precio desde", el producto **no se manda** |
-| `productos[].url` | texto | Sí | `https`, dominio del comercio y termina en `/<itemId>` (puede llevar parámetros, se ignoran) |
+| `productos[].url` | texto | Sí | `https`, dominio del comercio y termina en `/<itemId>` (en Target, `/A-<itemId>`; puede llevar parámetros, se ignoran) |
 
 Reglas comunes:
 
@@ -63,7 +63,7 @@ Reglas comunes:
 - **Campos de más → rechazo** del documento completo (`CAMPO_NO_PERMITIDO`). Así un cambio de fuente no mete datos que nadie revisó.
 - **Sin datos personales**, cookies, HTML ni capturas de pantalla. Solo lo de la tabla.
 - Los productos patrocinados no se mandan.
-- La URL canónica de un producto de Home Depot es `https://www.homedepot.com/p/<itemId>` (DEC-355; cierra DEC-256 punto 3 para Home Depot). La arma el Worker, no la fuente.
+- La URL canónica de un producto de Home Depot es `https://www.homedepot.com/p/<itemId>` (DEC-355; cierra DEC-256 punto 3 para Home Depot). La arma el Worker, no la fuente. Las otras (T81): Target `https://www.target.com/p/-/A-<itemId>`, Walmart `https://www.walmart.com/ip/<itemId>`, y Best Buy el enlace que da la API, sin parámetros.
 
 ## 2. Página local del Worker
 
@@ -130,6 +130,8 @@ Las 10 categorías iniciales son las del borrador v5 del prompt (fuera del repo,
 ## 5. Del Worker al Core
 
 El Worker guarda cada documento aceptado en la bandeja de salida (DEC-175) y lo entrega a `oip-ingesta` con `POST /v1/descubrimientos` (CTR-24), con la URL canónica de cada producto y la `categoria_oip`. El Core lo guarda en el catálogo de descubiertos, aplica el filtro previo (A7) y decide qué productos pasan a seguimiento (`TRACK` con SerpApi). Ver CTR-24 y `design.md` §13.
+
+**Con `fuente: "api"` (T81):** el documento lo arma el Worker al resolver un `DISCOVER` por SerpApi; no pasa por la página local (§2 a §4). `pagina.url` es la búsqueda equivalente en el comercio, solo para identificarla, y `nao` = (página - 1) × 24. Nunca es `ALTO`: una falla de la API va en el resultado del trabajo. Deja fuera lo patrocinado, lo de vendedores externos y lo que no es nuevo.
 
 ## 6. Versiones
 

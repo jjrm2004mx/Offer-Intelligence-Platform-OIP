@@ -428,7 +428,6 @@ class _Orden:
 
 _CONFIANZA = "levels.confidence"
 _RANKING = "amazon.sale_days_by_rank"
-_SERPAPI = "acquisition.tracking.sources.homedepot"
 
 _ORDENES: tuple[_Orden, ...] = (
     _Orden(
@@ -517,14 +516,21 @@ _ORDENES: tuple[_Orden, ...] = (
         "la ganancia con confianza media",
         "la que pide llamar siempre",
     ),
-    _Orden(
-        f"{_SERPAPI}.client_reserve",
-        f"{_SERPAPI}.daily_cap",
-        "las reservadas para tus clientes",
-        "las consultas del día",
-        estricto=True,
-    ),
 )
+
+
+def _ordenes_de_consultas(datos: Mapping[str, Any]) -> Iterator[_Orden]:
+    """Lo reservado para clientes, en cada comercio que se lee por un servicio externo."""
+    fuentes = valor_en(datos, ("acquisition", "tracking", "sources")) or {}
+    for comercio in fuentes:
+        base = f"acquisition.tracking.sources.{comercio}"
+        yield _Orden(
+            f"{base}.client_reserve",
+            f"{base}.daily_cap",
+            "las reservadas para tus clientes",
+            "las consultas del día",
+            estricto=True,
+        )
 
 
 def _ordenes_de_niveles() -> Iterator[tuple[str, str, str, str]]:
@@ -563,7 +569,7 @@ def _incoherencias(
             yield menor, f"No puede pedir más que {arriba} ({b})."
         else:
             yield mayor, f"No puede pedir menos que {abajo} ({a})."
-    for orden in _ORDENES:
+    for orden in (*_ORDENES, *_ordenes_de_consultas(datos)):
         if (caso := pareja(orden.menor, orden.mayor, orden.estricto)) is None:
             continue
         en_el_menor, a, b = caso

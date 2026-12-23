@@ -17,6 +17,9 @@
 
 - Un comercio con ``discovery.<c>.source: external`` no tiene ``DISCOVER``: sus páginas llegan
   por ``POST /v1/descubrimientos`` desde la fuente externa.
+- Con ``source: serpapi`` (DEC-365; T81) sí lo tiene: uno al día por categoría, en la primera
+  tienda de ``store_codes``. Cada uno gasta una búsqueda de ``daily_cap`` y se aparta antes que
+  los ``TRACK``; sin cupo, no se crea.
 - Un comercio con ``tracking.sources.<c>`` (SerpApi) no se sigue por URL como los demás: sus
   ``TRACK`` salen en este orden, uno por tienda de ``store_codes`` y hasta ``daily_cap`` menos
   ``client_reserve`` (lo apartado para los ``REQUEST``; T76) en el
@@ -67,6 +70,7 @@ __all__ = [
     "Trabajo",
     "TrabajoNuevo",
     "consultas_del_dia",
+    "costo_externo",
     "dentro_de_horario",
     "dias_de_historial",
     "elegir",
@@ -279,6 +283,16 @@ def busquedas_externas(consulta: str, tiendas: Sequence[str]) -> int:
     return max(1, len(tiendas)) + (1 if gtin_valido(consulta) else 0)
 
 
+def costo_externo(
+    tipo: TipoTrabajo, consulta: str | None, objetivo: str, comercio: str, cfg: Configuracion
+) -> int:
+    """Cuántas búsquedas de ``daily_cap`` gasta un trabajo de un comercio que se lee por un
+    servicio externo. Un ``RECHECK`` va por encima del tope (design.md §13.5)."""
+    if tipo is TipoTrabajo.REQUEST:
+        return busquedas_externas(consulta or objetivo, tiendas_externas(comercio, cfg))
+    return 1 if tipo in (TipoTrabajo.TRACK, TipoTrabajo.DISCOVER) else 0
+
+
 def puede_consultar(
     comercio: str,
     pausas: Mapping[str, Sequence[Pausa]],
@@ -386,7 +400,8 @@ def planificar(
         return puede_consultar(comercio, pausas, consultas_hoy, ahora, cfg)
 
     for comercio, descubrimiento in adquisicion.discovery.items():
-        if descubrimiento.source == "external" or not disponible(comercio):
+        # Los de ``serpapi`` gastan ``daily_cap``: salen abajo, junto con sus TRACK.
+        if descubrimiento.source is not None or not disponible(comercio):
             continue
         for categoria in descubrimiento.categories:
             if (comercio, categoria.value) not in descubiertos_hoy:
@@ -414,31 +429,36 @@ def planificar(
     for comercio, externo in externos.items():
         if not disponible(comercio):
             continue
-        de_hoy = [
-            t
-            for t in trabajos
-            if t.comercio == comercio
-            and t.tipo is TipoTrabajo.TRACK
-            and _dia_local(t.creado_en, cfg) == hoy
+        creados_hoy = [
+            t for t in trabajos if t.comercio == comercio and _dia_local(t.creado_en, cfg) == hoy
         ]
         # El tope del servicio externo es uno para el seguimiento y las búsquedas de cliente
         # (parte D, T73): los REQUEST de hoy también lo gastan, con las búsquedas de cada uno.
-        tiendas_cliente = tiendas_externas(comercio, cfg)
-        pedidos_cliente = sum(
-            busquedas_externas(t.consulta or t.objetivo, tiendas_cliente)
-            for t in trabajos
-            if t.comercio == comercio
-            and t.tipo is TipoTrabajo.REQUEST
-            and _dia_local(t.creado_en, cfg) == hoy
-        )
+        gastado = {TipoTrabajo.REQUEST: 0}
+        for t in creados_hoy:
+            costo = costo_externo(t.tipo, t.consulta, t.objetivo, comercio, cfg)
+            gastado[t.tipo] = gastado.get(t.tipo, 0) + costo
+        pedidos_cliente = gastado.pop(TipoTrabajo.REQUEST)
         # ``client_reserve`` (T76) es solo de los REQUEST: lo que ya gastaron sale primero de ahí.
-        cupo = externo.daily_cap - len(de_hoy) - max(pedidos_cliente, externo.client_reserve or 0)
+        reservado = max(pedidos_cliente, externo.client_reserve or 0)
+        cupo = externo.daily_cap - sum(gastado.values()) - reservado
+        propio = adquisicion.discovery.get(comercio)
+        if propio is not None and propio.source == "serpapi":
+            for categoria in propio.categories:
+                if cupo <= 0 or (comercio, categoria.value) in descubiertos_hoy:
+                    continue
+                agregar(
+                    TrabajoNuevo(
+                        comercio, TipoTrabajo.DISCOVER, categoria.value, externo.store_codes[0]
+                    )
+                )
+                cupo -= 1
         for candidato in _candidatos_externos(
             comercio,
             externo.store_codes,
             catalogo.descubiertos,
             por_externo[comercio],
-            {t.objetivo for t in de_hoy},
+            {t.objetivo for t in creados_hoy if t.tipo is TipoTrabajo.TRACK},
             ahora,
             adquisicion,
         ):

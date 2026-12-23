@@ -272,9 +272,9 @@ def _ordenes():
 
 
 def test_cada_orden_es_de_dos_campos_de_la_misma_seccion():
-    # SerpApi solo está si la configuración lo trae; las demás, en la "4" de pruebas.
+    # Las de SerpApi salen de la configuración (``_ordenes_de_consultas``); las demás, aquí.
     con_seccion = {p.values[1].menor for p in _ordenes()}
-    assert {o.menor for o in modulo._ORDENES} - con_seccion == {f"{SERPAPI}.client_reserve"}
+    assert {o.menor for o in modulo._ORDENES} == con_seccion
 
 
 @pytest.mark.parametrize(("slug", "orden"), _ordenes())

@@ -60,7 +60,10 @@ def test_0010_crea_las_mismas_tablas_e_indices_que_el_modelo(sql_0010):
         _, esperado = tm._cuerpo(
             str(CreateTable(tablas.metadata.tables[nombre]).compile(dialect=DIALECTO))
         )
-        assert generadas[nombre] == esperado, nombre
+        # El CHECK del itemId lo amplía 0015 (T81; test_t81_otros_comercios).
+        antes = {c.replace("item_id_digitos", "item_id_9_digitos").replace("{5,15}", "{9}")
+                 for c in esperado}  # fmt: skip
+        assert generadas[nombre] == antes, nombre
     generados = {s for s in tm._sentencias(sql_0010) if s.startswith("CREATE ") and "INDEX" in s}
     assert generados == {
         str(CreateIndex(i).compile(dialect=DIALECTO)).strip()

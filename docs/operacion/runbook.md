@@ -199,7 +199,7 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
      migraciones se lanzan a mano, **después del respaldo** del paso 3.
 
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
-   (debe decir `0014_solicitud_en_tablero (head)` con las migraciones de hoy).
+   (debe decir `0015_descubiertos_comercios (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
 
 Ninguna migración se edita ni se reemplaza por un `ALTER` manual (DEC-179). Desde el primer
@@ -233,7 +233,7 @@ cd ~/oip-pruebas
   $A current                                                      # 0001_esquema
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 0
   $A upgrade head
-  $A current                                                      # 0014_solicitud_en_tablero (head)
+  $A current                                                      # 0015_descubiertos_comercios (head)
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 3
   podman exec oip-db dropdb -U oip oip_poc_migraciones
 )
@@ -590,7 +590,7 @@ construir, respaldo y su prueba, `systemctl --user restart oip-migraciones`). De
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
 mkdir -p ~/oip/config
 cp config/*.yaml ~/oip/config/
 ls -l ~/oip/config
@@ -876,7 +876,7 @@ su prueba, migración si hace falta) y se copia `config/` como en §1.12, paso 1
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
 cp config/*.yaml ~/oip/config/
 ```
 
@@ -1186,7 +1186,7 @@ respaldo y su prueba, migración):
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
 file deploy/quadlet/oip-bot.container deploy/oip-salida.sh      # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
 ```
@@ -1266,7 +1266,7 @@ cola queda vacía mientras los comercios sigan con `active: false`.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
 podman exec oip-db psql -U oip -d oip -tAc \
   "SELECT rolcanlogin, rolconnlimit FROM pg_roles WHERE rolname = 'oip_ingesta'"   # f|3
 ```
@@ -1307,7 +1307,7 @@ carga sus observaciones con el cargador de la parte B y da una vuelta del planif
 cd ~/oip-pruebas
 ss -ltn | grep -c ':8481 '                                      # 0: libre
 podman ps --format '{{.Names}} {{.Ports}}' | grep -c 8481       # 0
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
 cp config/*.yaml ~/oip/config/
 file deploy/quadlet/oip-ingesta.container deploy/oip-salida.sh  # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
@@ -1441,7 +1441,7 @@ construir, migrar). La imagen nueva también lee la configuración "3": se insta
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
 systemctl --user restart oip-ingesta oip-avisos oip-web
 systemctl --user is-active oip-ingesta oip-avisos oip-web      # active (tres veces)
 ~/oip/bin/oip-salida.sh mostrar oip-ingesta                    # la tabla inet oip_salida
@@ -1592,7 +1592,7 @@ Inicio de la imagen nueva falla. La imagen anterior sí trabaja con el esquema n
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
 ```
 
 **2. `LOGIN` y contraseña de `oip_config`**, como `oip_avisos` en §1.13, paso 2: el secreto,
@@ -1749,7 +1749,7 @@ migrar). **Se migra antes de reiniciar**: sin MIG-0014 el botón no puede guarda
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
 ```
 
 **2. Reiniciar los tres servicios** (los tres leen el resultado nuevo, "elige el artículo") y
@@ -1775,6 +1775,32 @@ Las solicitudes guardadas se quedan; las que estaban por elegir pasan a "sin opc
 cd ~/oip-pruebas
 deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade 0013_configuracion
 ```
+
+### 1.21 Target y Walmart listos y apagados (parte A; T81)
+
+Instala lo necesario para encenderlos después. **Ningún comando consulta comercios** y, apagados, no
+se crea ningún trabajo para ellos.
+
+**1. Imagen y esquema.** Se sigue §1.5. Se migra antes de reiniciar:
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
+```
+
+**2. Reiniciar** `oip-web`, `oip-ingesta` y `oip-avisos`, y comprobar que los tres quedan `active`.
+**Los tres antes del paso 3**: la imagen anterior no sabe leer `source: serpapi`.
+
+**3. Cargar la configuración** `2026-12-23.2` con `oip config cargar --conservar-tablero` (§1.19). En
+Configuración › Búsqueda automática aparecen Target y Walmart con "Se usa cuando el comercio esté
+encendido"; en Inicio siguen solo las consultas de Home Depot.
+
+**4. Vuelta atrás.** Primero se vuelve a cargar la configuración anterior y después la imagen (§1.10).
+La migración puede quedarse; bajarla borra lo descubierto de los otros comercios.
+
+**5. Encender uno (G5 de Jesús).** Antes, las muestras reales del Worker (`docs/runbook/otros-comercios.md`
+de `oip-worker`). Después: plan de SerpApi que alcance, `[serpapi] diario` y `mensual` en el Worker, y
+un PR aquí con `active: true`, `terms_reviewed_on` y `access_mode: api` del comercio.
 
 ## 2. Trampas conocidas
 
