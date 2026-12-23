@@ -2459,6 +2459,11 @@ a.renglon:hover > .i-derecha {
 }
 
 .tarjeta > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-height: 1.5rem;
   margin-bottom: 1rem;
 }
 
