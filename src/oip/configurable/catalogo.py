@@ -9,9 +9,12 @@ decisión. El esquema (``oip.configuracion``) valida siempre al final.
 comercios y las tiendas salen de ella. Una sección cuya parte no está en el esquema (por ejemplo,
 los viajes en el "1") no aparece.
 
-Un parámetro que no está aquí **no se cambia desde el tablero**. Fuera a propósito:
-``retailers`` completo (``active``, ``access_mode``, ``terms_reviewed_on``, ``robots_exception``,
-``stealth``: G5 de Jesús, DEC-195), ``acquisition.phase``, ``authorized_host``, ``rate``, ``block``,
+De cada comercio **preparado** (``esta_preparado``) se cambian ``active`` y ``terms_reviewed_on``:
+encenderlo es el G5 de Jesús, hecho en pantalla con su sesión (DEC-367).
+
+Un parámetro que no está aquí **no se cambia desde el tablero**. Fuera a propósito: lo demás de
+``retailers`` (``access_mode``, que se ajusta solo al encender, ``domains``, ``robots_exception`` y
+``stealth``: G5, DEC-195), ``acquisition.phase``, ``authorized_host``, ``rate``, ``block``,
 ``phase1``, ``cache_hours`` y ``retry_minutes`` (RN-010), ``alerts.telegram`` (DEC-211),
 ``general.timezone``, ``currency`` y ``rn_versions``. ``protegidos`` explica en pantalla los de la
 consulta. También quedan en el archivo los que describen cómo cobra Amazon o qué dominio es de quién
@@ -57,6 +60,7 @@ __all__ = [
     "Tabla",
     "Tipo",
     "clave_de",
+    "esta_preparado",
     "protegidos",
     "secciones",
     "valor_en",
@@ -179,7 +183,8 @@ _CONVIENE, _QUEDA, _VIAJES_Y_AVISOS, _BUSCA = TEMAS
 class Seccion:
     """Una pantalla de Configuración. ``destacados`` son los valores de su tarjeta en el índice
     (``(rótulo, ruta)``) y ``tema``, el grupo de tarjetas donde sale; ``afecta`` dice qué usa sus
-    valores: ``evaluacion``, ``avisos``, ``viajes``, ``busqueda`` o ``clientes``."""
+    valores: ``evaluacion``, ``avisos``, ``viajes``, ``busqueda`` o ``clientes``. Con ``regresa`` en
+    falso, volver a otra versión no toca sus valores."""
 
     slug: str
     titulo: str
@@ -189,6 +194,7 @@ class Seccion:
     afecta: str
     grupos: tuple[Grupo, ...]
     destacados: tuple[tuple[str, str], ...]
+    regresa: bool = True
 
     def campos(self) -> Iterator[Campo]:
         """Todos los campos de la sección, en orden, también los de sus tablas y renglones."""
@@ -1665,6 +1671,78 @@ def _avisos(c: Configuracion) -> Seccion:
     )
 
 
+# --- Comercios -------------------------------------------------------------------------------
+
+
+def esta_preparado(c: Configuracion, codigo: str) -> bool:
+    """Si OIP ya sabe leer ese comercio por un servicio externo: SerpApi o, para la ficha de
+    Amazon, Keepa. Solo uno preparado se puede encender desde el tablero (DEC-367)."""
+    if c.acquisition is None:
+        return False
+    if c.retailers[codigo].amazon_listing:
+        return c.acquisition.amazon.source is not None
+    return codigo in (c.acquisition.tracking.sources or {})
+
+
+def _que_gasta(c: Configuracion, a: Adquisicion, codigo: str) -> str:
+    if c.retailers[codigo].amazon_listing:
+        return "Lee la ficha con Keepa: necesita un plan pagado y su llave en tu PC."
+    fuente = (a.tracking.sources or {}).get(codigo)
+    if fuente is None:
+        return "Todavía no está preparado: si lo apagas, aquí ya no se puede encender."
+    return f"Lee los precios con SerpApi: hasta {fuente.daily_cap} consultas al día."
+
+
+def _comercios(c: Configuracion, a: Adquisicion) -> Seccion:
+    visibles = [k for k, r in c.retailers.items() if esta_preparado(c, k) or r.active]
+    grupos = [
+        Grupo(
+            textos.comercio(codigo),
+            "",
+            (
+                Campo(
+                    ("retailers", codigo, "active"),
+                    "Encendido",
+                    Tipo.SI_NO,
+                    _que_gasta(c, a, codigo),
+                    contexto=textos.comercio(codigo),
+                ),
+                Campo(
+                    ("retailers", codigo, "terms_reviewed_on"),
+                    "Fecha en que revisaste sus términos",
+                    Tipo.FECHA,
+                    "Lee sus términos de uso antes de encenderlo. Sin esta fecha no se enciende.",
+                    opcional=True,
+                    contexto=textos.comercio(codigo),
+                ),
+            ),
+            "RN-010",
+        )
+        for codigo in visibles
+    ]
+    faltan = [textos.comercio(k) for k in c.retailers if k not in visibles]
+    if faltan:
+        grupos.append(
+            Grupo(
+                "Todavía no están listos",
+                f"{', '.join(faltan)}. Falta conectar de dónde se leen sus precios.",
+                (),
+                "RN-010",
+            )
+        )
+    return Seccion(
+        "comercios",
+        "Comercios",
+        "En qué comercios busca OIP. Al encender uno empieza a gastar consultas.",
+        "buscar",
+        _BUSCA,
+        "busqueda",
+        tuple(grupos),
+        tuple((f"{textos.comercio(k)} encendido", f"retailers.{k}.active") for k in visibles[:3]),
+        regresa=False,
+    )
+
+
 # --- 10. Búsqueda automática -----------------------------------------------------------------
 
 
@@ -2051,6 +2129,8 @@ def secciones(configuracion: Configuracion) -> tuple[Seccion, ...]:
     if c.alerts is not None:
         lista.append(_avisos(c))
     if c.acquisition is not None:
+        if any(esta_preparado(c, k) for k in c.retailers):
+            lista.append(_comercios(c, c.acquisition))
         lista.append(_busqueda(c, c.acquisition))
     if c.client_search is not None:
         lista.append(_clientes(c.client_search))
@@ -2064,16 +2144,8 @@ def protegidos(configuracion: Configuracion) -> tuple[Protegido, ...]:
     a = configuracion.acquisition
     if a is None:
         return ()
-    encendidos = [
-        textos.comercio(codigo) for codigo, r in configuracion.retailers.items() if r.active
-    ]
-    apagados = [
-        textos.comercio(codigo) for codigo, r in configuracion.retailers.items() if not r.active
-    ]
     desde, hasta = a.rate.delay_s
     return (
-        Protegido("Comercios encendidos", ", ".join(encendidos) or "Ninguno"),
-        Protegido("Comercios apagados", ", ".join(apagados) or "Ninguno"),
         Protegido("Ritmo", f"{a.rate.per_minute} por minuto, con pausas de {desde} a {hasta} s"),
         Protegido(
             "Si un comercio bloquea",

@@ -606,6 +606,29 @@ def _ajustar(datos: dict[str, Any]) -> None:
     pesos = valor_en(datos, ("shipping", "weight_bands"))
     if pesos:
         datos["shipping"]["quote_above_kg"] = pesos[-1]["max_kg"]
+    externos = valor_en(datos, ("acquisition", "tracking", "sources")) or {}
+    keepa = valor_en(datos, ("acquisition", "amazon", "source")) is not None
+    for codigo, comercio in datos["retailers"].items():
+        if "active" not in comercio:
+            continue  # esquemas "1" y "2"
+        # Encendido y con servicio externo, nunca se consulta directo con la IP de casa (DEC-355).
+        if comercio["active"] and (keepa if comercio["amazon_listing"] else codigo in externos):
+            comercio["access_mode"] = "api"
+        comercio.setdefault("terms_reviewed_on", None)  # siempre va escrita, aunque no haya
+
+
+def _sin_terminos(
+    seccion: Seccion, datos: Mapping[str, Any], hoy: date | None
+) -> Iterator[tuple[str, str]]:
+    """Un comercio encendido necesita la fecha en que se revisaron sus términos (RN-010 §4.4)."""
+    for campo in seccion.campos():
+        if campo.ruta[0] != "retailers" or campo.ruta[-1] != "terms_reviewed_on":
+            continue
+        fecha = valor_en(datos, campo.ruta)
+        if fecha is not None and hoy is not None and fecha > hoy:
+            yield campo.clave, "Esa fecha todavía no llega."
+        elif fecha is None and valor_en(datos, (*campo.ruta[:-1], "active")):
+            yield campo.clave, "Falta la fecha en que revisaste sus términos para encenderlo."
 
 
 # --- Editar ----------------------------------------------------------------------------------
@@ -627,10 +650,17 @@ def _del_esquema(
 
 
 def editar(
-    seccion: Seccion, base: Configuracion, formulario: Formulario, version: str, origen: str
+    seccion: Seccion,
+    base: Configuracion,
+    formulario: Formulario,
+    version: str,
+    origen: str,
+    *,
+    hoy: date | None = None,
 ) -> Edicion:
     """La configuración ``base`` con lo escrito en ``seccion``, con su ``version`` nueva. Un campo
-    que no vino en el formulario se queda como está."""
+    que no vino en el formulario se queda como está. ``hoy`` (la fecha de Jesús) es el límite de
+    lo que ya tuvo que pasar."""
     datos = copy.deepcopy(datos_de_configuracion(base))
     errores: dict[str, str] = {}
     quitados = {
@@ -659,6 +689,8 @@ def editar(
     _ajustar(datos)
     if not errores:
         for clave, mensaje in _incoherencias(datos, {f.clave: f for f in campos}, cambiados):
+            errores.setdefault(clave, mensaje)
+        for clave, mensaje in _sin_terminos(seccion, datos, hoy):
             errores.setdefault(clave, mensaje)
     if errores:
         return Edicion(formulario, errores)
@@ -698,12 +730,13 @@ def con_los_valores_de(
 ) -> ConfiguracionVersionada:
     """La configuración ``actual`` con los valores del catálogo que tenía ``anterior``.
 
-    Lo que no se cambia desde el tablero se queda como está: volver a una versión vieja nunca
-    apaga un comercio ni cambia cómo se consulta (RN-010; G5, DEC-195). Un parámetro que la
+    Lo que no se cambia desde el tablero se queda como está, y también los comercios: volver a una
+    versión vieja nunca enciende ni apaga uno ni cambia cómo se consulta (RN-010; DEC-367). Eso
+    siempre es un interruptor que se movió a propósito. Un parámetro que la
     versión vieja no tenía también se queda. ``ErrorConfiguracion`` si el conjunto no es válido."""
     datos = copy.deepcopy(datos_de_configuracion(actual))
     viejos = datos_de_configuracion(anterior)
-    for seccion in secciones(actual):
+    for seccion in filter(lambda s: s.regresa, secciones(actual)):
         colecciones = [c.ruta for c in seccion.colecciones()]
         sueltos = [
             campo

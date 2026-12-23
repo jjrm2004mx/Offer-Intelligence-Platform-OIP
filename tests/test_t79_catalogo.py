@@ -45,7 +45,6 @@ SERVICIO = ("homedepot", "target", "walmart")
 FUERA = (
     "version",
     "schemaVersion",
-    "retailers.",  # G5 de Jesús (DEC-195) y cómo se consulta cada comercio (RN-010)
     "acquisition.phase",
     "acquisition.authorized_host",
     "acquisition.rate.",
@@ -66,6 +65,10 @@ FUERA = (
     "shipping.quotes",
     "private_sellers.platforms.",
 )
+#: De un comercio solo se cambia si está encendido y cuándo se revisaron sus términos (DEC-367); y
+#: solo si está preparado. Lo demás es de cómo se consulta (RN-010).
+DE_UN_COMERCIO = re.compile(r"retailers\.[\w-]+\.\w+(\..+)?")
+SI_SE_CAMBIA = re.compile(r"retailers\.[\w-]+\.(active|terms_reviewed_on)")
 #: En cada categoría: cómo cobra Amazon y de dónde salió su tasa de devoluciones.
 FUERA_POR_CATEGORIA = re.compile(
     r"categories\.\w+\.(commission\.(type|min_per_unit|tiers\.\d+\.up_to)"
@@ -95,7 +98,7 @@ def _hojas(valor, ruta=()):
 # --- Qué trae --------------------------------------------------------------------------------
 
 
-def test_las_secciones_son_doce_y_estan_agrupadas_por_tema():
+def test_las_secciones_son_trece_y_estan_agrupadas_por_tema():
     lista = secciones(CONFIGURACIONES["produccion"])
     assert [s.titulo for s in lista] == [
         "Qué comprar",
@@ -107,6 +110,7 @@ def test_las_secciones_son_doce_y_estan_agrupadas_por_tema():
         "Viajes",
         "Tiendas",
         "Avisos",
+        "Comercios",
         "Búsqueda automática",
         "Búsquedas de clientes",
         "Marcas y productos",
@@ -148,6 +152,7 @@ def test_todo_parametro_esta_en_una_pantalla_o_fuera_a_proposito(nombre):
         if hoja not in en_pantalla
         and not hoja.startswith(FUERA)
         and not FUERA_POR_CATEGORIA.fullmatch(hoja)
+        and not DE_UN_COMERCIO.fullmatch(hoja)
     }
     assert sueltos == set()
 
@@ -157,6 +162,8 @@ def test_ningun_campo_cambia_como_se_consulta_un_comercio():
         for seccion in secciones(configuracion):
             for campo in seccion.campos():
                 assert not campo.clave.startswith(FUERA), campo.clave
+                if DE_UN_COMERCIO.fullmatch(campo.clave):
+                    assert SI_SE_CAMBIA.fullmatch(campo.clave), campo.clave
 
 
 def test_con_el_esquema_1_solo_salen_las_secciones_que_tiene():
@@ -223,7 +230,6 @@ def test_las_reglas_que_cita_cada_grupo_existen():
 def test_lo_protegido_se_explica_sin_datos_privados():
     configuracion = CONFIGURACIONES["produccion"]
     vistos = {p.etiqueta: p.valor for p in protegidos(configuracion)}
-    assert vistos["Comercios encendidos"] == "Home Depot"
     assert vistos["Ritmo"] == "6 por minuto, con pausas de 10 a 15 s"
     texto = " ".join((*vistos, *vistos.values()))
     assert str(configuracion.alerts.telegram.chat_id) not in texto

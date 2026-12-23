@@ -14,7 +14,7 @@ import unicodedata
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -263,9 +263,11 @@ class Configurador:
     # --- Proponer y medir -----------------------------------------------------------------
 
     @staticmethod
-    def _nombre(activa: VersionConfiguracion, ahora: datetime) -> str:
-        zona = ZoneInfo(activa.configuracion.contenido.general.timezone)
-        return nombre_de_version(ahora.astimezone(zona).date(), activa.id)
+    def _hoy(activa: VersionConfiguracion, ahora: datetime) -> date:
+        return ahora.astimezone(ZoneInfo(activa.configuracion.contenido.general.timezone)).date()
+
+    def _nombre(self, activa: VersionConfiguracion, ahora: datetime) -> str:
+        return nombre_de_version(self._hoy(activa, ahora), activa.id)
 
     def proponer(self, slug: str, vista: int, formulario: Formulario, ahora: datetime) -> Propuesta:
         """Lee lo escrito en una sección. ``vista`` es la versión con la que se pintó la página."""
@@ -279,7 +281,12 @@ class Configurador:
                 self.seccion(anterior, slug), anterior.configuracion.contenido, formulario
             )
         edicion = editar(
-            seccion, contenido, formulario, self._nombre(activa, ahora), ORIGEN_TABLERO
+            seccion,
+            contenido,
+            formulario,
+            self._nombre(activa, ahora),
+            ORIGEN_TABLERO,
+            hoy=self._hoy(activa, ahora),
         )
         nueva = edicion.configuracion
         cambios = () if nueva is None else comparar(contenido, nueva.contenido)

@@ -311,7 +311,7 @@ El tablero de T36 a T48 enseñaba los datos; este paso lo convierte en la herram
 | CMP-85 | `oip/web/vistas/inicio.py`, `oip/web/vistas/_motivos.py` | Pantalla Inicio (`/`): junta lo que ya muestran las demás, con lo más urgente primero. Por qué no conviene una oferta, en palabras: también en Oportunidades y en el Detalle | Calcular montos o reglas |
 | CMP-86 | `oip/web/barras.py` | Geometría de la cascada de la ganancia, la del viaje y la escalera de precios, a partir de cifras guardadas | HTML; montos nuevos |
 | CMP-87 | `oip/lectura/requisitos.py` | "Qué pide cada nivel": los mínimos de la configuración **con la que se evaluó** y si la oferta los cumple, con la comparación del motor. A una sin historial suficiente, cuántos precios de días anteriores lleva de los que se piden | Volver a asignar el nivel |
-| CMP-88 | `oip/configurable/catalogo.py` | Qué parámetros se cambian desde el tablero: nombre, qué cambia si se mueve, unidad y límites, en 12 secciones | Guardar; HTML |
+| CMP-88 | `oip/configurable/catalogo.py` | Qué parámetros se cambian desde el tablero: nombre, qué cambia si se mueve, unidad y límites, en 13 secciones (12 hasta T83) | Guardar; HTML |
 | CMP-89 | `oip/configurable/edicion.py` | Del formulario a una `ConfiguracionVersionada`: valida cada campo, los niveles en orden y el esquema del archivo | Repetir lo escrito en un error |
 | CMP-90 | `oip/configurable/cambios.py` | Qué cambió entre dos versiones, en palabras | Mostrar el chat de Telegram o el equipo autorizado (DEC-211) |
 | CMP-91 | `oip/configurable/impacto.py` | Vuelve a calcular las vigentes sin guardar nada y cuenta cuántas suben, bajan y llegarían como aviso. Hasta 3 s; si no alcanza, dice cuántas revisó | Guardar evaluaciones |
@@ -370,7 +370,7 @@ sequenceDiagram
 - **Los avisos no se repiten:** una oferta ya avisada solo vuelve a avisar si sube de nivel.
 - **Lo guardado se sigue leyendo (DEC-363):** cada evaluación y cada versión llevan la configuración como era ese día. Un parámetro opcional que se agregó después falta en ellas y se lee como no escrito; al volver a una versión vieja, ese parámetro se queda como está. Una que de verdad no se pueda leer se cuenta aparte y no detiene a las demás.
 - **Qué recalcula:** todo lo que entra en la evaluación. No recalculan la búsqueda (`acquisition`), los avisos (`alerts`), las búsquedas de clientes (`client_search`), los viajes (`trips`) ni las tiendas, salvo su tope de piezas.
-- **Qué no se cambia aquí:** qué comercios se consultan y cómo (G5), la fase, el equipo autorizado, el ritmo y los bloqueos del Worker, el chat y los reintentos de Telegram, la zona horaria, la moneda y las versiones de las RN.
+- **Qué no se cambia aquí:** cómo se consulta un comercio (G5; encender y apagar los preparados sí, §18), la fase, el equipo autorizado, el ritmo y los bloqueos del Worker, el chat y los reintentos de Telegram, la zona horaria, la moneda y las versiones de las RN.
 
 **Lectura (precisa CTR-08 y CTR-11).** `titulo` y `categoria` en las filas y los detalles, también en el JSON de la API; `id_producto` y `datos_de` en el detalle; `producto`, `nivel` y `motivo_principal` en las evaluaciones de una carga; `Resumen.por_nivel`; y, en el puerto, `hoy(al) -> Hoy`, que usa solo Inicio, y `no_convienen(al) -> NoConvienen`, de Inicio y Oportunidades: cuántas da `FiltroEvaluaciones.no_convienen()` y cuántas tienen cada motivo (las dos, sin ruta en la API). La batería de contrato lo prueba en los dos adaptadores.
 
@@ -379,6 +379,20 @@ sequenceDiagram
 **Seguridad (precisa §16).** Lo que se agrega es escribir configuración, y va acotado en cuatro capas: sesión de usuario (un token solo lee), mismo `Origin` y cookie `SameSite=Strict`, un rol que solo inserta en dos tablas y la validación completa del esquema en el servidor. La autoría sale de la sesión, nunca del formulario. Las secciones no enseñan secretos, el chat de Telegram ni el equipo autorizado, tampoco en el historial.
 
 **Pruebas:** `tests/test_t79_*.py` (catálogo, edición, cambios e impacto, repositorio en los dos adaptadores, servicio, servicios sin reiniciar y avisos, migración y permisos, pantallas de Configuración, Inicio, lectura, contraste de los colores y lo guardado con cada forma que ha tenido la configuración), más las de pantalla ya existentes con el HTML nuevo.
+
+### 18. Encender y apagar comercios (T83; DEC-367)
+
+Sección nueva **Comercios** del catálogo (CMP-88), en el tema "Qué se busca". No hay contrato, tabla ni rol nuevos: guarda por el mismo camino de §17 (CTR-36, `oip_config`).
+
+| Pieza | Comportamiento |
+|---|---|
+| `catalogo.esta_preparado` | Un comercio está preparado si tiene `tracking.sources` o, para la ficha de Amazon, `amazon.source`. Solo esos llevan `active` y `terms_reviewed_on` |
+| `edicion.editar(hoy=…)` | Encendido sin fecha de términos, o con una fecha futura: error en su campo. `_ajustar` pone `access_mode: api` a todo comercio encendido con servicio externo |
+| `Seccion.regresa` | En falso para Comercios: `con_los_valores_de` no toca sus valores y la pantalla no ofrece "Deshacer" |
+| `impacto.mueve_la_evaluacion` | `active`, `access_mode` y `terms_reviewed_on` no recalculan ofertas; `chain` sí |
+| Vista previa | Qué se enciende o se apaga, y las consultas de SerpApi al día (suma de `daily_cap` de los encendidos) y al mes, contra las 250 del plan gratis |
+
+El planificador lee la configuración activa en cada vuelta (§17): apagado, no crea ni entrega trabajos de ese comercio; lo ya descubierto se queda.
 
 ## Risks / Trade-offs
 

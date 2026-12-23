@@ -219,13 +219,13 @@ def test_configuracion_esta_en_el_menu(sitio):
 # --- El índice -------------------------------------------------------------------------------
 
 
-def test_el_indice_ensena_las_doce_secciones_con_sus_valores(sitio):
+def test_el_indice_ensena_las_secciones_con_sus_valores(sitio):
     pagina = sitio.abrir("/configuracion")
     for slug in SLUGS:
         assert f'href="/configuracion/{slug}"' in pagina
     texto = _llano(pagina)
     assert "Se cargó desde un archivo" in texto
-    assert "Comercios encendidos Ninguno" in texto  # lo que no se cambia aquí
+    assert "Tope diario por comercio" in texto  # lo que no se cambia aquí
     assert "Qué comprar" in texto and "Descuentos y precios" in texto
 
 

@@ -59,6 +59,7 @@ from oip.configurable.servicio import (
     VersionDesconocida,
 )
 from oip.configuracion import Configuracion, datos_de_configuracion
+from oip.lectura import textos
 from oip.lectura.formato import Codigo, Momento, Monto
 from oip.persistencia.configurable import MAX_NOTA, BaseCambiada, NoSePuedeGuardar, TipoCambio
 from oip.persistencia.configurable import Cambio as CambioGuardado
@@ -355,6 +356,48 @@ _CUANDO = (
 )
 
 
+#: Lo que trae al mes el plan gratis de SerpApi.
+_GRATIS_AL_MES = 250
+_DIAS_DEL_MES = 30
+
+
+def _consultas_de_serpapi(c: Configuracion) -> int:
+    """Lo más que pediría al día con lo que está encendido."""
+    fuentes = (c.acquisition.tracking.sources if c.acquisition is not None else None) or {}
+    return sum(f.daily_cap for codigo, f in fuentes.items() if c.retailers[codigo].active)
+
+
+def _frases_de_comercios(antes: Configuracion, despues: Configuracion) -> list[str]:
+    """Qué empieza, qué se detiene y cuánto gasta encender o apagar un comercio."""
+    frases: list[str] = []
+    for codigo, r in despues.retailers.items():
+        if bool(antes.retailers[codigo].active) == bool(r.active):
+            continue
+        nombre = textos.comercio(codigo)
+        frases.append(
+            f"{nombre} se enciende: empieza a consultarse en un par de minutos."
+            if r.active
+            else f"{nombre} se apaga: ya no se consulta. Lo que encontró se queda."
+        )
+        if r.active and r.amazon_listing:
+            frases.append("Sin el plan de Keepa y su llave en tu PC, sus lecturas van a fallar.")
+    hoy, nuevas = _consultas_de_serpapi(antes), _consultas_de_serpapi(despues)
+    if nuevas > hoy:
+        al_mes = nuevas * _DIAS_DEL_MES
+        frases.append(
+            f"SerpApi: de {hoy:,} a {nuevas:,} consultas al día como máximo, unas {al_mes:,} al "
+            "mes."
+            + (
+                f" El plan gratis trae {_GRATIS_AL_MES}, y tu PC se detiene al llegar a su tope."
+                if al_mes > _GRATIS_AL_MES
+                else ""
+            )
+        )
+    elif nuevas < hoy:
+        frases.append(f"SerpApi: de {hoy:,} a {nuevas:,} consultas al día como máximo.")
+    return frases
+
+
 def _frases_de_lo_demas(
     solicitud: Request, cambios: Sequence[Cambio], antes: Configuracion, despues: Configuracion
 ) -> list[str]:
@@ -369,7 +412,7 @@ def _frases_de_lo_demas(
             if descubiertos
             else "Aplica a lo que se descubra desde que guardes."
         )
-    return frases
+    return frases + _frases_de_comercios(antes, despues)
 
 
 def _efecto(solicitud: Request, activa: VersionConfiguracion, nueva: Any, cambios: Any) -> Efecto:
@@ -692,10 +735,13 @@ def _lo_guardado(solicitud: Request, activa: VersionConfiguracion, numero: str |
     cambio = config.ultimo_cambio(_ahora(solicitud))
     if cambio is None:
         return None
+    cambios = config.cambios_de(_ahora(solicitud))
     return {
         "cambio": cambio,
-        "cambios": config.cambios_de(_ahora(solicitud)),
+        "cambios": cambios,
         "regreso": cambio.tipo is TipoCambio.REGRESO,
+        # Volver no mueve los comercios (DEC-367): se deshace con su interruptor.
+        "se_deshace": any(not c.clave.startswith("retailers.") for c in cambios),
     }
 
 
