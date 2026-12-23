@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Protocol
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -40,6 +40,7 @@ from starlette.exceptions import HTTPException as ErrorHttp
 
 from oip.web.ajustes import AjustesWeb
 from oip.web.hoja_de_estilos import HOJA_DE_ESTILOS
+from oip.web.navegador import campos_de, quiere_html, tema_de
 
 __all__ = [
     "Acceso",
@@ -56,6 +57,7 @@ SECRETO_USUARIOS = "oip_web_usuarios"
 SECRETO_TOKENS = "oip_api_tokens"
 COOKIE = "oip_sesion"
 MENSAJE_INVALIDO = "Usuario o contraseña incorrectos"
+MENSAJE_BLOQUEADO = "Demasiados intentos. Espera unos minutos y vuelve a probar."
 
 _LOG = logging.getLogger("oip.acceso")
 _N, _R, _P = 2**15, 8, 1
@@ -63,7 +65,6 @@ _MAXMEM = 2**27
 _LARGO_HASH, _LARGO_SAL = 32, 16
 _NOMBRE = re.compile(r"[A-Za-z0-9._-]{1,64}")
 _HEX_SHA256 = re.compile(r"[0-9a-f]{64}")
-_MAX_CUERPO = 8192
 _RUTA_ENTRAR = "/entrar"
 _PREFIJO_API = "/api/"
 _PLANTILLAS = Path(__file__).parent / "plantillas"
@@ -283,6 +284,12 @@ class Acceso:
             return None
         return sesion
 
+    def usuario_de(self, solicitud: Request) -> str | None:
+        """El usuario de la sesión vigente; ``None`` sin sesión, también con un token ``Bearer``:
+        un token lee, no cambia la configuración (DEC-361). No registra nada."""
+        sesion = self._sesion_de(solicitud)
+        return None if sesion is None else sesion.usuario
+
     def permite(self, solicitud: Request) -> bool:
         """``True`` con un token ``Bearer`` o una sesión válidos; si no, registra y da ``False``."""
         autorizacion = solicitud.headers.get("authorization")
@@ -388,6 +395,9 @@ async def exigir_acceso(solicitud: Request) -> None:
         return
     if solicitud.url.path.startswith(_PREFIJO_API):
         raise ErrorHttp(401, headers={"WWW-Authenticate": "Bearer"})
+    if solicitud.headers.get("hx-request") == "true":
+        # Con un 303, HTMX metería la pantalla de entrar dentro de la lista que pidió.
+        raise ErrorHttp(401, headers={"HX-Redirect": _RUTA_ENTRAR})
     raise ErrorHttp(303, headers={"Location": _RUTA_ENTRAR})
 
 
@@ -397,28 +407,16 @@ _ENTORNO = Environment(
 _ENTORNO.globals["hoja_de_estilos"] = HOJA_DE_ESTILOS
 
 
-def _formulario(mensaje: str | None, estado: int = 200) -> HTMLResponse:
-    html = _ENTORNO.get_template("entrar.html").render(mensaje=mensaje)
+def _formulario(solicitud: Request, mensaje: str | None, estado: int = 200) -> HTMLResponse:
+    html = _ENTORNO.get_template("entrar.html").render(mensaje=mensaje, tema=tema_de(solicitud))
     return HTMLResponse(html, status_code=estado)
-
-
-async def _campos(solicitud: Request) -> dict[str, list[str]]:
-    tipo = solicitud.headers.get("content-type", "").split(";")[0].strip().lower()
-    if tipo != "application/x-www-form-urlencoded":
-        raise ErrorHttp(400)
-    cuerpo = b""
-    async for trozo in solicitud.stream():
-        cuerpo += trozo
-        if len(cuerpo) > _MAX_CUERPO:
-            raise ErrorHttp(400)
-    return parse_qs(cuerpo.decode("utf-8", errors="replace"), keep_blank_values=True)
 
 
 def montar_rutas_de_acceso(app: FastAPI) -> None:
 
     @app.get(_RUTA_ENTRAR, include_in_schema=False)
-    async def ver_entrar() -> Response:
-        return _formulario(None)
+    async def ver_entrar(solicitud: Request) -> Response:
+        return _formulario(solicitud, None)
 
     @app.post(_RUTA_ENTRAR, include_in_schema=False)
     async def enviar_entrar(solicitud: Request) -> Response:
@@ -429,16 +427,18 @@ def montar_rutas_de_acceso(app: FastAPI) -> None:
         origen = origen_de(solicitud)
         if not acceso.apartar_intento(origen):
             acceso.negar(solicitud, "demasiados_intentos")
+            if quiere_html(solicitud):
+                return _formulario(solicitud, MENSAJE_BLOQUEADO, 429)
             raise ErrorHttp(429)
         try:
-            campos = await _campos(solicitud)
+            campos = await campos_de(solicitud)
             usuario = campos.get("usuario", [""])[0]
             contrasena = campos.get("contrasena", [""])[0]
             ident = await acceso.entrar(solicitud, usuario, contrasena)
         finally:
             acceso.soltar_intento(origen)
         if ident is None:
-            return _formulario(MENSAJE_INVALIDO, 401)
+            return _formulario(solicitud, MENSAJE_INVALIDO, 401)
         respuesta = RedirectResponse("/", status_code=303)
         respuesta.set_cookie(
             COOKIE,

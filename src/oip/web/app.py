@@ -21,12 +21,15 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as ErrorHttp
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from oip.configurable.servicio import Configurador
 from oip.lectura.filtros import FiltroInvalido
 from oip.lectura.puerto import DemasiadasFilas
 from oip.web.acceso import exigir_acceso, montar_rutas_de_acceso
 from oip.web.ajustes import AjustesWeb
 from oip.web.api import ErrorApi, detalle_de_filtro, router
+from oip.web.navegador import montar_ruta_del_tema, quiere_html
 from oip.web.vistas import router as router_vistas
+from oip.web.vistas._comun import pagina_de_error
 
 __all__ = ["crear_app"]
 
@@ -48,6 +51,7 @@ _CABECERAS = {
     "x-robots-tag": "noindex",
 }
 _PREFIJO_ESTATICOS = "/estaticos"
+_PREFIJO_API = "/api/"
 _TITULOS = {
     400: "Solicitud no válida",
     401: "No autenticado",
@@ -55,6 +59,13 @@ _TITULOS = {
     404: "No encontrado",
     405: "Método no permitido",
     429: "Demasiados intentos",
+}
+# Lo que dice la pantalla de error a quien entró desde el navegador (DEC-360).
+_DETALLES = {
+    403: "El navegador la mandó desde otro sitio. Abre la pantalla de nuevo e intenta otra vez.",
+    404: "Esa dirección no existe. Revisa el enlace o empieza desde el menú.",
+    405: "Esa dirección no se puede abrir así. Entra desde el menú.",
+    500: "Vuelve a intentar. Si sigue igual, revisa el registro de oip-web.",
 }
 
 
@@ -106,6 +117,21 @@ def _problema(estado: int, titulo: str, detalle: str, ruta: str) -> JSONResponse
     )
 
 
+def _pantalla_de_error(solicitud: Request, estado: int) -> Response | None:
+    """``error.html`` para un navegador con sesión; ``None`` para la API, los estáticos y quien no
+    ha entrado, que reciben el problema en JSON."""
+    ruta = solicitud.url.path
+    if ruta.startswith(_PREFIJO_API) or _es_estatico(ruta) or not quiere_html(solicitud):
+        return None
+    usuario_de = getattr(solicitud.app.state.acceso, "usuario_de", None)
+    if usuario_de is None or usuario_de(solicitud) is None:
+        return None
+    detalle = _DETALLES.get(estado, "No se pudo abrir la pantalla.")
+    respuesta = pagina_de_error(solicitud, estado, detalle)
+    respuesta.headers.update(_cabeceras_de(ruta))
+    return respuesta
+
+
 async def _http(solicitud: Request, error: Exception) -> Response:
     error = cast(ErrorHttp, error)
     if error.status_code == 303:
@@ -113,7 +139,9 @@ async def _http(solicitud: Request, error: Exception) -> Response:
         respuesta: Response = Response(status_code=303, headers=_cabeceras_de(solicitud.url.path))
     else:
         titulo = _TITULOS.get(error.status_code, "Error")
-        respuesta = _problema(error.status_code, titulo, titulo, solicitud.url.path)
+        respuesta = _pantalla_de_error(solicitud, error.status_code) or _problema(
+            error.status_code, titulo, titulo, solicitud.url.path
+        )
     # Conserva las cabeceras que pide la respuesta (WWW-Authenticate, Allow).
     for nombre, valor in (error.headers or {}).items():
         respuesta.headers[nombre] = valor
@@ -142,7 +170,16 @@ async def _demasiadas_filas(solicitud: Request, error: Exception) -> Response:
 
 async def _inesperado(solicitud: Request, error: Exception) -> Response:
     # ServerErrorMiddleware va por fuera del middleware de cabeceras: se ponen aquí.
-    return _problema(500, "Error interno", "No se pudo atender la solicitud.", solicitud.url.path)
+    return _pantalla_de_error(solicitud, 500) or _problema(
+        500, "Error interno", "No se pudo atender la solicitud.", solicitud.url.path
+    )
+
+
+def _con_la_configuracion_activa(solicitud: Request) -> None:
+    """Dependencia global: las pantallas leen con la versión activa de la base (DEC-361)."""
+    al_dia = solicitud.app.state.al_dia
+    if al_dia is not None:
+        al_dia(solicitud.app.state.reloj())
 
 
 def crear_app(
@@ -153,19 +190,23 @@ def crear_app(
     *,
     zona: str | None = None,
     dominio_amazon: str | None = None,
+    configurador: Configurador | None = None,
+    al_dia: Callable[[datetime], object] | None = None,
 ) -> FastAPI:
     """Arma la aplicación. Las dependencias se guardan en ``app.state`` para las rutas.
 
     ``zona`` es la zona horaria de PAR-01: con ella las pantallas leen una fecha sola como el
     inicio o el fin de ese día. ``dominio_amazon`` es el dominio de la ficha de Amazon de PAR-02
     (el comercio con ``amazon_listing``): con él las pantallas arman "Buscar en Amazon" (DEC-357);
-    sin él, esas búsquedas no salen."""
+    sin él, esas búsquedas no salen. ``configurador`` es lo que usan las pantallas de Configuración
+    (DEC-361) y ``al_dia`` revisa, antes de cada solicitud, si la base tiene otra versión activa
+    (``ConfiguracionVigente``)."""
     app = FastAPI(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
         redirect_slashes=False,  # la redirección saldría antes del acceso y con el Host del cliente
-        dependencies=[Depends(exigir_acceso)],
+        dependencies=[Depends(exigir_acceso), Depends(_con_la_configuracion_activa)],
     )
     app.state.consultas = consultas
     app.state.ajustes = ajustes
@@ -173,6 +214,8 @@ def crear_app(
     app.state.reloj = reloj
     app.state.zona = zona
     app.state.dominio_amazon = dominio_amazon
+    app.state.configurador = configurador
+    app.state.al_dia = al_dia
     app.add_middleware(_CabecerasDeSeguridad)
     app.add_exception_handler(ErrorHttp, _http)
     app.add_exception_handler(RequestValidationError, _validacion)
@@ -181,6 +224,7 @@ def crear_app(
     app.add_exception_handler(DemasiadasFilas, _demasiadas_filas)
     app.add_exception_handler(Exception, _inesperado)
     montar_rutas_de_acceso(app)
+    montar_ruta_del_tema(app)
     for ruta in (*router.routes, *router_vistas.routes):
         # Una a una (no ``include_router``): el acceso global llega a cada ruta y la lista de
         # rutas de la app sigue siendo de ``APIRoute``.

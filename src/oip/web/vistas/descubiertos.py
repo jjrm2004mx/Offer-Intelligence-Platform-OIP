@@ -1,13 +1,15 @@
-"""Pantalla Descubiertos (T77, DEC-355; DEC-358): el catálogo de lo que la fuente externa vio en
-las páginas de ofertas, con el descuento anunciado y en qué va su seguimiento.
+"""Pantalla Descubiertos (T77, DEC-355; DEC-358, DEC-360): el catálogo de lo que la fuente externa
+vio en las páginas de ofertas, con el descuento anunciado y en qué va su seguimiento.
 
 La lectura entrega la lista completa (hasta ``MAX_DESCUBIERTOS``, lo último visto primero); aquí
-solo se filtra y se ordena lo que ya viene armado: ningún monto ni porcentaje se calcula. Por
-omisión, lo visto más recientemente va arriba. Cada columna se puede ordenar con su encabezado.
+solo se filtra, se cuenta y se ordena lo que ya viene armado: ningún monto ni porcentaje se
+calcula. Por omisión, lo visto más recientemente va arriba. Las columnas se ordenan con su
+encabezado y los demás datos, desde el menú "Orden".
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -19,20 +21,25 @@ from oip.lectura import textos
 from oip.lectura.filtros import FiltroInvalido
 from oip.lectura.modelos import DescubiertoLeido
 from oip.web.api import _SOLO_AL
+from oip.web.busqueda import buscar
 from oip.web.vistas._comun import (
     _consultas,
+    _elegidos,
     _es_fragmento,
     _Formulario,
+    _grupo_de_chips,
     _pantalla,
     _responder,
     _url,
+    enlace_seguro,
 )
 
 router = APIRouter()
 
 _RUTA = "/descubiertos"
 _SIN_CATEGORIA = "ninguna"
-_FILTROS = ("q", "pagina", "categoria", "comercio", "seguimiento")
+_MULTIPLES = ("categoria", "pagina", "comercio")
+_FILTROS = ("q", *_MULTIPLES, "seguimiento")
 _P_PANTALLA = _SOLO_AL | frozenset({*_FILTROS, "orden"})
 _ORDEN_POR_OMISION = "-visto"
 _VACIO_CON_FILTROS = "Sin descubiertos con estos filtros"
@@ -44,6 +51,8 @@ class _Columna:
     encabezado: str
     valor: Callable[[DescubiertoLeido], Any]
     numerica: bool = False
+    # Si tiene su propia columna; si no, se ordena desde el menú.
+    en_tabla: bool = True
 
 
 def _texto(valor: str | None) -> str | None:
@@ -51,30 +60,31 @@ def _texto(valor: str | None) -> str | None:
 
 
 _COLUMNAS = (
-    _Columna("comercio", "Comercio", lambda d: _texto(d.comercio.texto)),
-    _Columna("pagina", "Página", lambda d: _texto(d.categoria)),
-    _Columna(
-        "categoria",
-        "Categoría",
-        lambda d: None if d.categoria_oip is None else _texto(d.categoria_oip.texto),
-    ),
     _Columna("producto", "Producto", lambda d: _texto(d.nombre)),
-    _Columna(
-        "antes",
-        "Antes",
-        lambda d: None if d.precio_anterior is None else d.precio_anterior.valor,
-        True,
-    ),
-    _Columna("ahora", "Ahora", lambda d: d.precio_actual.valor, True),
+    _Columna("ahora", "Precio", lambda d: d.precio_actual.valor, True),
     _Columna(
         "descuento",
         "Descuento anunciado",
         lambda d: None if d.descuento is None else d.descuento.valor,
         True,
     ),
+    _Columna(
+        "categoria",
+        "Categoría",
+        lambda d: None if d.categoria_oip is None else _texto(d.categoria_oip.texto),
+    ),
     _Columna("seguimiento", "Seguimiento", lambda d: _texto(d.seguimiento.texto)),
-    _Columna("visto", "Última vez", lambda d: d.visto.utc),
-    _Columna("veces", "Veces", lambda d: d.veces, True),
+    _Columna("visto", "Visto", lambda d: d.visto.utc),
+    _Columna("comercio", "Comercio", lambda d: _texto(d.comercio.texto), en_tabla=False),
+    _Columna("pagina", "Página", lambda d: _texto(d.categoria), en_tabla=False),
+    _Columna(
+        "antes",
+        "Precio de antes",
+        lambda d: None if d.precio_anterior is None else d.precio_anterior.valor,
+        True,
+        False,
+    ),
+    _Columna("veces", "Veces visto", lambda d: d.veces, True, False),
 )
 _POR_CLAVE = {c.clave: c for c in _COLUMNAS}
 # Atajos del menú "Orden"; cualquier otra columna se ordena desde su encabezado.
@@ -87,6 +97,16 @@ _ORDENES = (
     ("-veces", "Visto más veces"),
     ("producto", "Producto (A a Z)"),
 )
+# En qué va cada producto, en el orden en que avanza: su pestaña y su texto corto en la lista
+# (DEC-360; el texto completo de ``SEGUIMIENTO_DESCUBIERTO`` va al pasar el cursor).
+_PASOS = (
+    ("CON_OBSERVACION", "Con precio leído", "Con precio leído"),
+    ("EN_SEGUIMIENTO", "En seguimiento", "En seguimiento"),
+    ("PASA_FILTRO", "Por leer", "Por leer"),
+    ("NO_PASA", "No pasan el filtro", "No pasa el filtro"),
+    ("SIN_CATEGORIA", "Sin categoría", "Sin categoría"),
+)
+_CORTO = {codigo: corto for codigo, _, corto in _PASOS}
 
 
 def _leer_orden(crudo: str | None) -> tuple[str, bool]:
@@ -111,34 +131,88 @@ def ordenar(
 
 
 def filtrar(
-    filas: tuple[DescubiertoLeido, ...], elegidos: dict[str, str]
+    filas: tuple[DescubiertoLeido, ...], elegidos: dict[str, frozenset[str]]
 ) -> tuple[DescubiertoLeido, ...]:
-    """Las filas que cumplen todos los filtros elegidos (``q`` busca en nombre, modelo e ID)."""
+    """Las filas que cumplen todos los filtros elegidos, con cualquiera de los valores de cada
+    uno (``q`` busca en nombre, modelo e ID)."""
 
     def cumple(d: DescubiertoLeido) -> bool:
-        q = elegidos.get("q")
-        if q is not None:
-            donde = " ".join(x for x in (d.nombre, d.modelo, d.item_id) if x).casefold()
-            if q.casefold() not in donde:
-                return False
-        if "pagina" in elegidos and d.categoria != elegidos["pagina"]:
-            return False
-        if "categoria" in elegidos:
-            codigo = _SIN_CATEGORIA if d.categoria_oip is None else d.categoria_oip.codigo
-            if codigo != elegidos["categoria"]:
-                return False
-        if "comercio" in elegidos and d.comercio.codigo != elegidos["comercio"]:
-            return False
-        return not ("seguimiento" in elegidos and d.seguimiento.codigo != elegidos["seguimiento"])
+        datos = {
+            "pagina": d.categoria,
+            "categoria": _SIN_CATEGORIA if d.categoria_oip is None else d.categoria_oip.codigo,
+            "comercio": d.comercio.codigo,
+            "seguimiento": d.seguimiento.codigo,
+        }
+        donde = " ".join(x for x in (d.nombre, d.modelo, d.item_id) if x).casefold()
+        return all(
+            any(v.casefold() in donde for v in valores)
+            if nombre == "q"
+            else datos[nombre] in valores
+            for nombre, valores in elegidos.items()
+        )
 
     return tuple(d for d in filas if cumple(d))
 
 
-def _opciones(pares: list[tuple[str, str]], elegido: str | None) -> list[dict[str, Any]]:
+def _opciones(pares: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Las opciones de un filtro: los valores que hay en la lista, de la A a la Z."""
+    return sorted(set(pares), key=lambda p: p[1].casefold())
+
+
+def _pestanas(
+    todas: tuple[DescubiertoLeido, ...],
+    elegidos: dict[str, frozenset[str]],
+    pares: dict[str, list[str]],
+    extra: dict[str, str],
+) -> list[dict[str, Any]]:
+    """Todos y cada paso del seguimiento, con su cuenta bajo los demás filtros."""
+    resto = {k: v for k, v in elegidos.items() if k != "seguimiento"}
+    cuentas = Counter(d.seguimiento.codigo for d in filtrar(todas, resto))
+    base = {k: v for k, v in pares.items() if k != "seguimiento"}
+    elegido = elegidos.get("seguimiento", frozenset())
     return [
-        {"valor": valor, "texto": texto, "elegida": valor == elegido}
-        for valor, texto in sorted(set(pares), key=lambda p: p[1].casefold())
+        {
+            "texto": "Todos",
+            "href": _url(_RUTA, base, **extra),
+            "activa": not elegido,
+            "cuenta": sum(cuentas.values()),
+        },
+        *(
+            {
+                "texto": texto,
+                "href": _url(_RUTA, {**base, "seguimiento": [codigo]}, **extra),
+                "activa": elegido == {codigo},
+                "cuenta": cuentas[codigo],
+            }
+            for codigo, texto, _ in _PASOS
+            if cuentas[codigo] or codigo in elegido
+        ),
     ]
+
+
+def _encabezados(
+    pares: dict[str, list[str]], extra: dict[str, str], clave: str, descendente: bool
+) -> list[dict[str, Any]]:
+    """Las columnas de la tabla con el enlace que las ordena. Primer clic: las cifras y la fecha
+    de mayor a menor; el texto, de la A a la Z."""
+    sin_orden = {k: v for k, v in pares.items() if k != "orden"}
+    titulos = []
+    for c in _COLUMNAS:
+        if not c.en_tabla:
+            continue
+        actual = c.clave == clave
+        baja = not descendente if actual else c.numerica or c.clave == "visto"
+        siguiente = f"-{c.clave}" if baja else c.clave
+        titulos.append(
+            {
+                "clave": c.clave,
+                "encabezado": c.encabezado,
+                "num": c.numerica,
+                "href": _url(_RUTA, sin_orden, **extra, orden=siguiente),
+                "aria_sort": ("descending" if descendente else "ascending") if actual else None,
+            }
+        )
+    return titulos
 
 
 @router.get(_RUTA, include_in_schema=False)
@@ -146,7 +220,7 @@ def _opciones(pares: list[tuple[str, str]], elegido: str | None) -> list[dict[st
 def descubiertos(solicitud: Request) -> Response:
     p = _Formulario(solicitud, _P_PANTALLA)
     al = p.al(solicitud)
-    elegidos = {n: v for n in _FILTROS if (v := p.uno(n)) is not None}
+    elegidos = {n: v for n in _FILTROS if (v := p.varios(n))}
     crudo_orden = p.uno("orden")
     clave, descendente = _leer_orden(crudo_orden)
     orden = f"-{clave}" if descendente else clave
@@ -154,66 +228,77 @@ def descubiertos(solicitud: Request) -> Response:
     todas = _consultas(solicitud).descubiertos(al)
     filas = ordenar(filtrar(todas, elegidos), clave, descendente)
 
-    pares: dict[str, list[str]] = {n: [v] for n, v in elegidos.items()}
+    pares: dict[str, list[str]] = {n: sorted(v) for n, v in elegidos.items()}
+    if crudo_orden is not None:
+        pares["orden"] = [orden]
     al_pedido = p.uno("al")
     extra = {"al": al_pedido} if al_pedido is not None else {}
-    columnas = []
-    for c in _COLUMNAS:
-        actual = c.clave == clave
-        # Primer clic: las cifras y la fecha de mayor a menor; el texto de la A a la Z.
-        if actual:
-            siguiente = c.clave if descendente else f"-{c.clave}"
-        else:
-            siguiente = f"-{c.clave}" if c.numerica or c.clave == "visto" else c.clave
-        columnas.append(
-            {
-                "clave": c.clave,
-                "encabezado": c.encabezado,
-                "href": _url(_RUTA, pares, **extra, orden=siguiente),
-                "aria_sort": ("descending" if descendente else "ascending") if actual else None,
-                "numerica": c.numerica,
-            }
-        )
+    grupos = [
+        _grupo_de_chips(
+            "categoria",
+            "Categoría",
+            _opciones(
+                [
+                    (_SIN_CATEGORIA, "Sin categoría de OIP")
+                    if d.categoria_oip is None
+                    else (d.categoria_oip.codigo, d.categoria_oip.texto)
+                    for d in todas
+                ]
+            ),
+            elegidos.get("categoria", frozenset()),
+        ),
+        _grupo_de_chips(
+            "pagina",
+            "Página",
+            _opciones([(d.categoria, d.categoria) for d in todas]),
+            elegidos.get("pagina", frozenset()),
+        ),
+        _grupo_de_chips(
+            "comercio",
+            "Comercio",
+            _opciones([(d.comercio.codigo, d.comercio.texto) for d in todas]),
+            elegidos.get("comercio", frozenset()),
+        ),
+    ]
     contexto: dict[str, Any] = {
-        "descubiertos": filas,
-        "columnas": columnas,
+        "fragmento": _es_fragmento(solicitud),
+        "filas": [
+            {
+                "d": d,
+                "enlace": enlace_seguro(d.url),
+                "buscar": buscar(None, d.modelo or d.nombre),
+                "en_que_va": _CORTO.get(d.seguimiento.codigo, d.seguimiento.texto),
+                # Ya tiene precio leído: su ficha se encuentra por el modelo.
+                "ficha": _url("/articulos", {"q": [d.modelo]})
+                if d.modelo and d.seguimiento.codigo == "CON_OBSERVACION"
+                else None,
+            }
+            for d in filas
+        ],
+        "titulos_de_tabla": _encabezados(pares, extra, clave, descendente),
+        "pestanas": _pestanas(todas, elegidos, pares, extra),
+        "elegidos": _elegidos(_RUTA, pares, grupos, (("q", "“{}”"),), **extra),
+        "limpiar": _RUTA,
         "cuantos": len(filas),
         "total": len(todas),
         "sin_descubiertos": textos.SIN_DESCUBIERTOS if not todas else _VACIO_CON_FILTROS,
-        "ausente": textos.AUSENTE,
     }
-    if _es_fragmento(solicitud):
+    if contexto["fragmento"]:
         respuesta = _responder(solicitud, "_descubiertos_resultados.html", **contexto)
     else:
         ordenes = list(_ORDENES)
         if orden not in {v for v, _ in ordenes}:
             columna = _POR_CLAVE[clave].encabezado
             ordenes.append((orden, f"{columna} ({'mayor' if descendente else 'menor'} primero)"))
-        activos = len(elegidos.keys() - {"q"})
         respuesta = _responder(
             solicitud,
             "descubiertos.html",
             activa="descubiertos",
             al=al_pedido or "",
-            q=elegidos.get("q", ""),
-            activos=activos,
-            paginas=_opciones([(d.categoria, d.categoria) for d in todas], elegidos.get("pagina")),
-            categorias=_opciones(
-                [
-                    (_SIN_CATEGORIA, "Sin categoría de OIP")
-                    if d.categoria_oip is None
-                    else (d.categoria_oip.codigo, d.categoria_oip.texto)
-                    for d in todas
-                ],
-                elegidos.get("categoria"),
-            ),
-            comercios=_opciones(
-                [(d.comercio.codigo, d.comercio.texto) for d in todas], elegidos.get("comercio")
-            ),
-            seguimientos=_opciones(
-                [(d.seguimiento.codigo, d.seguimiento.texto) for d in todas],
-                elegidos.get("seguimiento"),
-            ),
+            q=p.uno("q") or "",
+            seguimiento=p.uno("seguimiento") or "",
+            # Un filtro de una sola opción no filtra nada: no se pinta.
+            grupos=[g for g in grupos if len(g["opciones"]) > 1],
             ordenes=[{"valor": v, "texto": t, "elegida": v == orden} for v, t in ordenes],
             **contexto,
         )

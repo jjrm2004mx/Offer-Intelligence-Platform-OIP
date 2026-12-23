@@ -1,4 +1,5 @@
-"""Lo que comparten las pantallas del tablero: respuestas, parámetros, insignias y la tabla.
+"""Lo que comparten las pantallas del tablero: respuestas, parámetros, filtros, insignias, iconos
+y encabezados de tabla.
 
 Sin lógica de negocio: los textos y las cifras salen ya formateados de los modelos de lectura; aquí
 no se calcula ningún monto. Las plantillas escapan todo (``autoescape``), no llevan ``script``,
@@ -15,6 +16,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -25,13 +27,12 @@ from fastapi.responses import HTMLResponse, Response
 from jinja2 import Environment, FileSystemLoader
 from starlette.datastructures import QueryParams
 
-from oip.catalogos import CalidadPrecio, Confianza, Motivo, Nivel, Resultado
+from oip.catalogos import CalidadPrecio, Categoria, Confianza, Motivo, Nivel, Resultado
 from oip.lectura import textos
-from oip.lectura.columnas import Columna
-from oip.lectura.columnas import textos as textos_de_fila
 from oip.lectura.filtros import FiltroInvalido, Orden
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
 from oip.web.api import ErrorApi, _Parametros, detalle_de_filtro
+from oip.web.navegador import tema_de
 
 _PLANTILLAS = Path(__file__).parent.parent / "plantillas"
 _ENTORNO = Environment(
@@ -43,8 +44,43 @@ _ENTORNO = Environment(
 )
 
 _SOLO_FECHA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-_TITULOS_ERROR = {400: "Solicitud no válida", 404: "No encontrado"}
+_TITULOS_ERROR = {
+    400: "Solicitud no válida",
+    403: "Solicitud rechazada",
+    404: "No encontrado",
+    405: "No se puede abrir así",
+    500: "Algo falló",
+    503: "Todavía no está listo",
+}
 _MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+_MESES_LARGOS = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
+_DIAS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+# Primer tramo de la ruta -> pantalla del menú que queda marcada en un error.
+_PANTALLA_DE = {
+    "oportunidades": "oportunidades",
+    "evaluaciones": "oportunidades",
+    "articulos": "articulos",
+    "viajes": "viajes",
+    "tiendas": "tiendas",
+    "descubiertos": "descubiertos",
+    "solicitudes": "solicitudes",
+    "revision-manual": "revision_manual",
+    "cargas": "cargas",
+    "configuracion": "configuracion",
+}
 
 _BASE = "ins "
 _NEUTRA, _EXITO, _AVISO, _PELIGRO, _INFO = (
@@ -101,6 +137,27 @@ _CLASES: dict[str, str] = {
     "CON_OPCIONES": _EXITO,
     "SIN_DISPONIBLES": _AVISO,
     "SIN_RESULTADOS": _PELIGRO,
+    # Seguimiento de un descubierto (T77; DEC-360): en qué va antes de poder evaluarse.
+    "CON_OBSERVACION": _EXITO,
+    "EN_SEGUIMIENTO": _INFO,
+    "PASA_FILTRO": _BASE + "nivel-3",
+    "NO_PASA": _NEUTRA,
+    "SIN_CATEGORIA": _NEUTRA,
+}
+
+# Categoría de OIP -> icono de la ficha del producto (``iconos.svg``; DEC-360). Las fotos del
+# comercio no se usan: cargarlas sería consultarlo desde el tablero (DEC-173).
+_ICONO_DE_CATEGORIA = {
+    Categoria.TOOLS.value: "herramientas",
+    Categoria.HOME_LIGHTING.value: "lampara",
+    Categoria.HOME_KITCHEN.value: "cocina",
+    Categoria.ELECTRONICS.value: "electronica",
+    Categoria.VIDEO_GAME_CONSOLES.value: "consola",
+    Categoria.VIDEO_GAMES.value: "disco",
+    Categoria.TOYS.value: "juguete",
+    Categoria.WATCHES.value: "reloj-pulsera",
+    Categoria.JEWELRY.value: "joya",
+    Categoria.BEAUTY.value: "belleza",
 }
 
 
@@ -112,7 +169,7 @@ def _contexto_base(solicitud: Request) -> dict[str, Any]:
         "muestra": textos.AVISO_MUESTRA,
         "desarrollo": textos.AVISO_DESARROLLO,
     }.get(solicitud.app.state.ajustes.aviso)
-    return {"aviso": aviso, "titulos": textos.TITULOS}
+    return {"aviso": aviso, "titulos": textos.TITULOS, "tema": tema_de(solicitud)}
 
 
 def _responder(
@@ -122,10 +179,17 @@ def _responder(
     return HTMLResponse(html, status_code=estado)
 
 
-def _error(solicitud: Request, estado: int, detalle: str) -> HTMLResponse:
-    titulo = _TITULOS_ERROR.get(estado, "Error")
+def pagina_de_error(solicitud: Request, estado: int, detalle: str) -> HTMLResponse:
+    """``error.html`` con el menú: un error nunca deja a la persona sin salida."""
+    tramo = solicitud.url.path.strip("/").partition("/")[0]
     return _responder(
-        solicitud, "error.html", estado, titulo=titulo, detalle=detalle, activa="oportunidades"
+        solicitud,
+        "error.html",
+        estado,
+        estado_http=estado,
+        titulo=_TITULOS_ERROR.get(estado, "Error"),
+        detalle=detalle,
+        activa=_PANTALLA_DE.get(tramo, ""),
     )
 
 
@@ -138,9 +202,9 @@ def _pantalla[**P](vista: Callable[P, Response]) -> Callable[P, Response]:
         try:
             return vista(*args, **kwargs)
         except ErrorApi as error:
-            return _error(solicitud, error.estado, error.detalle)  # type: ignore[arg-type]
+            return pagina_de_error(solicitud, error.estado, error.detalle)  # type: ignore[arg-type]
         except FiltroInvalido as error:
-            return _error(solicitud, 400, detalle_de_filtro(error))  # type: ignore[arg-type]
+            return pagina_de_error(solicitud, 400, detalle_de_filtro(error))  # type: ignore[arg-type]
 
     return envuelta
 
@@ -178,7 +242,8 @@ def _consultas(solicitud: Request) -> Any:
 
 
 def _url(ruta: str, pares: dict[str, list[str]], **extra: str) -> str:
-    return f"{ruta}?{urlencode({**pares, **{k: [v] for k, v in extra.items()}}, doseq=True)}"
+    consulta = urlencode({**pares, **{k: [v] for k, v in extra.items()}}, doseq=True)
+    return f"{ruta}?{consulta}" if consulta else ruta
 
 
 def _fecha_de_formulario(pares: dict[str, list[str]], nombre: str) -> str:
@@ -205,6 +270,62 @@ def _de_enum(enum: Any) -> list[tuple[str, str]]:
     return [(m.value, textos.etiqueta(m)) for m in enum]
 
 
+@dataclass(frozen=True)
+class Elegido:
+    """Un filtro en uso: su texto y la URL de la misma pantalla sin él."""
+
+    texto: str
+    href: str
+
+
+def _sin(pares: dict[str, list[str]], nombre: str, valor: str) -> dict[str, list[str]]:
+    resto = [v for v in pares.get(nombre, []) if v != valor]
+    return {k: (resto if k == nombre else v) for k, v in pares.items() if k != nombre or resto}
+
+
+def _elegidos(
+    ruta: str,
+    pares: dict[str, list[str]],
+    grupos: list[dict[str, Any]],
+    sueltos: tuple[tuple[str, str], ...] = (),
+    **extra: str,
+) -> list[Elegido]:
+    """Los filtros en uso, cada uno con su enlace para quitarlo: las casillas marcadas de
+    ``grupos`` y los ``sueltos`` (``(parámetro, rótulo)``) que vengan en ``pares``."""
+    lista = [
+        Elegido(o["texto"], _url(ruta, _sin(pares, g["parametro"], o["valor"]), **extra))
+        for g in grupos
+        for o in g["opciones"]
+        if o["marcada"] and o["valor"] in pares.get(g["parametro"], [])
+    ]
+    for nombre, rotulo in sueltos:
+        for valor in pares.get(nombre, []):
+            texto = rotulo.format(valor)
+            lista.append(Elegido(texto, _url(ruta, _sin(pares, nombre, valor), **extra)))
+    return lista
+
+
+def _titulos_de(
+    columnas: tuple[tuple[str, str, bool], ...],
+    orden: Orden | None,
+    columna_de_orden: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Los encabezados de una tabla de pantalla. ``columnas`` es ``(clave, encabezado, cifra)``;
+    ``columna_de_orden`` da la columna de una clave de orden que se llama distinto."""
+    clave, descendente = orden.claves[0] if orden is not None else ("", False)
+    ordenada = (columna_de_orden or {}).get(clave, clave)
+    sentido = "descending" if descendente else "ascending"
+    return [
+        {
+            "clave": c,
+            "encabezado": encabezado,
+            "num": num,
+            "aria_sort": sentido if c == ordenada else None,
+        }
+        for c, encabezado, num in columnas
+    ]
+
+
 def _es_fragmento(solicitud: Request) -> bool:
     """HTMX pide la URL con HX-Request al volver atrás sin caché y pone la respuesta en el
     ``<body>``: ahí hace falta la página completa."""
@@ -214,7 +335,7 @@ def _es_fragmento(solicitud: Request) -> bool:
     )
 
 
-# --- Celdas y encabezados de la tabla --------------------------------------------------------
+# --- Textos y clases ------------------------------------------------------------------------
 
 
 def clase_de(codigo: object) -> str:
@@ -224,6 +345,23 @@ def clase_de(codigo: object) -> str:
     if codigo.codigo.startswith("ESTIMADO"):
         return _INFO
     return _CLASES.get(codigo.codigo, "")
+
+
+def icono_de(categoria: object) -> str:
+    """El icono de la categoría de un producto; sin categoría, el de cualquier artículo."""
+    codigo = categoria.codigo if isinstance(categoria, Codigo) else ""
+    return _ICONO_DE_CATEGORIA.get(codigo, "articulos")
+
+
+def avance(porcentaje: Porcentaje) -> str:
+    """El valor de ``<progress max="100">`` de un porcentaje: solo geometría, entre 0 y 100."""
+    return format(min(max(porcentaje.valor, Decimal(0)), Decimal(100)), ".2f")
+
+
+def fecha_larga(instante: datetime, zona: str | None) -> str:
+    """``Miércoles 23 de diciembre`` en la zona de PAR-01."""
+    local = instante.astimezone(ZoneInfo(zona)) if zona else instante
+    return f"{_DIAS[local.weekday()]} {local.day} de {_MESES_LARGOS[local.month - 1]}"
 
 
 def enlace_seguro(enlace: str | None) -> str | None:
@@ -241,114 +379,10 @@ def texto_de(valor: Any) -> str:
         return valor.texto
     if isinstance(valor, bool):
         return "sí" if valor else "no"
+    if isinstance(valor, int):
+        return f"{valor:,}"
     if isinstance(valor, date):
         return f"{valor.day} {_MESES[valor.month - 1]} {valor.year}"
     if isinstance(valor, tuple | list):
         return ", ".join(texto_de(v) for v in valor) or textos.AUSENTE
     return str(valor)
-
-
-@dataclass(frozen=True)
-class _Parte:
-    texto: str
-    clase: str = ""
-    href: str | None = None
-    relativo: str | None = None
-
-
-@dataclass(frozen=True)
-class _Celda:
-    encabezado: str
-    clase: str
-    partes: tuple[_Parte, ...]
-    grupo: bool
-
-
-@dataclass(frozen=True)
-class _Titulo:
-    clave: str
-    encabezado: str
-    subs: tuple[str, ...]
-    aria_sort: str | None
-
-
-@dataclass(frozen=True)
-class _Tabla:
-    titulos: tuple[_Titulo, ...]
-    filas: tuple[tuple[_Celda, ...], ...]
-    siguiente: str | None
-    vacio: str
-    # Solo en pantalla: el enlace seguro de cada fila; `None` si la tabla no lleva la columna.
-    comercio: tuple[str | None, ...] | None = None
-    # Solo en pantalla (DEC-357): el atajo "Buscar" de cada fila, debajo del enlace de la fila.
-    buscar: tuple[str | None, ...] | None = None
-
-
-def _titulos(
-    columnas: tuple[Columna, ...], orden: Orden | None, columna_de_orden: dict[str, str]
-) -> tuple[_Titulo, ...]:
-    clave, descendente = orden.claves[0] if orden is not None else ("", False)
-    ordenada = columna_de_orden.get(clave)
-    sentido = "descending" if descendente else "ascending"
-    return tuple(
-        _Titulo(
-            columna.clave,
-            columna.encabezado,
-            tuple(h.encabezado.removeprefix(columna.encabezado + " ") for h in columna.subcolumnas),
-            sentido if columna.clave == ordenada else None,
-        )
-        for columna in columnas
-    )
-
-
-def _celda(
-    columna: Columna,
-    fila: Any,
-    numericas: frozenset[str],
-    enlace: Callable[[Any], str | None] | None,
-    columna_enlace: str,
-) -> _Celda:
-    partes = []
-    for hoja, texto in zip(columna.hojas(), textos_de_fila((columna,), fila), strict=True):
-        valor = hoja.extraer(fila)  # type: ignore[misc]
-        href = enlace(fila) if enlace is not None and columna.clave == columna_enlace else None
-        if href is not None:
-            partes.append(_Parte(texto, "producto", href))
-        elif isinstance(valor, Momento):
-            partes.append(_Parte(texto, relativo=valor.relativo))
-        else:
-            partes.append(_Parte(texto, clase_de(valor)))
-    clase = "num" if columna.clave in numericas else ""
-    return _Celda(columna.encabezado, clase, tuple(partes), bool(columna.subcolumnas))
-
-
-def _tabla(
-    columnas: tuple[Columna, ...],
-    filas: tuple[Any, ...],
-    orden: Orden | None,
-    vacio: str,
-    siguiente: str | None = None,
-    *,
-    columna_de_orden: dict[str, str],
-    numericas: frozenset[str],
-    enlace: Callable[[Any], str | None] | None = None,
-    columna_enlace: str = "producto",
-    enlace_comercio: Callable[[Any], str | None] | None = None,
-    buscar: Callable[[Any], str | None] | None = None,
-) -> _Tabla:
-    """La tabla de una pantalla. ``columna_de_orden`` da la columna de cada clave de orden (la
-    que lleva ``aria-sort``), ``numericas`` las claves de columna que se alinean como cifras y
-    ``enlace`` el enlace de una fila, que se pone en ``columna_enlace`` (``None``: sin enlace).
-    ``enlace_comercio`` agrega la columna de pantalla "Ver en el comercio" (no es de CTR-10) y
-    ``buscar`` el atajo "Buscar ↗" debajo del enlace de la fila (DEC-357)."""
-    return _Tabla(
-        _titulos(columnas, orden, columna_de_orden),
-        tuple(
-            tuple(_celda(c, fila, numericas, enlace, columna_enlace) for c in columnas)
-            for fila in filas
-        ),
-        siguiente,
-        vacio,
-        None if enlace_comercio is None else tuple(enlace_comercio(fila) for fila in filas),
-        None if buscar is None else tuple(buscar(fila) for fila in filas),
-    )

@@ -13,6 +13,7 @@ import csv
 import dataclasses
 import datetime as dt
 import io
+import re
 from decimal import Decimal
 from importlib import util
 from pathlib import Path
@@ -41,6 +42,7 @@ from oip.persistencia.repositorios import crear_motor
 from oip.web.acceso import Acceso, generar_token, linea_usuario
 from oip.web.ajustes import AjustesWeb
 from oip.web.app import crear_app
+from pantalla import activa
 from test_t42_api import ENTORNO, secretos_en
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -321,13 +323,20 @@ def web(tmp_path):
 @pytest.mark.scenario("D1")
 def test_pantalla_solicitudes_con_menu_lista_y_filtros(web):
     html = web.get("/solicitudes").text
-    assert '<a href="/solicitudes" aria-current="page">Solicitudes</a>' in html
-    assert '<a class="producto" href="/solicitudes/1">1</a>' in html
+    assert activa(html) == "Solicitudes"
+    assert re.findall(r'<a class="producto" href="([^"]+)">([^<]+)</a>', html) == [
+        ("/solicitudes/1", "042100005264")
+    ]
     assert ALIAS in html  # el alias se ve en el tablero (design.md §9)
     assert '<span class="ins ins-exito">Lista</span>' in html
     assert "Walmart · wm-chula-vista" in html and "$299.00" in html
     assert "hace 15 min" in html
-    assert 'name="estado" value="PARCIAL"' in html and 'type="date" name="desde"' in html
+    # Una pestaña por estado que tenga búsquedas, con su cuenta; las fechas, como filtro.
+    assert re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)<span class="cuenta">(\d+)<', html) == [
+        ("/solicitudes", "Todas", "1"),
+        ("/solicitudes?estado=LISTA", "Listas", "1"),
+    ]
+    assert 'type="date" name="desde"' in html
     assert "/api/v1/solicitudes?al=" in html and "formato=csv" in html
     vacia = web.get("/solicitudes?estado=PARCIAL")
     assert "Sin búsquedas con estos filtros" in vacia.text
@@ -348,10 +357,10 @@ def test_pantalla_detalle_con_grupos_sin_opciones_ahorro_y_costos_aparte(web):
     assert html.count('class="recomendada"') == 1 and "Recomendada</span>" in html
     assert "confianza Baja o sin dato" in html
     assert '<span class="data-strong">Home Depot</span>: sin resultado' in html
-    assert 'Ahorro frente a la siguiente</dt><dd class="num">$30.00' in html
+    assert 'Ahorro frente a la siguiente</dt><dd class="num positivo">$30.00' in html
     assert "$55.00" in html and "$9.50" in html and "$64.50" in html
     assert "7.75 %" in html and "$23.17" in html
-    assert '<span class="ins ins-aviso">Media</span>' in html  # confianza (guía §7.3)
+    assert '<span class="ins ins-aviso">Confianza media</span>' in html  # guía §7.3
     assert 'rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>' in html
     assert "hace 45 min" in html
     assert web.get("/solicitudes/99").status_code == 404

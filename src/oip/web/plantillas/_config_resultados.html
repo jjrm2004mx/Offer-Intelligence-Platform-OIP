@@ -1,0 +1,48 @@
+{#- El índice de Configuración: lo que se buscó o las secciones por tema. -#}
+{% from "_macros.html" import icono, vacio %}
+{% if q %}
+{% if hallazgos %}
+<p class="cuantos"><strong>{{ hallazgos | length }}</strong> {{ "valor" if hallazgos | length == 1 else "valores" }}</p>
+<div class="tarjeta">
+<ul class="renglones">
+{% for x in hallazgos %}
+<li><a class="renglon" href="{{ x.href }}">{{ icono(x.h.seccion.icono) }}<span class="renglon-texto"><strong>{{ x.h.campo.nombre }}</strong><span class="data-xs">{{ x.h.seccion.titulo }} · {{ x.h.grupo.titulo }}</span></span><span class="renglon-dato">{{ x.h.valor }}</span></a></li>
+{% endfor %}
+</ul>
+</div>
+{% else %}
+{{ vacio("buscar", "Ningún valor con esas palabras", "Prueba con otra: descuento, envío, comisión, viaje, aviso.", "/configuracion", "Ver todas las secciones") }}
+{% endif %}
+{% else %}
+{% for t in temas %}
+<section class="bloque" aria-labelledby="tema-{{ loop.index }}">
+<h2 id="tema-{{ loop.index }}">{{ t.titulo }}</h2>
+<ul class="secciones">
+{% for x in t.secciones %}
+<li class="tarjeta seccion">
+<div class="seccion-titulo"><span class="prenda">{{ icono(x.s.icono) }}</span><h3><a href="/configuracion/{{ x.s.slug }}">{{ x.s.titulo }}</a></h3></div>
+<p class="body-sm">{{ x.s.resumen }}</p>
+<dl>
+{% for rotulo, valor in x.valores %}<dt>{{ rotulo }}</dt><dd>{{ valor }}</dd>
+{% endfor %}
+</dl>
+</li>
+{% endfor %}
+</ul>
+</section>
+{% endfor %}
+{% if protegidos %}
+<section class="bloque">
+<details class="plegable">
+<summary><h2>Lo que no se cambia aquí</h2></summary>
+<div class="plegable-cuerpo">
+<p class="body-sm">Cuida que OIP consulte los comercios de forma responsable (RN-010). Solo cambia en el archivo, con un PR que tú apruebas.</p>
+<dl class="datos">
+{% for x in protegidos %}<dt>{{ x.etiqueta }}</dt><dd>{{ x.valor }}</dd>
+{% endfor %}
+</dl>
+</div>
+</details>
+</section>
+{% endif %}
+{% endif %}

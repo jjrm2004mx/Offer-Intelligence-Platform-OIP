@@ -1,0 +1,20 @@
+{#- "Listo", con lo que cambió y "Deshacer". ``guardado`` es el cambio de la versión activa. -#}
+{% from "_macros.html" import icono %}
+{% if guardado %}
+<div class="mensaje mensaje-exito listo" role="status">
+{{ icono("bien") }}
+<div class="listo-cuerpo">
+<p><strong>{% if guardado.regreso %}Listo, volviste a los valores de antes.{% else %}Listo, {{ guardado.cambios | length }} {{ "cambio guardado" if guardado.cambios | length == 1 else "cambios guardados" }}.{% endif %}</strong></p>
+<ul class="impacto-cambios">
+{% for c in guardado.cambios[:6] %}<li class="cambio">{{ c.nombre }}: <s class="de">{{ c.antes }}</s> <strong>{{ c.despues }}</strong></li>{% endfor %}
+{% if guardado.cambios | length > 6 %}<li><a href="/configuracion/historial">y {{ guardado.cambios | length - 6 }} más</a></li>{% endif %}
+</ul>
+</div>
+<form method="post" action="/configuracion/regresar">
+<input type="hidden" name="version" value="{{ guardado.cambio.base }}">
+<input type="hidden" name="base" value="{{ guardado.cambio.version }}">
+{% if s %}<input type="hidden" name="seccion" value="{{ s.slug }}">{% endif %}
+<button class="boton-mini">{{ icono("deshacer", "icono-chico") }}Deshacer</button>
+</form>
+</div>
+{% endif %}

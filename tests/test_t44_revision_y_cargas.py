@@ -22,6 +22,7 @@ from oip.lectura.formato import Codigo, Momento
 from oip.lectura.modelos import FilaRevision, Pagina
 from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria
 from oip.web.acceso import generar_token, linea_usuario
+from pantalla import activa, exportar
 from test_lectura_contrato import _lectura_de
 from test_t22_tester import (
     CONFIG,
@@ -106,15 +107,8 @@ class _Tabla(HTMLParser):
         elif self._td:
             self.celdas[self._clave] = " ".join(f"{self.celdas[self._clave]} {datos}".split())
 
-    def planos(self) -> list[str]:
-        """Encabezados aplanados como en el CSV, sin la columna ``enlace`` (solo de pantalla)."""
-        salida = []
-        for t in self.titulos:
-            if t["clave"] == "enlace":
-                continue
-            base = t["texto"].strip()
-            salida += [f"{base} {s.strip()}" for s in t["subs"]] if t["subs"] else [base]
-        return salida
+    def nombres(self) -> list[str]:
+        return [t["texto"].strip() for t in self.titulos]
 
 
 def _tabla(texto: str) -> _Tabla:
@@ -132,28 +126,33 @@ def _csv(cliente, ruta, **params):
 # --- 44.1 Revisión manual ---------------------------------------------------------------------
 
 
-def test_revision_muestra_b5_con_el_estado_y_el_nivel_calculado_de_cada_canal(memoria):
+def test_revision_muestra_b5_con_su_motivo_que_la_resolveria_y_lo_que_ganaria(memoria):
     r = memoria.get("/revision-manual", params={"al": AL_TEXTO})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
     assert f"/evaluaciones/{B5}" in r.text and "1 en esta página" in r.text
-    tabla = _tabla(r.text)
-    claves = [t["clave"] for t in tabla.titulos]
-    assert claves[claves.index("nivel_calculado") + 1 : claves.index("nivel_calculado") + 3] == [
-        "amazon",
-        "local",
-    ]
-    fila = tabla.celdas
-    assert fila["Nivel calculado"] == "Muy recomendable"
-    for canal in ("Amazon", "Venta local"):
-        assert fila[canal] == "Disponible Muy recomendable"  # estado y nivel calculado
-    assert "Coincidencia no confirmada" in r.text
-    assert fila["Desde"] and fila["Qué la resolvería"] != "—"
+    fila = _tabla(r.text).celdas
+    assert fila["Si se resuelve"] == "Muy recomendable"
+    assert fila["Por qué está aquí"] == (
+        "Coincidencia no confirmada Confirmar el código de barras o el modelo y la marca"
+    )
+    # Primero el canal en que más gana; el otro, abajo.
+    assert fila["Ganaría por unidad"] == "$50.29 en venta local $44.73 en Amazon"
+    assert fila["Desde"] == "hace 1 h"
 
 
-def test_los_encabezados_html_son_los_del_csv_y_los_de_la_api(memoria):
+def test_la_pantalla_lleva_sus_columnas_y_el_csv_y_la_api_las_del_contrato(memoria):
+    """DEC-356 y DEC-360: la pantalla muestra lo que se decide de un vistazo; el CSV sigue con
+    todas las columnas de CTR-10."""
     html = memoria.get("/revision-manual", params={"al": AL_TEXTO}).text
+    assert _tabla(html).nombres() == [
+        "Producto",
+        "Precio",
+        "Por qué está aquí",
+        "Si se resuelve",
+        "Ganaría por unidad",
+        "Desde",
+    ]
     esperados = encabezados_csv(COLUMNAS_REVISION)
-    assert _tabla(html).planos() == esperados
     assert _csv(memoria, "/api/v1/revision-manual", al=AL_TEXTO, formato="csv")[0] == esperados
     assert "Amazon estado" in esperados and "Venta local nivel calculado" in esperados
 
@@ -168,7 +167,7 @@ def test_el_csv_de_revision_trae_el_estado_con_sus_causas_y_el_nivel_calculado(m
 def test_un_filtro_de_motivo_que_excluye_a_b5_deja_la_pantalla_vacia(memoria):
     r = memoria.get("/revision-manual", params={"al": AL_TEXTO, "motivo": "VENDEDOR EXTERNO"})
     assert "Nada en revisión manual" in r.text and "<table" not in r.text
-    assert "0 en esta página" in r.text
+    assert "en esta página" not in r.text
     incluye = memoria.get(
         "/revision-manual", params={"al": AL_TEXTO, "motivo": "COINCIDENCIA NO CONFIRMADA"}
     )
@@ -184,7 +183,7 @@ def test_el_orden_por_omision_marca_nivel_calculado_y_el_select_ofrece_los_tres(
     assert '<option value="desde">' in texto and '<option value="-evaluada">' in texto
     reciente = memoria.get("/revision-manual", params={"orden": "-evaluada", "al": AL_TEXTO}).text
     assert re.findall(r'data-clave="(\w+)" aria-sort="(\w+)"', reciente) == [
-        ("evaluada", "descending")
+        ("desde", "descending")
     ]
 
 
@@ -197,8 +196,8 @@ def test_exportar_csv_lleva_los_mismos_filtros_el_mismo_al_y_formato_csv(memoria
             "canal_por_revisar": "amazon",
         },
     ).text
-    (href,) = re.findall(r'<a class="boton" href="([^"]+)">Exportar CSV</a>', texto)
-    destino = urlsplit(href.replace("&amp;", "&"))
+    href, _ = exportar(texto)
+    destino = urlsplit(href)
     consulta = parse_qs(destino.query)
     assert destino.path == "/api/v1/revision-manual"
     assert consulta["formato"] == ["csv"] and consulta["al"] == [AL_TEXTO]
@@ -216,7 +215,7 @@ def test_fragmento_con_hx_request_y_pagina_completa_al_restaurar_el_historial(me
     assert "<nav" in normal.text
     for r in (fragmento, completa, normal):
         assert r.headers["vary"] == VARY
-    assert 'aria-current="page">Revisión manual</a>' in normal.text
+    assert activa(normal.text) == "Revisión manual"
 
 
 def test_sin_sesion_redirige_a_entrar(tmp_path, credenciales):
@@ -286,13 +285,14 @@ def test_sin_que_la_resolveria_ni_precio_ni_canal_se_pinta_la_raya(tmp_path, cre
     cliente = TestClient(
         app, headers={"Authorization": f"Bearer {credenciales[1]}"}, follow_redirects=False
     )
-    tabla = _tabla(cliente.get("/revision-manual").text)
-    fila = tabla.celdas
-    assert fila["Qué la resolvería"] == "—" and fila["Precio"] == "—"
-    assert fila["Amazon"] == "— —"
+    fila = _tabla(cliente.get("/revision-manual").text).celdas
+    assert fila["Precio"] == fila["Por qué está aquí"] == "—"
+    assert fila["Si se resuelve"] == "Sin nivel"
+    # Sin Amazon, solo la venta local.
+    assert fila["Ganaría por unidad"] == "$52.27 en venta local"
 
 
-def test_un_enlace_que_no_es_http_no_se_pinta_en_ver_en_el_comercio(tmp_path, credenciales):
+def test_un_enlace_que_no_es_http_no_se_pinta(tmp_path, credenciales):
     def pantalla(enlace):
         app = _app(Doble([_fila_de_revision(enlace_comercio=enlace)]), tmp_path, credenciales)
         cliente = TestClient(app, headers={"Authorization": f"Bearer {credenciales[1]}"})
@@ -300,8 +300,8 @@ def test_un_enlace_que_no_es_http_no_se_pinta_en_ver_en_el_comercio(tmp_path, cr
 
     for malo in ("javascript:alert(1)", "data:text/html,x", "//evil.example.com"):
         texto = pantalla(malo)
-        assert malo not in texto and 'target="_blank"' not in texto
-        assert 'data-encabezado="Ver en el comercio"><span class="ausente">—</span>' in texto
+        assert malo not in texto and 'title="Ver en el comercio"' not in texto
+        assert "Home Depot" in texto  # el comercio se dice, sin enlace
     bueno = pantalla("https://tienda.example.com/p/9")
     assert (
         'href="https://tienda.example.com/p/9" rel="noopener noreferrer" target="_blank"' in bueno
@@ -317,12 +317,13 @@ _ETIQUETAS = re.compile(r"<[^>]+>")
 def _filas_de_cargas(texto: str) -> dict[str, dict[str, str]]:
     """Cada fila de la tabla de cargas por su archivo: encabezado -> texto de la celda."""
     filas = {}
-    for fila in texto.split("<tr>")[2:]:
+    for fila in texto.split('<tr class="abre">')[1:]:
         celdas = {
             e: " ".join(html.unescape(_ETIQUETAS.sub(" ", c)).split())
             for e, c in _CELDA.findall(fila)
         }
-        filas[celdas["Archivo"]] = celdas
+        (archivo,) = re.findall(r'<a class="producto" [^>]*>([^<]+)</a>', fila)
+        filas[archivo] = celdas
     return filas
 
 
@@ -335,7 +336,10 @@ def test_cargas_lista_las_dos_con_sus_conteos_y_enlaza_el_archivo(memoria):
     assert (uno["Cargados"], uno["Rechazados"], uno["Duplicados"]) == ("1", "2", "0")
     assert (dos["Cargados"], dos["Rechazados"], dos["Duplicados"]) == ("4", "0", "1")
     assert f'href="/cargas/{CARGA_1}"' in r.text and f'href="/cargas/{CARGA_2}"' in r.text
-    assert 'aria-current="page">Cargas</a>' in r.text
+    assert uno["Archivo"] == "t38-uno.jsonl JSONL"
+    assert dos["Archivo"] == "t38-dos.csv CSV Precio de lista (MSRP)"
+    assert uno["Cuándo"] == "hace 5 h tardó 1 h" and dos["Cuándo"] == "hace 3 h tardó 1 h"
+    assert activa(r.text) == "Cargas"
     assert "aria-sort" not in r.text
 
 
@@ -359,8 +363,8 @@ def test_cargas_exportar_csv_lleva_los_mismos_filtros_el_mismo_al_y_formato_csv(
     texto = memoria.get(
         "/cargas", params={"al": AL_TEXTO, "con_rechazos": "true", "formato_archivo": "jsonl"}
     ).text
-    (href,) = re.findall(r'<a class="boton" href="([^"]+)">Exportar CSV</a>', texto)
-    destino = urlsplit(html.unescape(href))
+    href, _ = exportar(texto)
+    destino = urlsplit(href)
     consulta = parse_qs(destino.query)
     assert destino.path == "/api/v1/cargas"
     assert consulta == {
@@ -501,8 +505,12 @@ def test_carga_con_cuatro_rechazos_muestra_uno_por_motivo_el_campo_y_las_evaluac
     assert reporte.evaluaciones
     for id_ in reporte.evaluaciones:
         assert f"/evaluaciones/{id_}" in texto
-    # El detalle enlaza cada motivo con el filtro y "Todos" lo quita.
-    assert f'href="/cargas/{reporte.id_carga}?motivo=' in texto and ">Todos</a>" in texto
+    # Cada motivo es una pestaña con su cuenta, y "Todos" quita el filtro.
+    pestanas = re.findall(
+        r'<a href="([^"]+)"[^>]*>([^<]+)<span class="cuenta">(\d+)</span></a>', texto
+    )
+    assert pestanas[0] == (f"/cargas/{reporte.id_carga}", "Todos", "4")
+    assert len(pestanas) == 5 and all("?motivo=" in p[0] and p[2] == "1" for p in pestanas[1:])
     assert f"/api/v1/cargas/{reporte.id_carga}/rechazos?formato=csv" in texto
 
 
@@ -513,8 +521,9 @@ def test_motivo_en_el_detalle_deja_solo_ese_rechazo_y_exporta_con_el_mismo_motiv
     ruta = f"/cargas/{reporte.id_carga}"
     base = cliente.get(ruta, params={"motivo": "PRECIO INVÁLIDO"}).text
     assert _rechazos_en_pantalla(base) == 1 and 'aria-current="page">Precio inválido' in base
-    (href,) = re.findall(r'<a class="boton" href="([^"]+)">Exportar rechazos \(CSV\)</a>', base)
-    destino = urlsplit(html.unescape(href))
+    href, nombre = exportar(base)
+    assert nombre == "Exportar rechazos (CSV)"
+    destino = urlsplit(href)
     assert destino.path == f"/api/v1/cargas/{reporte.id_carga}/rechazos"
     assert parse_qs(destino.query) == {"formato": ["csv"], "motivo": ["PRECIO INVÁLIDO"]}
     # El código base da todos los rechazos de ese motivo; el completo, solo el de ese campo.

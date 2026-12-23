@@ -1,0 +1,4 @@
+{#- El botón de guardar. Con errores solo se apaga desde la vista previa (``aparte``): sin
+    scripts hay que poder corregir y enviar otra vez. -#}
+{% from "_macros.html" import icono %}
+<button class="boton-primario" id="guardar" type="submit"{% if aparte %} hx-swap-oob="true"{% endif %}{% if aparte and (errores or generales) %} disabled{% endif %}>{{ icono("guardar", "icono-chico") }}Guardar{% if cambios %} {{ cambios | length }} {{ "cambio" if cambios | length == 1 else "cambios" }}{% endif %}</button>

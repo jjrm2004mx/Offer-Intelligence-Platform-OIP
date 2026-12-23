@@ -1,35 +1,57 @@
 <!doctype html>
-<html lang="es">
+<html lang="es"{% if tema %} data-tema="{{ tema }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <meta name="htmx-config" content='{"allowEval": false, "includeIndicatorStyles": false, "selfRequestsOnly": true}'>
 <title>{% block titulo %}OIP{% endblock %} · OIP</title>
+<link rel="icon" href="/estaticos/marca.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{{ hoja_de_estilos }}">
 <script src="/estaticos/htmx.min.js" defer></script>
 </head>
-<body>
-<header class="encabezado-sitio">
-<div class="contenedor contenedor-ancho">
-<span class="marca">OIP</span>
-<nav class="navegacion" aria-label="Principal">
-<a href="/oportunidades"{% if activa == "oportunidades" %} aria-current="page"{% endif %}>{{ titulos["oportunidades"] }}</a>
-<a href="/articulos"{% if activa == "articulos" %} aria-current="page"{% endif %}>{{ titulos["articulos"] }}</a>
-<a href="/viajes"{% if activa == "viajes" %} aria-current="page"{% endif %}>{{ titulos["viajes"] }}</a>
-<a href="/tiendas"{% if activa == "tiendas" %} aria-current="page"{% endif %}>{{ titulos["tiendas"] }}</a>
-<a href="/descubiertos"{% if activa == "descubiertos" %} aria-current="page"{% endif %}>{{ titulos["descubiertos"] }}</a>
-<a href="/solicitudes"{% if activa == "solicitudes" %} aria-current="page"{% endif %}>{{ titulos["solicitudes"] }}</a>
-<a href="/revision-manual"{% if activa == "revision_manual" %} aria-current="page"{% endif %}>{{ titulos["revision_manual"] }}</a>
-<a href="/cargas"{% if activa == "cargas" %} aria-current="page"{% endif %}>{{ titulos["cargas"] }}</a>
-</nav>
-<form class="salir" method="post" action="/salir"><button type="submit">Salir</button></form>
-</div>
+<body class="con-menu">
+{% macro enlace_menu(clave, ruta, icono) -%}
+<a href="{{ ruta }}"{% if activa == clave %} aria-current="page"{% endif %} title="{{ titulos[clave] }}"><i class="icono i-{{ icono }}" aria-hidden="true"></i>{{ titulos[clave] }}</a>
+{%- endmacro %}
+<a class="saltar" href="#contenido">Ir al contenido</a>
+<header class="barra-superior">
+<a class="marca" href="/"><img src="/estaticos/marca.svg" alt="" width="32" height="32"><span>OIP</span></a>
+<button class="boton-menu" type="button" popovertarget="menu-lateral"><i class="icono i-menu" aria-hidden="true"></i>Menú</button>
 </header>
+<div class="lateral" id="menu-lateral" popover>
+<a class="marca" href="/" title="{{ titulos["inicio"] }}"><img src="/estaticos/marca.svg" alt="" width="32" height="32"><span>OIP<small>Ofertas para revender</small></span></a>
+<nav class="navegacion" aria-label="Principal">
+{{ enlace_menu("inicio", "/", "inicio") }}
+<p class="grupo-menu">Decidir</p>
+{{ enlace_menu("oportunidades", "/oportunidades", "oportunidades") }}
+{{ enlace_menu("articulos", "/articulos", "articulos") }}
+{{ enlace_menu("viajes", "/viajes", "viajes") }}
+{{ enlace_menu("tiendas", "/tiendas", "tiendas") }}
+<p class="grupo-menu">Buscar</p>
+{{ enlace_menu("descubiertos", "/descubiertos", "descubiertos") }}
+{{ enlace_menu("solicitudes", "/solicitudes", "solicitudes") }}
+<p class="grupo-menu">Controlar</p>
+{{ enlace_menu("revision_manual", "/revision-manual", "revision") }}
+{{ enlace_menu("cargas", "/cargas", "cargas") }}
+{{ enlace_menu("configuracion", "/configuracion", "configuracion") }}
+</nav>
+<div class="lateral-pie">
+<form class="tema" method="post" action="/tema" role="group" aria-label="Tema">
+<button name="tema" value="claro" aria-pressed="{{ "true" if tema == "claro" else "false" }}" title="Tema claro"><i class="icono i-sol" aria-hidden="true"></i><span class="solo-lectores">Tema claro</span></button>
+<button name="tema" value="oscuro" aria-pressed="{{ "true" if tema == "oscuro" else "false" }}" title="Tema oscuro"><i class="icono i-luna" aria-hidden="true"></i><span class="solo-lectores">Tema oscuro</span></button>
+<button name="tema" value="sistema" aria-pressed="{{ "false" if tema else "true" }}" title="Como el sistema"><i class="icono i-monitor" aria-hidden="true"></i><span class="solo-lectores">Como el sistema</span></button>
+</form>
+<form class="salir" method="post" action="/salir"><button type="submit" title="Salir"><i class="icono i-salir" aria-hidden="true"></i>Salir</button></form>
+</div>
+</div>
+<div class="lienzo">
 {% if aviso %}
 <div class="aviso" role="status"><div class="contenedor">{{ aviso }}</div></div>
 {% endif %}
-<main class="contenedor{% block ancho %}{% endblock %}">
+<main class="contenedor{% block ancho %}{% endblock %}" id="contenido">
 {% block contenido %}{% endblock %}
 </main>
+</div>
 </body>
 </html>

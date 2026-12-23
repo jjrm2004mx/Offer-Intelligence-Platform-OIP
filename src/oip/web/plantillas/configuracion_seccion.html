@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icono %}
+{% from "_config_campos.html" import ajuste, coleccion, tabla with context %}
+{% block titulo %}{{ s.titulo }} · {{ titulos["configuracion"] }}{% endblock %}
+{% block contenido %}
+<a class="migas" href="/configuracion">{{ icono("izquierda", "icono-chico") }}{{ titulos["configuracion"] }}</a>
+<div class="cabecera-pantalla">
+<div>
+<h1>{{ s.titulo }}</h1>
+<p class="subtitulo">{{ s.resumen }}</p>
+</div>
+<div class="cabecera-acciones"><a class="boton boton-mini" href="/configuracion/historial">{{ icono("historial", "icono-chico") }}Historial</a></div>
+</div>
+{% if movida %}
+<div class="mensaje mensaje-aviso" role="alert">{{ icono("atencion") }}<p><strong>Alguien guardó otros valores mientras editabas.</strong> Tus cambios siguen aquí, sobre los valores nuevos. Revísalos y vuelve a guardar.</p></div>
+{% endif %}
+{% if sin_cambios %}
+<div class="mensaje" role="status">{{ icono("info") }}<p>No había nada que guardar: los valores son los mismos.</p></div>
+{% endif %}
+{% if not puede_guardar %}
+<div class="mensaje mensaje-aviso">{{ icono("candado") }}<p>Aquí solo puedes ver los valores. Para cambiarlos falta activar el permiso de guardar en el servidor.</p></div>
+{% endif %}
+{% include "_config_guardado.html" %}
+{% include "_config_avance.html" %}
+<div class="con-indice">
+<nav aria-label="Secciones de Configuración">
+<ul class="indice">
+{% for x in lista %}<li><a href="/configuracion/{{ x.slug }}"{% if x.slug == s.slug %} aria-current="page"{% endif %}>{{ icono(x.icono) }}{{ x.titulo }}</a></li>
+{% endfor %}
+</ul>
+</nav>
+<form class="ajustes-de-seccion" method="post" action="/configuracion/{{ s.slug }}" autocomplete="off" novalidate{% if puede_guardar %} hx-post="/configuracion/{{ s.slug }}/vista-previa" hx-trigger="change, input changed delay:500ms" hx-target="#impacto" hx-swap="innerHTML" hx-indicator="#impacto" hx-sync="this:replace"{% endif %}>
+<input type="hidden" name="base" value="{{ base }}">
+<fieldset class="sin-marco"{% if not puede_guardar %} disabled{% endif %}>
+{% for grupo in grupos %}
+<section class="tarjeta grupo-ajustes" aria-labelledby="grupo-{{ loop.index }}">
+<h2 id="grupo-{{ loop.index }}">{{ grupo.g.titulo }}</h2>
+{% if grupo.g.texto %}<p class="body-sm">{{ grupo.g.texto }}</p>{% endif %}
+{% for p in grupo.piezas %}
+{% if p.tipo == "campos" %}
+<ul class="ajustes">
+{% for c in p.controles %}{{ ajuste(c) }}
+{% endfor %}
+</ul>
+{% elif p.tipo == "tabla" %}{{ tabla(p) }}
+{% else %}{{ coleccion(p) }}
+{% endif %}
+{% endfor %}
+</section>
+{% endfor %}
+</fieldset>
+{% if puede_guardar %}
+<div class="guardar">
+<div class="impacto" id="impacto" aria-live="polite">{% include "_config_impacto.html" %}</div>
+<div class="guardar-acciones">
+<label class="por-que"><span class="solo-lectores">¿Por qué? (opcional)</span><input type="text" name="nota" value="{{ nota }}" maxlength="{{ max_nota }}" placeholder="¿Por qué? (opcional)"></label>
+<label class="boton boton-suave ver-ofertas"><input type="checkbox" class="solo-lectores">Ver qué ofertas{{ icono("abajo", "icono-chico") }}</label>
+<a class="boton" href="/configuracion/{{ s.slug }}">Descartar</a>
+{% include "_config_guardar.html" %}
+</div>
+</div>
+{% endif %}
+</form>
+</div>
+{% endblock %}

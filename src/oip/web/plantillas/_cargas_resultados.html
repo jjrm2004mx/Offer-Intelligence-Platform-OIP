@@ -1,6 +1,36 @@
-<div class="vistas" role="group" aria-label="Resultados">
-<a class="boton" href="{{ exportar }}">Exportar CSV</a>
+{% from "_macros.html" import elegidos as pinta_elegidos, encabezados, hace, icono, siguiente, vacio, valor %}
+{% if fragmento %}
+{% include "_acciones.html" %}
+{% endif %}
+{{ pinta_elegidos(elegidos, limpiar) }}
+{% if not filas %}
+{{ vacio("cargas", sin_cargas, "Prueba con otras fechas o quita un filtro.", limpiar, "Ver todas") if elegidos else vacio("cargas", "Todavía no hay cargas", "Aparecen en cuanto entra el primer archivo o la primera lectura.") }}
+{% else %}
+<div class="tabla">
+<table id="tabla-cargas">
+{{ encabezados(titulos_de_tabla) }}
+<tbody>
+{% for r in filas %}
+{% set c = r.c %}
+<tr class="abre">
+<td data-encabezado="Archivo" class="celda-producto">
+<div class="ficha">
+<span class="prenda">{{ icono("cargas") }}</span>
+<div class="ficha-texto">
+<a class="producto" href="/cargas/{{ c.id }}" title="{{ c.archivo }}">{{ r.nombre[0] }}</a>
+<span class="ficha-datos"><span class="punto">{{ c.formato.texto | upper }}</span>{% if c.tipo_registro %}<span class="punto">{{ c.tipo_registro.texto }}</span>{% endif %}{% if r.nombre[1] %}<span class="punto">{{ r.nombre[1] }}</span>{% endif %}</span>
 </div>
-{% with id_tabla = "tabla-cargas" %}
-{% include "_tabla.html" %}
-{% endwith %}
+</div>
+</td>
+<td data-encabezado="Cargados" class="num fuerte">{{ t(c.cargados) }}</td>
+<td data-encabezado="Rechazados" class="num">{% if c.rechazados %}<span class="ins ins-aviso">{{ t(c.rechazados) }}</span>{% else %}<span class="ausente">0</span>{% endif %}</td>
+<td data-encabezado="Duplicados" class="num">{% if c.duplicados %}{{ t(c.duplicados) }}{% else %}<span class="ausente">0</span>{% endif %}</td>
+<td data-encabezado="Configuración">{{ valor(c.version_configuracion) }}</td>
+<td data-encabezado="Cuándo">{{ hace(c.inicio) }}{% if not r.duracion %}<span class="bajo">sin terminar</span>{% elif c.duracion_segundos %}<span class="bajo">tardó {{ r.duracion }}</span>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{{ siguiente(siguiente_href) }}
+{% endif %}

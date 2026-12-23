@@ -213,7 +213,6 @@ def test_con_hx_request_solo_el_fragmento_y_sin_el_la_pagina_completa(hacer):
     assert "<html" not in fragmento and "<nav" not in fragmento
     pagina = cliente.get("/oportunidades").text
     assert "<html" in pagina and "<nav" in pagina and 'id="resultados"' in pagina
-    assert cliente.get("/").text == pagina  # la raíz es la misma vista
 
 
 def test_al_volver_atras_htmx_pide_la_pagina_completa_y_la_respuesta_varia(hacer):
@@ -266,9 +265,13 @@ def test_aria_sort_solo_en_la_columna_de_la_primera_clave_del_orden(hacer):
     assert re.findall(r'data-clave="(\w+)" aria-sort="(\w+)"', descuento) == [
         ("descuento_real", "descending")
     ]
-    # Sin columna propia en la pantalla (DEC-356): sin aria-sort.
-    for orden in ("-ganancia", "-evaluada"):
-        assert "aria-sort" not in cliente.get("/oportunidades", params={"orden": orden}).text
+    for orden, columna in (("-ganancia", "ganancia_total"), ("-margen_pct", "margen_ajustado")):
+        texto = cliente.get("/oportunidades", params={"orden": orden}).text
+        assert re.findall(r'data-clave="(\w+)" aria-sort="(\w+)"', texto) == [
+            (columna, "descending")
+        ]
+    # "Más reciente" no tiene columna propia: sin aria-sort.
+    assert "aria-sort" not in cliente.get("/oportunidades", params={"orden": "-evaluada"}).text
 
 
 def test_los_chips_son_casillas_marcadas_sin_aria_pressed(hacer):
@@ -276,14 +279,17 @@ def test_los_chips_son_casillas_marcadas_sin_aria_pressed(hacer):
     assert '<input type="checkbox" name="nivel" value="COMPRAR_YA" checked>' in texto
     assert '<input type="checkbox" name="nivel" value="VIGILAR">' in texto
     assert 'name="comercio" value="homedepot"' in texto
-    assert "aria-pressed" not in texto
+    assert "aria-pressed" not in texto.split("<main")[1]  # el menú sí: los botones del tema
     assert 'hx-get="/oportunidades"' in texto and 'hx-target="#resultados"' in texto
 
 
 def test_la_barra_de_aviso_sigue_la_configuracion(hacer):
-    assert "MODO DESARROLLO" in hacer(Doble(), OIP_WEB_AVISO="desarrollo").get("/").text
-    assert "DATOS DE MUESTRA" in hacer(Doble(), OIP_WEB_AVISO="muestra").get("/").text
-    assert 'class="aviso"' not in hacer(Doble(), OIP_WEB_AVISO="ninguno").get("/").text
+    def pantalla(aviso: str) -> str:
+        return hacer(Doble(), OIP_WEB_AVISO=aviso).get("/oportunidades").text
+
+    assert "MODO DESARROLLO" in pantalla("desarrollo")
+    assert "DATOS DE MUESTRA" in pantalla("muestra")
+    assert 'class="aviso"' not in pantalla("ninguno")
 
 
 # --- Seguridad del HTML -----------------------------------------------------------------------
@@ -386,7 +392,16 @@ def test_el_al_va_en_el_campo_oculto_en_siguiente_y_en_las_pestanas(hacer):
     consulta = parse_qs(urlsplit(siguiente).query)
     assert consulta["despues_de"] == ["cursor-opaco"] and consulta["al"] == [AL_TEXTO]
     assert 'rel="next"' in texto and f'hx-get="{html.escape(siguiente)}"' in texto
-    enlaces_de_vista = [e for e in _enlaces(texto) if e.startswith("/oportunidades?")]
+    # "Actualizar" es el único que no lo lleva: pide lo de este momento (DEC-360).
+    actualizar = re.search(
+        r'<a class="boton boton-mini" href="([^"]*)">[^<]*<i[^>]*i-actualizar', texto
+    )
+    assert actualizar and "al=" not in html.unescape(actualizar.group(1))
+    enlaces_de_vista = [
+        e
+        for e in _enlaces(texto)
+        if e.startswith("/oportunidades?") and e != html.unescape(actualizar.group(1))
+    ]
     assert len(enlaces_de_vista) >= 5
     assert all(parse_qs(urlsplit(e).query)["al"] == [AL_TEXTO] for e in enlaces_de_vista)
     # Una vista solo con ``resultado`` cambia de pestaña y conserva el resto.
@@ -518,6 +533,8 @@ def test_las_huellas_de_los_archivos_de_terceros_son_las_de_vendor_md():
         "fuentes/InterVariable-subset.woff2",
         "fuentes/InterVariable-Italic-subset.woff2",
         "fuentes/LICENSE-OFL.txt",
+        "iconos.svg",
+        "LICENSE-LUCIDE.txt",
     }
     for nombre, huella in filas:
         assert hashlib.sha256((estaticos / nombre).read_bytes()).hexdigest() == huella, nombre
@@ -537,9 +554,11 @@ def test_ningun_color_literal_fuera_de_los_tokens():
     for archivo in fuentes:
         assert not _COLOR.search(archivo.read_text("utf-8")), archivo.name
     css = (WEB / "estaticos" / "oip.css").read_text("utf-8")
-    tokens = re.findall(r":root\s*\{[^}]*\}", css)
-    assert len(tokens) == 2 and "prefers-color-scheme: dark" in css
-    assert all(_COLOR.search(t) for t in tokens)
+    # Un solo bloque de tokens: cada color trae su par claro y oscuro (DEC-360).
+    (tokens,) = re.findall(r":root\s*\{[^}]*\}", css)
+    assert "color-scheme: light dark;" in tokens and tokens.count("light-dark(") > 40
+    sueltos = re.sub(r"light-dark\((?:[^()]|\([^()]*\))*\)", "", tokens)
+    assert not _COLOR.search(sueltos), "un color sin su par para el otro tema"
     assert not _COLOR.search(re.sub(r":root\s*\{[^}]*\}", "", css))
     assert "@import" not in css and "http" not in css
 
@@ -573,8 +592,11 @@ def test_la_pagina_completa_no_pide_nada_fuera_del_servicio(hacer):
 def test_oportunidades_trae_filtros_en_menu_ya_no_recomendadas_y_leyenda(hacer):
     cliente = hacer(Doble([_fila()]))
     texto = cliente.get("/oportunidades").text
-    assert texto.count('<details class="menu-filtro">') == 8
-    assert "Ver cómo se evaluó ›</span></a>" in texto
+    menus = re.findall(
+        r'<button class="boton-filtro[^"]*" type="button" popovertarget="([^"]+)"', texto
+    )
+    assert len(menus) == 8 and all(f'id="{m}" popover' in texto for m in menus)
+    assert f'href="/evaluaciones/{ID_A}" title="Ver cómo se evaluó">' in texto
     assert "Ninguna por ahora" in texto and "Cómo se leen las insignias" in texto
     # Solo en la pestaña Oportunidades vigentes sale el bloque vacío.
     otra = cliente.get("/oportunidades", params={"resultado": "SOLO_REFERENCIA"}).text

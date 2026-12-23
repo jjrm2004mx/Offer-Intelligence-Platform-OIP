@@ -1,58 +1,49 @@
-{#- Tabla de Oportunidades (DEC-356): las columnas de la maqueta aprobada más el viaje y el aviso.
-    El CSV trae todas las de CTR-10. -#}
-{% from "_macros.html" import insignia %}
-{% macro valor(v) -%}
-{%- if v is none -%}<span class="ausente">{{ ausente }}</span>{%- else -%}{{ t(v) }}{%- endif -%}
-{%- endmacro %}
+{#- Tabla de Oportunidades (DEC-356, DEC-360): lo que hace falta para decidir. El CSV trae todas
+    las columnas de CTR-10. -#}
+{% from "_macros.html" import barra, encabezados, hace, insignia, prenda, siguiente, vacio, valor %}
 {% if not tabla.filas %}
-<p class="vacio">{{ tabla.vacio }}</p>
+{% if sin_abiertas %}
+{{ vacio("oportunidades", tabla.vacio, "OIP sigue leyendo precios y avisa por Telegram en cuanto una oferta alcance un nivel. Mientras, revisa lo que se descubrió hoy.", "/descubiertos", "Ver descubiertos") }}
+{% else %}
+{{ vacio("filtro", tabla.vacio, "Quita alguno o vuelve a ver todas.", "/oportunidades", "Ver todas") }}
+{% endif %}
 {% else %}
 <div class="tabla">
 <table id="{{ id_tabla }}">
-<thead>
-<tr>
-{% for c in tabla.titulos %}
-<th scope="col" class="th{% if c.num %} num{% endif %}" data-clave="{{ c.clave }}"{% if c.aria_sort %} aria-sort="{{ c.aria_sort }}"{% endif %}>{{ c.encabezado }}</th>
-{% endfor %}
-</tr>
-</thead>
+{{ encabezados(tabla.titulos) }}
 <tbody>
 {% for r in tabla.filas %}
 {% set f = r.f %}
-<tr>
-<td data-encabezado="Producto">
-<a class="producto" href="/evaluaciones/{{ f.id }}"><span class="nombre">{{ f.producto }}</span><span class="ver">Ver cómo se evaluó ›</span></a>
-{% if r.enlace_comercio or r.enlace_amazon or r.buscar %}
-<span class="enlaces-externos">
-{%- if r.enlace_comercio %}<a href="{{ r.enlace_comercio }}" rel="noopener noreferrer" target="_blank">{{ f.comercio.texto }} ↗</a>{% endif -%}
-{%- if r.enlace_amazon %}<a href="{{ r.enlace_amazon }}" rel="noopener noreferrer" target="_blank">Amazon ↗</a>{% endif -%}
-{%- if r.buscar %}<a href="{{ r.buscar }}" rel="noopener noreferrer" target="_blank" title="Buscar en Google">Buscar ↗</a>{% endif -%}
+<tr class="abre">
+<td data-encabezado="Producto" class="celda-producto">
+<div class="ficha">
+{{ prenda(f.categoria) }}
+<div class="ficha-texto">
+<a class="producto" href="/evaluaciones/{{ f.id }}" title="Ver cómo se evaluó">{{ f.producto }}</a>
+{% if f.titulo and f.titulo != f.producto %}<span class="ficha-titulo" title="{{ f.titulo }}">{{ f.titulo }}</span>{% endif %}
+<span class="ficha-datos ficha-enlaces">
+{% set donde = f.comercio.texto ~ (" " ~ f.sucursal if f.sucursal else "") %}
+{% if r.enlace_comercio %}<a href="{{ r.enlace_comercio }}" rel="noopener noreferrer" target="_blank" title="Ver en el comercio">{{ donde }} ↗</a>{% else %}<span>{{ donde }}</span>{% endif %}
+{% if r.enlace_amazon %}<a href="{{ r.enlace_amazon }}" rel="noopener noreferrer" target="_blank">Amazon ↗</a>{% endif %}
+{% if r.buscar %}<a href="{{ r.buscar }}" rel="noopener noreferrer" target="_blank" title="Buscar en Google">Buscar ↗</a>{% endif %}
 </span>
-{% endif %}
+</div>
+</div>
 </td>
-<td data-encabezado="Comercio · suc.">{{ f.comercio.texto }} · {{ valor(f.sucursal) }}</td>
 <td data-encabezado="Precio" class="num">
-{{ valor(f.precio) }}{% if f.antes %}<s class="antes">{{ f.antes.texto }}</s>{% endif %}
+{{ valor(f.precio) }}{% if f.antes %}<br><s class="antes">{{ f.antes.texto }}</s>{% endif %}
 </td>
-<td data-encabezado="Desc. real" class="num">{{ valor(f.descuento_real) }}</td>
-<td data-encabezado="Canal">{{ valor(f.canal_del_nivel or f.canal_elegido) }}{% if r.elegido_distinto %}<span class="data-xs bajo">elegido: {{ r.elegido_distinto.texto }}</span>{% endif %}</td>
-<td data-encabezado="Margen aj." class="num fuerte">{{ valor(r.canal.margen_ajustado if r.canal else none) }}</td>
+<td data-encabezado="Desc. real" class="num">{% if f.descuento_real %}{{ barra(f.descuento_real) }}{% else %}{{ valor(none) }}{% endif %}</td>
+<td data-encabezado="Ganas por unidad" class="num"><span class="fuerte">{{ valor(r.canal.margen_ajustado if r.canal else none) }}</span>{% if r.canal and r.canal.margen_ajustado_pct %}<span class="bajo">{{ r.canal.margen_ajustado_pct.texto }}</span>{% endif %}</td>
+<td data-encabezado="En total" class="num">{{ valor(r.canal.ganancia_total if r.canal else none) }}{% if r.canal %}<span class="bajo">{% if r.canal.unidades is not none %}{{ r.canal.unidades }} u. · {% endif %}{{ r.canal.canal.texto }}</span>{% endif %}{% if r.elegido_distinto %}<span class="bajo">elegido: {{ r.elegido_distinto.texto }}</span>{% endif %}</td>
 <td data-encabezado="Rinde/mes" class="num">{{ valor(r.canal.rendimiento_mensual if r.canal else none) }}</td>
-<td data-encabezado="U." class="num">{{ valor(r.canal.unidades if r.canal else none) }}</td>
-<td data-encabezado="Nivel">{% if f.nivel %}{{ insignia(f.nivel) }}{% else %}{{ insignia(f.resultado) }}{% if f.motivo_principal %}<span class="data-xs bajo">{{ f.motivo_principal.texto }}</span>{% endif %}{% endif %}</td>
-<td data-encabezado="Calidad">{% if f.calidad_precio %}{{ insignia(f.calidad_precio) }}{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
-<td data-encabezado="Conf.">{% if f.confianza %}{{ insignia(f.confianza) }}{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
-<td data-encabezado="Hace">{% if f.observada %}<span class="hace" title="{{ f.observada.texto }}">{{ f.observada.relativo }}</span>{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
-<td data-encabezado="Viaje">{% if f.viaje %}{{ insignia(f.viaje.recomendacion) }}{% if f.viaje.motivo %}<span class="data-xs bajo">{{ f.viaje.motivo.texto }}</span>{% endif %}{% if f.viaje.espera_hasta %}<span class="data-xs bajo" title="{{ f.viaje.espera_hasta.texto }}">hasta {{ f.viaje.espera_hasta.texto }}</span>{% endif %}{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
-<td data-encabezado="Aviso">{% if f.aviso %}{{ insignia(f.aviso.decision) }}{% if f.aviso.estado %} {{ insignia(f.aviso.estado) }}{% endif %}{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
+<td data-encabezado="Nivel"><div class="insignias">{% if f.nivel %}{{ insignia(f.nivel) }}{% else %}{{ insignia(f.resultado) }}{% endif %}{{ insignia(f.calidad_precio) }}</div>{% if not f.nivel and f.motivo_principal %}<span class="bajo">{{ f.motivo_principal.texto }}</span>{% endif %}</td>
+<td data-encabezado="Confianza">{% if f.confianza %}{{ insignia(f.confianza) }}{% else %}{{ valor(none) }}{% endif %}{% if f.observada %}<span class="bajo">{{ hace(f.observada) }}</span>{% endif %}</td>
+<td data-encabezado="Viaje y aviso"{% if not f.viaje and not f.aviso %} class="vacia-en-celular"{% endif %}>{% if f.viaje or f.aviso %}<div class="insignias">{% if f.viaje %}{{ insignia(f.viaje.recomendacion) }}{% endif %}{% if f.aviso and f.aviso.estado and f.aviso.estado.codigo == "NO_ENTREGADO" %}{{ insignia(f.aviso.estado) }}{% endif %}</div>{% if f.aviso and not (f.viaje and f.viaje.recomendacion.texto == f.aviso.decision.texto) %}<span class="bajo"{% if f.aviso.estado %} title="{{ f.aviso.estado.texto }}"{% endif %}>{{ f.aviso.decision.texto }}</span>{% endif %}{% if f.viaje and f.viaje.motivo %}<span class="bajo">{{ f.viaje.motivo.texto }}</span>{% endif %}{% if f.viaje and f.viaje.espera_hasta %}<span class="bajo">hasta {{ f.viaje.espera_hasta.texto }}</span>{% endif %}{% else %}{{ valor(none) }}{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
 {% endif %}
-{% if tabla.siguiente %}
-<div class="paginacion">
-<a class="boton" rel="next" href="{{ tabla.siguiente }}" hx-get="{{ tabla.siguiente }}" hx-target="#resultados" hx-push-url="true">Siguiente</a>
-</div>
-{% endif %}
+{{ siguiente(tabla.siguiente) }}

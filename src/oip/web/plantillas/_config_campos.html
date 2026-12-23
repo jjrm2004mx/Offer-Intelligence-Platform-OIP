@@ -1,0 +1,139 @@
+{#- Los campos de Configuración (DEC-361): un control por tipo de valor, con su etiqueta, su
+    ayuda y su estado. ``c`` es un ``Control`` de oip.web.vistas.configuracion. -#}
+{% from "_macros.html" import icono, insignia %}
+
+{#- El estado de un campo: su error o cómo se leía antes. La vista previa lo cambia sola. -#}
+{% macro estado(c, aparte=false) -%}
+<span class="ajuste-estado" id="{{ c.id }}-estado"{% if aparte %} hx-swap-oob="true"{% endif %}>
+{%- if c.error %}<span class="ajuste-error">{{ c.error }}</span>
+{%- elif c.antes is not none %}<span class="ajuste-antes">Antes: {{ c.antes }}</span>
+{%- endif -%}
+</span>
+{%- endmacro %}
+
+{#- ``ayuda``: el id de su explicación cuando no va junto al campo. -#}
+{% macro _atributos(c, en_tabla, ayuda=none) -%}
+id="{{ c.id }}" name="{{ c.nombre }}"{% if en_tabla %} aria-label="{{ c.rotulo }}"{% endif %} aria-describedby="{{ c.id }}-estado{% if c.campo.ayuda and not en_tabla %} {{ ayuda or c.id ~ "-ayuda" }}{% endif %}"{% if c.error %} aria-invalid="true"{% endif %}
+{%- endmacro %}
+
+{#- El control solo. ``en_tabla``: su nombre lo da la fila y la columna. -#}
+{% macro control(c, en_tabla=false) -%}
+{%- set tipo = c.campo.tipo -%}
+{%- if tipo == "si_no" -%}
+<label class="interruptor"><input type="hidden" name="{{ c.nombre }}" value=""><input type="checkbox" role="switch" value="si" {{ _atributos(c, en_tabla) }}{% if "si" in c.textos %} checked{% endif %}><span class="interruptor-texto" aria-hidden="true"></span></label>
+{%- elif tipo == "opcion" -%}
+<select {{ _atributos(c, en_tabla) }}>
+{% if c.campo.opcional or not c.textos %}<option value=""{% if not c.textos %} selected{% endif %}>Elige</option>{% endif %}
+{% for valor, texto in c.campo.opciones %}
+<option value="{{ valor }}"{% if valor in c.textos %} selected{% endif %}>{{ texto }}</option>
+{% endfor %}
+</select>
+{%- elif tipo == "varias" -%}
+<div class="casillas" role="group" aria-label="{{ c.rotulo }}" id="{{ c.id }}" tabindex="-1">
+<input type="hidden" name="{{ c.nombre }}" value="">
+{% for valor, texto in c.campo.opciones %}
+<label class="boton boton-filtro filtro-casilla"><input type="checkbox" name="{{ c.nombre }}" value="{{ valor }}"{% if valor in c.textos %} checked{% endif %}>{{ texto }}</label>
+{% endfor %}
+</div>
+{%- elif tipo == "horas" -%}
+<div class="horas" role="group" aria-label="{{ c.rotulo }}" id="{{ c.id }}" tabindex="-1">
+{% for i in range(c.campo.maximo | int) %}
+<input type="time" name="{{ c.nombre }}" value="{{ c.textos[i] if i < c.textos | length else "" }}" aria-label="Hora {{ loop.index }}">
+{% endfor %}
+</div>
+{%- elif tipo == "dia" -%}
+<div class="dia" role="group" aria-label="{{ c.rotulo }}" id="{{ c.id }}" tabindex="-1">
+<input type="text" inputmode="numeric" name="{{ c.nombre }}.dia" value="{{ c.textos[1] if c.textos | length > 1 else "" }}" maxlength="2" size="2" aria-label="Día">
+<span>de</span>
+<select name="{{ c.nombre }}.mes" aria-label="Mes">
+{% for mes in meses %}<option value="{{ loop.index }}"{% if c.textos and c.textos[0] == loop.index | string %} selected{% endif %}>{{ mes }}</option>
+{% endfor %}
+</select>
+</div>
+{%- elif tipo == "fecha" -%}
+<input type="date" value="{{ c.texto }}" {{ _atributos(c, en_tabla) }}>
+{%- elif tipo == "texto" -%}
+<input type="text" value="{{ c.texto }}" maxlength="120" {{ _atributos(c, en_tabla) }}>
+{%- elif tipo in ("lista", "productos") -%}
+<textarea class="lista-editable" spellcheck="false" placeholder="{{ c.campo.ejemplo }}" {{ _atributos(c, en_tabla) }}>
+{{ c.texto }}</textarea>
+{%- else -%}
+<span class="con-unidad">
+{%- if tipo == "monto" %}<span class="unidad">$</span>{% endif -%}
+<input class="largo-{{ c.largo }}" type="text" inputmode="{{ "numeric" if tipo == "entero" else "decimal" }}" value="{{ c.texto }}" {{ _atributos(c, en_tabla) }}>
+{%- if c.campo.unidad %}<span class="unidad">{{ c.campo.unidad }}</span>{% endif -%}
+</span>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Un campo suelto: nombre, ayuda y estado a la izquierda; el control a la derecha. -#}
+{% macro ajuste(c) -%}
+{%- set en_grupo = c.campo.tipo in ("varias", "horas", "dia") -%}
+{%- set ancho = c.campo.tipo in ("lista", "productos", "varias") -%}
+<li class="ajuste{% if ancho %} ajuste-ancho{% endif %}">
+<div class="ajuste-texto">
+<{{ "span" if en_grupo else "label" }} class="ajuste-nombre"{% if not en_grupo %} for="{{ c.id }}"{% endif %}>{{ c.campo.etiqueta }}</{{ "span" if en_grupo else "label" }}>
+{% if c.campo.ayuda %}<span class="ajuste-ayuda" id="{{ c.id }}-ayuda">{{ c.campo.ayuda }}</span>{% endif %}
+{{ estado(c) }}
+</div>
+{{ control(c) }}
+</li>
+{%- endmacro %}
+
+{#- Los mismos valores para varios renglones. -#}
+{% macro tabla(p) -%}
+<div class="tabla-de-ajustes">
+<table class="simple ajustes-tabla">
+<thead><tr>{% for e in p.encabezados %}<th scope="col" class="th">{{ e }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for f in p.filas %}
+<tr>
+<th scope="row">{% if f.nivel %}{{ insignia(f.nivel) }}{% else %}{{ f.titulo }}{% endif %}</th>
+{% for celda in f.celdas %}
+<td data-encabezado="{{ p.encabezados[loop.index] }}"><div class="celda-ajuste">
+{%- for parte in celda %}{% if parte is string %}<span class="entre">{{ parte }}</span>{% else %}{{ control(parte, true) }}{% endif %}{% endfor -%}
+</div>
+{%- for parte in celda %}{% if parte is not string %}{{ estado(parte) }}{% endif %}{% endfor -%}
+</td>
+{% endfor %}
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{%- endmacro %}
+
+{#- Renglones que se agregan y se quitan. -#}
+{% macro coleccion(p) -%}
+{%- set ayuda = "ayuda-" ~ p.de.ruta | join("-") -%}
+{% if not p.de.claves %}<p class="ajuste-nada">{{ p.de.vacia }}</p>{% endif %}
+<div class="tabla-de-ajustes">
+<table class="simple ajustes-tabla ajustes-renglones">
+<thead><tr><th scope="col" class="th">{{ p.de.encabezado }}</th>
+{% for campo in p.de.campos %}<th scope="col" class="th">{{ campo.etiqueta }}</th>{% endfor %}
+<th scope="col" class="th"><span class="solo-lectores">Quitar</span></th></tr></thead>
+<tbody>
+{% for r in p.renglones %}
+<tr{% if r.nuevo %} class="es-nuevo"{% endif %}>
+<th scope="row">
+{% if r.nuevo %}
+<label class="solo-lectores" for="{{ r.nuevo.id }}">{{ p.de.encabezado }}</label>
+<input type="text" value="{{ r.nuevo.texto }}" placeholder="Agregar" maxlength="60" autocapitalize="none" spellcheck="false" {{ _atributos(r.nuevo, false, ayuda) }}>
+{{ estado(r.nuevo) }}
+{% else %}{{ r.clave }}{% endif %}
+</th>
+{% for c in r.controles %}
+<td data-encabezado="{{ p.de.campos[loop.index0].etiqueta }}"><div class="celda-ajuste">{{ control(c, true) }}</div>{{ estado(c) }}</td>
+{% endfor %}
+<td class="quitar">{% if r.quitar %}<label class="boton boton-suave boton-mini" title="Quitar {{ r.clave }}"><input type="checkbox" class="solo-lectores" name="{{ r.quitar }}" value="si"{% if r.quitado %} checked{% endif %}>{{ icono("borrar", "icono-chico") }}<span class="solo-lectores">Quitar {{ r.clave }}</span></label>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<dl class="ajuste-pie">
+<div><dt>{{ p.de.encabezado }}</dt><dd id="{{ ayuda }}">{{ p.de.ayuda }}</dd></div>
+{% for campo in p.de.campos if campo.ayuda %}<div><dt>{{ campo.etiqueta }}</dt><dd>{{ campo.ayuda }}</dd></div>
+{% endfor %}
+</dl>
+{%- endmacro %}

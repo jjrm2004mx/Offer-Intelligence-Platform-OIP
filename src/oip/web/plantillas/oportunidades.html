@@ -1,63 +1,35 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icono, menu_fechas, menu_filtro, menu_orden %}
 {% block titulo %}{{ titulos["oportunidades"] }}{% endblock %}
 {% block ancho %} contenedor-ancho{% endblock %}
 {% block contenido %}
 <div class="cabecera-pantalla">
 <div>
-<p class="eyebrow">Descubrir</p>
 <h1>{{ titulos["oportunidades"] }}</h1>
 <p class="subtitulo">Lo que hoy conviene comprar para revender, con lo que más rinde arriba.</p>
 </div>
-<p class="data-xs ultimo-dato">Último dato: {% if resumen.ultimo_dato %}{{ resumen.ultimo_dato.texto }} ({{ resumen.ultimo_dato.relativo }}){% else %}{{ ausente }}{% endif %}</p>
+{% include "_acciones.html" %}
 </div>
-<ol class="embudo" aria-label="Embudo">
-<li><span class="eyebrow">Cargados</span><span class="headline-sm">{{ resumen.cargados }}</span></li>
-<li><span class="eyebrow">Rechazados</span><span class="headline-sm">{{ resumen.rechazados }}</span></li>
-<li><span class="eyebrow">Evaluadas</span><span class="headline-sm">{{ resumen.evaluadas }}</span></li>
-<li class="embudo-final"><span class="eyebrow">Abiertas</span><span class="headline-sm">{{ resumen.abiertas }}</span></li>
-</ol>
-<form class="filtros" method="get" action="/oportunidades" hx-get="/oportunidades" hx-target="#resultados" hx-push-url="true">
+{% include "_oportunidades_pestanas.html" %}
+<form class="filtros" method="get" action="/oportunidades" hx-get="/oportunidades" hx-target="#resultados" hx-trigger="change, submit" hx-replace-url="true" hx-sync="this:replace" aria-label="Filtros">
 <input type="hidden" name="al" value="{{ al }}">
 <input type="hidden" name="vista" value="{{ vista }}">
-<div class="barra-filtros">
-<div class="menus-filtro">
 {% for grupo in grupos %}
-<details class="menu-filtro">
-<summary class="chip">{{ grupo.titulo }}{% set marcadas = grupo.opciones | selectattr("marcada") | list %}{% if marcadas %}<span class="elegidas">: {% if marcadas | length > 2 %}{{ marcadas | length }}{% else %}{{ marcadas | map(attribute="texto") | join(", ") }}{% endif %}</span>{% endif %}</summary>
-<fieldset class="menu">
-<legend class="eyebrow">{{ grupo.titulo }}</legend>
-{% for o in grupo.opciones %}
-<label class="opcion"><input type="checkbox" name="{{ grupo.parametro }}" value="{{ o.valor }}"{% if o.marcada %} checked{% endif %}>{{ o.texto }}</label>
+{{ menu_filtro(grupo) }}
 {% endfor %}
-<button class="boton-primario" type="submit">Aplicar</button>
-</fieldset>
-</details>
-{% endfor %}
-</div>
-<div class="campos">
-<label class="campo campo-orden">Orden
-<select name="orden">
-{% for o in ordenes %}
-<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
-{% endfor %}
-</select>
-</label>
-{% if vista == "historial" %}
-<label class="campo">Desde <input type="date" name="desde" value="{{ desde }}"></label>
-<label class="campo">Hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
-{% endif %}
-<button class="boton-primario" type="submit">Aplicar</button>
-</div>
-</div>
+{% if vista == "historial" %}{{ menu_fechas(desde, hasta) }}{% endif %}
+{{ menu_orden(ordenes) }}
+<button class="boton-primario sin-scripts" type="submit">Aplicar</button>
 </form>
 <div id="resultados">
 {% include "_resultados.html" %}
 </div>
-<section class="tarjeta leyenda" aria-labelledby="leyenda">
-<h2 class="eyebrow" id="leyenda">Cómo se leen las insignias · dos ejes a la vez, sin mezclarse</h2>
-<div class="leyenda-ejes">
+<details class="plegable bloque">
+<summary><h2>Cómo se leen las insignias</h2><span class="data-xs">Dos ejes a la vez, sin mezclarse</span></summary>
+<div class="plegable-cuerpo rejilla rejilla-2">
 <div>
-<h3>Nivel de reventa (monocromo)</h3>
+<h3>Nivel de reventa</h3>
+<p class="body-sm">Qué tanto conviene comprarlo para revender: cuánto deja y qué tan rápido se recupera.</p>
 <div class="insignias">
 <span class="ins nivel-1">Comprar ya</span>
 <span class="ins nivel-2">Muy recomendable</span>
@@ -66,7 +38,8 @@
 </div>
 </div>
 <div>
-<h3>Calidad del precio (con color)</h3>
+<h3>Calidad del precio</h3>
+<p class="body-sm">Qué tan bueno es el precio contra su historia y contra otros comercios, sin mirar la reventa.</p>
 <div class="insignias">
 <span class="ins ins-exito ins-estrella">Oferta excepcional</span>
 <span class="ins ins-exito">Buena oferta</span>
@@ -74,9 +47,19 @@
 <span class="ins ins-aviso ins-alerta">Descuento cuestionable</span>
 </div>
 </div>
+<div>
+<h3>De dónde salen</h3>
+<ol class="embudo" aria-label="De lo cargado a lo abierto">
+<li><strong>{{ resumen.cargados }}</strong> cargados</li>
+<li><strong>{{ resumen.rechazados }}</strong> rechazados</li>
+<li><strong>{{ resumen.evaluadas }}</strong> evaluadas</li>
+<li><strong>{{ resumen.abiertas }}</strong> abiertas</li>
+</ol>
 </div>
-</section>
-<div hidden data-reservado="pendientes">
-<section data-reservado="ya-no-disponible"></section>
+<div>
+<h3>¿Muy exigente o muy suelto?</h3>
+<p class="body-sm">Los mínimos de cada nivel se cambian en <a href="/configuracion/compra">Configuración</a>, con vista previa de lo que cambiaría hoy.</p>
 </div>
+</div>
+</details>
 {% endblock %}

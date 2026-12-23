@@ -1,60 +1,80 @@
 {% extends "base.html" %}
-{% from "_macros.html" import insignia, oportunidad %}
+{% from "_macros.html" import barras, hace, icono, insignia, oportunidad, vacio, valor %}
 {% block titulo %}{{ titulos["viajes"] }}{% endblock %}
 {% block contenido %}
 <div class="cabecera-pantalla">
+<div>
 <h1>{{ titulos["viajes"] }}</h1>
+<p class="subtitulo">A qué tiendas conviene ir hoy: lo que dejan sus ofertas menos lo que cuesta ir, con el cruce, los kilómetros y tu tiempo.</p>
+</div>
 </div>
 <section class="bloque" aria-labelledby="viajes-ir">
-<h2 id="viajes-ir">Ir</h2>
-{% for v in viajes %}
+<h2 id="viajes-ir">Conviene ir{% if viajes %}<span class="cuenta">{{ viajes | length }}</span>{% endif %}</h2>
+{% for r in viajes %}
+{% set v = r.v %}
 <article class="tarjeta" data-viaje="{{ v.id }}">
-<h3>{{ v.tiendas | join(" · ") }}</h3>
+<div class="viaje">
+<div>
+<h3 class="solo-lectores">{{ v.tiendas | join(" · ") }}</h3>
+<ol class="ruta" aria-label="Tiendas del viaje">
+{% for tienda in v.tiendas %}<li><span class="parada">{{ icono("lugar", "icono-chico") }}{{ tienda }}</span></li>{% endfor %}
+</ol>
 <div class="insignias">
 {{ insignia(v.zona) }}
-{% if v.confianza %}{{ insignia(v.confianza) }}{% endif %}
+{% if v.confianza %}<span class="{{ clase(v.confianza) }}">Confianza {{ v.confianza.texto | lower }}</span>{% endif %}
 {% if v.llamar %}<span class="ins ins-info">Llamar antes de ir</span>{% endif %}
 {% if v.sin_confirmar %}<span class="ins ins-aviso">{{ no_se_pudo_confirmar }}</span>{% endif %}
 </div>
-<dl class="desglose" aria-label="Viaje">
-<dt>Km (ida y vuelta)</dt><dd class="num">{{ v.km }}</dd>
-<dt>Horas</dt><dd class="num">{{ v.horas }}</dd>
-<dt>Ganancia de las oportunidades</dt><dd class="num">{{ v.ganancia_oportunidades.texto }}</dd>
-<dt>Costo del viaje</dt><dd class="num">{{ v.costo.texto }}</dd>
-<dt class="desglose-total data-strong">Ganancia del viaje</dt><dd class="desglose-total num data-strong">{{ v.ganancia.texto }}</dd>
+</div>
+<div class="viaje-dinero">
+<p class="cifra-rotulo">Te queda</p>
+<p class="cifra-valor cifra-principal positivo">{{ v.ganancia.texto }}</p>
+{{ barras(r.barras) }}
+<dl class="datos" aria-label="Viaje">
+<dt>Km (ida y vuelta)</dt><dd class="num">{{ t(v.km) }}</dd>
+<dt>Horas</dt><dd class="num">{{ t(v.horas) }}</dd>
 </dl>
-<ul class="lista-plana">
+<p class="data-xs">Calculado {{ hace(v.calculado) }}</p>
+</div>
+<div class="viaje-lista">
+<h4 class="eyebrow">Qué recoger</h4>
+<ul class="renglones">
 {% for o in v.oportunidades %}
-<li>{{ oportunidad(o) }}</li>
+<li class="renglon-ficha">{{ oportunidad(o) }}{% if o.ganancia %}<span class="renglon-dato positivo">{{ o.ganancia.texto }}</span>{% endif %}</li>
 {% endfor %}
 </ul>
-<p class="data-xs">Calculado {{ v.calculado.texto }} <span class="relativo" title="{{ v.calculado.texto }}">{{ v.calculado.relativo }}</span></p>
+</div>
+</div>
 </article>
 {% else %}
-<p class="vacio">{{ sin_viajes }}</p>
+{% if sin_distancias %}
+{{ vacio("viajes", sin_viajes, "Para armar un viaje, OIP necesita saber a qué distancia de la garita está cada tienda. Registra tus tiendas y los viajes que paguen saldrán aquí.", "/configuracion/tiendas", "Registrar mis tiendas") }}
+{% else %}
+{{ vacio("viajes", sin_viajes, "Un viaje sale aquí cuando lo que dejan sus ofertas paga el cruce, los kilómetros y tu tiempo.", "/configuracion/viajes", "Ver los costos del viaje") }}
+{% endif %}
 {% endfor %}
 </section>
 <section class="bloque" aria-labelledby="en-espera">
-<h2 id="en-espera">En espera</h2>
+<h2 id="en-espera">En espera de juntar un viaje{% if en_espera %}<span class="cuenta">{{ en_espera | length }}</span>{% endif %}</h2>
 {% if en_espera %}
 <div class="tabla">
 <table id="tabla-en-espera">
-<thead><tr><th scope="col" class="th">Oportunidad</th><th scope="col" class="th">Tienda</th><th scope="col" class="th">Confianza</th><th scope="col" class="th">Desde</th><th scope="col" class="th">Espera hasta</th></tr></thead>
+<thead><tr><th scope="col" class="th">Oferta</th><th scope="col" class="th num">Ganancia</th><th scope="col" class="th">Tienda</th><th scope="col" class="th">Confianza</th><th scope="col" class="th">Espera hasta</th></tr></thead>
 <tbody>
 {% for e in en_espera %}
 <tr>
-<td data-encabezado="Oportunidad">{{ oportunidad(e.oportunidad) }}</td>
+<td data-encabezado="Oferta" class="celda-producto">{{ oportunidad(e.oportunidad) }}</td>
+<td data-encabezado="Ganancia" class="num fuerte">{{ valor(e.oportunidad.ganancia) }}</td>
 <td data-encabezado="Tienda">{{ e.tienda }}</td>
-<td data-encabezado="Confianza">{{ insignia(e.confianza) }}{% if e.sin_confirmar %} <span class="ins ins-aviso">{{ no_se_pudo_confirmar }}</span>{% endif %}</td>
-<td data-encabezado="Desde">{{ t(e.desde) }}</td>
-<td data-encabezado="Espera hasta">{{ e.espera_hasta.texto }}</td>
+<td data-encabezado="Confianza"><div class="insignias">{{ insignia(e.confianza) }}{% if e.sin_confirmar %}<span class="ins ins-aviso">{{ no_se_pudo_confirmar }}</span>{% endif %}</div></td>
+<td data-encabezado="Espera hasta">{{ e.espera_hasta.texto }}{% if e.desde %}<span class="bajo">desde {{ e.desde.texto }}</span>{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
 {% else %}
-<p class="vacio">{{ sin_esperas }}</p>
+<div class="vacio vacio-chico">{{ icono("espera") }}<p>{{ sin_esperas }}. Aquí quedan las ofertas que solas no pagan el viaje, por si aparece otra cerca.</p></div>
 {% endif %}
 </section>
 {% endblock %}

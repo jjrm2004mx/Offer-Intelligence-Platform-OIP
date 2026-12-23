@@ -1,0 +1,23 @@
+{#- Qué pasaría con las ofertas: cuántas quedarían en cada nivel y cuáles se mueven. ``e`` es un
+    ``Efecto`` de oip.web.vistas.configuracion. -#}
+{% from "_macros.html" import icono, insignia %}
+
+{% macro cifras(e) -%}
+{% if e.niveles or e.ganancia %}
+<ul class="impacto-cifras">
+{% if e.ganancia %}<li><span>Ganancia posible</span> <s class="antes">{{ e.ganancia[0].texto }}</s> <strong>{{ e.ganancia[1].texto }}</strong></li>{% endif %}
+{% for n in e.niveles %}<li><span>{{ n.codigo.texto }}</span> <s class="antes">{{ n.antes }}</s> <strong>{{ n.despues }}</strong></li>{% endfor %}
+</ul>
+{% endif %}
+{%- endmacro %}
+
+{% macro movidas(e) -%}
+{% if e.movidas %}
+<div class="impacto-detalle">
+<ul class="movidas">
+{% for m in e.movidas %}<li><a href="{{ m.href }}" target="_blank" rel="noopener">{{ m.producto }}</a><span class="movida-de">{{ insignia(m.antes) }}{{ icono("flecha", "icono-chico") }}<span class="solo-lectores">pasa a</span>{{ insignia(m.despues) }}</span></li>{% endfor %}
+</ul>
+{% if e.otras %}<p class="data-xs">y {{ e.otras }} más</p>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}

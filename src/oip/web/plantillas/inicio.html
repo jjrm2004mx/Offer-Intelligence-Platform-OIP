@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% from "_macros.html" import barra, hace, icono, insignia, oportunidad, prenda, valor %}
+{% block titulo %}{{ titulos["inicio"] }}{% endblock %}
+{% block contenido %}
+<div class="cabecera-pantalla">
+<div>
+<p class="eyebrow">{{ fecha }}</p>
+<h1>{% if hoy.abiertas %}Hoy hay {{ hoy.abiertas }} {{ "oferta que conviene" if hoy.abiertas == 1 else "ofertas que convienen" }}{% else %}Hoy no hay ofertas que convengan{% endif %}</h1>
+</div>
+<div class="cabecera-acciones">
+{% if hoy.ultimo_dato %}<span class="al-dia">{{ icono("reloj", "icono-chico") }}Precios al día {{ hace(hoy.ultimo_dato) }}</span>{% endif %}
+<a class="boton boton-mini" href="/">{{ icono("actualizar", "icono-chico") }}Actualizar</a>
+</div>
+</div>
+
+<section class="tarjeta portada" aria-label="Resumen de oportunidades">
+<div>
+<p class="cifra-titulo">Ganancia posible</p>
+<p class="cifra-heroe">{{ valor(hoy.ganancia_posible) }}</p>
+<p class="cifra-nota">{% if hoy.ganancia_posible %}Si compras todas las unidades que sugiere cada oferta.{% else %}Se llena cuando una oferta pasa todas las reglas.{% endif %}</p>
+</div>
+<div>
+<svg class="reparto" aria-hidden="true" focusable="false">
+{% if hoy.abiertas %}
+{% for r in reparto %}{% if r.cuantas %}<rect class="r-nivel-{{ r.numero }}" x="{{ r.x }}" width="{{ r.ancho }}" height="100%"/>{% endif %}{% endfor %}
+{% else %}<rect class="r-vacio" width="100%" height="100%"/>{% endif %}
+</svg>
+<ul class="niveles">
+{% for r in reparto %}
+<li><a href="{{ r.href }}"{% if not r.cuantas %} class="es-cero"{% endif %}><span class="muestra muestra-{{ r.numero }}" aria-hidden="true"></span>{{ r.codigo.texto }}<strong>{{ r.cuantas }}</strong></a></li>
+{% endfor %}
+</ul>
+</div>
+</section>
+
+<div class="dos-columnas">
+<div>
+<section class="bloque" aria-labelledby="mejores">
+<div class="bloque-titulo">
+<h2 id="mejores">Lo mejor ahora</h2>
+{% if mejores %}<a href="/oportunidades">Ver todas{{ icono("derecha", "icono-chico") }}</a>{% endif %}
+</div>
+{% if mejores %}
+<div class="ofertas">
+{% for m in mejores %}
+{% set f = m.f %}
+<article class="tarjeta oferta">
+{{ oportunidad(f) }}
+<dl class="oferta-cifras">
+<div><dt>Ganas por unidad</dt><dd><span class="cifra-valor">{{ valor(m.canal.margen_ajustado if m.canal else none) }}</span>{% if m.canal and m.canal.ganancia_total and m.canal.unidades and m.canal.unidades > 1 %}<span class="bajo">{{ m.canal.ganancia_total.texto }} con {{ m.canal.unidades }}</span>{% endif %}</dd></div>
+<div><dt>Cuesta</dt><dd><span class="cifra-cuesta">{{ valor(f.precio) }}</span>{% if f.antes %}<s class="antes bajo">{{ f.antes.texto }}</s>{% endif %}</dd></div>
+</dl>
+<div class="oferta-pie">
+<div class="insignias">{{ insignia(f.nivel) }}</div>
+{% if f.observada %}<span class="data-xs">{{ hace(f.observada) }}</span>{% endif %}
+</div>
+</article>
+{% endfor %}
+</div>
+{% else %}
+<div class="vacio">
+{{ icono("oportunidades") }}
+<p class="vacio-titulo">Sin ofertas que convengan por ahora</p>
+<p class="vacio-texto">OIP sigue leyendo precios. Mira lo que se descubrió hoy o cambia qué tan exigente es para recomendar.</p>
+<div class="acciones-detalle"><a class="boton" href="/descubiertos">Ver descubiertos</a><a class="boton" href="/configuracion/compra">Ajustar los niveles</a></div>
+</div>
+{% endif %}
+</section>
+
+{% if viajes %}
+<section class="bloque" aria-labelledby="viaje-de-hoy">
+<div class="bloque-titulo">
+<h2 id="viaje-de-hoy">{{ "Viaje que conviene" if viajes | length == 1 else "Viajes que convienen" }}</h2>
+<a href="/viajes">Ver {{ titulos["viajes"] | lower }}{{ icono("derecha", "icono-chico") }}</a>
+</div>
+<div class="tarjeta">
+<ul class="renglones">
+{% for v in viajes[:3] %}
+<li><a class="renglon" href="/viajes">{{ icono("viajes") }}<span class="renglon-texto"><strong>{{ v.tiendas | join(" › ") }}</strong><span class="data-xs">{{ t(v.km) }} km · {{ t(v.horas) }} h · {{ v.oportunidades | length }} {{ "oferta" if v.oportunidades | length == 1 else "ofertas" }}{% if v.llamar %} · llama antes de ir{% endif %}</span></span><span class="renglon-dato positivo">{{ v.ganancia.texto }}</span></a></li>
+{% endfor %}
+</ul>
+</div>
+</section>
+{% endif %}
+
+<section class="bloque" aria-labelledby="descuentos">
+<div class="bloque-titulo">
+<h2 id="descuentos">Descuentos altos por evaluar</h2>
+<a href="/descubiertos?orden=-descuento">Ver {{ titulos["descubiertos"] | lower }}{{ icono("derecha", "icono-chico") }}</a>
+</div>
+{% if descuentos %}
+<div class="tarjeta">
+<ul class="renglones">
+{% for x in descuentos %}
+<li><{{ "a" if x.enlace else "div" }} class="renglon"{% if x.enlace %} href="{{ x.enlace }}" rel="noopener noreferrer" target="_blank"{% endif %}>{{ icono(icono_de(x.d.categoria_oip)) }}<span class="renglon-texto"><strong class="recorte">{{ x.d.nombre }}</strong><span class="data-xs">{{ x.d.comercio.texto }} · {{ x.d.seguimiento.texto }} · {{ x.d.visto.relativo }}</span></span><span class="renglon-dato">{{ x.d.precio_actual.texto }}<span class="data-xs">{{ x.d.descuento.texto }} menos</span></span></{{ "a" if x.enlace else "div" }}></li>
+{% endfor %}
+</ul>
+</div>
+{% else %}
+<div class="vacio vacio-chico">{{ icono("descubiertos") }}<p>Nada nuevo por evaluar. Aquí salen los descuentos más altos en cuanto llega una página de ofertas.</p></div>
+{% endif %}
+</section>
+</div>
+
+<div>
+<section class="bloque" aria-labelledby="pendientes">
+<div class="bloque-titulo"><h2 id="pendientes">Te toca a ti{% if pendientes %}<span class="cuenta">{{ pendientes | length }}</span>{% endif %}</h2></div>
+<div class="tarjeta">
+{% if pendientes %}
+<ul class="renglones">
+{% for p in pendientes %}
+<li><a class="renglon" href="{{ p.href }}">{{ icono(p.icono, "es-" ~ p.tono) }}<span class="renglon-texto"><strong>{{ p.titulo }}</strong><span class="data-xs">{{ p.detalle }}</span></span>{{ icono("derecha", "icono-chico") }}</a></li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="renglon">{{ icono("bien", "es-exito") }}<span class="renglon-texto">Nada pendiente. OIP sigue trabajando solo.</span></p>
+{% endif %}
+</div>
+</section>
+
+{% if solicitudes %}
+<section class="bloque" aria-labelledby="clientes">
+<div class="bloque-titulo"><h2 id="clientes">Búsquedas de clientes</h2><a href="/solicitudes">Ver todas{{ icono("derecha", "icono-chico") }}</a></div>
+<div class="tarjeta">
+<ul class="renglones">
+{% for s in solicitudes %}
+<li><a class="renglon" href="/solicitudes/{{ s.numero }}">{{ icono("solicitudes") }}<span class="renglon-texto"><strong class="recorte">{{ s.articulos | join(", ") }}</strong><span class="data-xs">{{ s.alias }} · {{ s.fecha.relativo }}</span></span>{% if s.total %}<span class="renglon-dato">{{ s.total.texto }}</span>{% else %}{{ insignia(s.estado) }}{% endif %}</a></li>
+{% endfor %}
+</ul>
+</div>
+</section>
+{% endif %}
+
+<section class="bloque" aria-labelledby="estado">
+<div class="bloque-titulo"><h2 id="estado">Cómo va OIP</h2></div>
+<dl class="tarjeta dl-estado">
+<div><dt>Worker</dt><dd>{% if hoy.worker_activo %}<span class="ins ins-exito">Activo</span>{% else %}<span class="ins ins-aviso">Sin señal</span>{% endif %}</dd></div>
+<div><dt>Última página de ofertas</dt><dd>{% if hoy.ultima_pagina %}{{ hace(hoy.ultima_pagina) }}{% else %}{{ valor(none) }}{% endif %}</dd></div>
+<div><dt>Descubiertos hoy</dt><dd><a href="/descubiertos">{{ hoy.descubiertos_hoy }}</a></dd></div>
+{% for c in hoy.consultas %}
+<div><dt>Consultas de {{ c.comercio.texto }}</dt><dd>{{ c.usadas }} de {{ c.tope }}</dd><progress value="{{ [c.usadas, c.tope] | min }}" max="{{ [c.tope, 1] | max }}" aria-hidden="true"></progress></div>
+{% endfor %}
+{% if hoy.configuracion %}
+<div><dt>Configuración</dt><dd><a href="/configuracion">{{ hoy.configuracion.version }}</a></dd></div>
+{% endif %}
+</dl>
+</section>
+</div>
+</div>
+{% endblock %}

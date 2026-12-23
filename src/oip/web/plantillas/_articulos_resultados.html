@@ -1,7 +1,37 @@
-<div class="vistas" role="group" aria-label="Resultados">
-<span class="data-xs">{{ cuantas }} en esta página</span>
-<a class="boton" href="{{ exportar }}">Exportar CSV</a>
+{% from "_macros.html" import elegidos as pinta_elegidos, encabezados, hace, insignia, prenda, siguiente, vacio, valor %}
+{% if fragmento %}
+{% include "_acciones.html" %}
+{% endif %}
+{{ pinta_elegidos(elegidos, limpiar) }}
+{% if not filas %}
+{{ vacio("articulos", vacio_texto, "Prueba con menos filtros o con otra palabra: se busca en la marca, el modelo y el código de barras.", limpiar, "Ver todos") if elegidos else vacio("articulos", "Todavía no hay artículos", "Aparecen en cuanto llega el primer precio de un comercio.") }}
+{% else %}
+<div class="tabla">
+<table id="tabla-articulos">
+{{ encabezados(titulos_de_tabla) }}
+<tbody>
+{% for r in filas %}
+{% set f = r.f %}
+<tr class="abre">
+<td data-encabezado="Artículo" class="celda-producto">
+<div class="ficha">
+{{ prenda(f.categoria) }}
+<div class="ficha-texto">
+<a class="producto" href="/articulos/{{ f.id }}">{{ f.nombre }}</a>
+{% if f.titulo and f.titulo != f.nombre %}<span class="ficha-titulo" title="{{ f.titulo }}">{{ f.titulo }}</span>{% endif %}
+<span class="ficha-datos ficha-enlaces">{% if r.codigo %}<span title="Código de barras">{{ r.codigo }}</span>{% endif %}{% if r.buscar %}<a href="{{ r.buscar }}" rel="noopener noreferrer" target="_blank" title="Buscar en Google">Buscar ↗</a>{% endif %}</span>
 </div>
-{% with id_tabla = "tabla-articulos" %}
-{% include "_tabla.html" %}
-{% endwith %}
+</div>
+</td>
+<td data-encabezado="Más barato" class="num"><span class="fuerte">{{ valor(f.precio_mas_bajo) }}</span>{% if f.comercio_mas_bajo %}<span class="bajo">{{ f.comercio_mas_bajo.texto }}</span>{% endif %}</td>
+<td data-encabezado="Comercios" class="num">{{ f.comercios }}</td>
+<td data-encabezado="Disponibilidad">{% if f.disponibilidad %}{{ insignia(f.disponibilidad) }}{% else %}{{ valor(none) }}{% endif %}</td>
+<td data-encabezado="Última evaluación">{% if f.ultima_evaluacion %}{% set e = f.ultima_evaluacion %}<div class="insignias">{{ insignia(e.nivel or e.resultado) }}</div>{% if not e.nivel and e.motivo_principal %}<span class="bajo">{{ e.motivo_principal.texto }}</span>{% endif %}{% else %}{{ valor(none) }}{% endif %}</td>
+<td data-encabezado="Visto">{{ hace(f.visto) }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{{ siguiente(siguiente_href) }}
+{% endif %}

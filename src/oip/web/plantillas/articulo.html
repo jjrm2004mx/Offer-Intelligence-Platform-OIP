@@ -1,30 +1,55 @@
 {% extends "base.html" %}
+{% from "_macros.html" import hace, icono, insignia, prenda, valor %}
 {% block titulo %}{{ a.nombre }}{% endblock %}
-{% macro insignia(codigo) -%}
-{%- if codigo -%}
-<span class="{{ clase(codigo) or 'ins ins-neutra' }}">{{ codigo.texto }}</span>
-{%- else -%}
-<span class="ausente">{{ ausente }}</span>
-{%- endif -%}
-{%- endmacro %}
-{% macro hace(m) -%}
-<span title="{{ m.texto }}">{{ m.relativo }}</span>
-{%- endmacro %}
-{% macro celda(texto, encabezado, num=False) -%}
-<td data-encabezado="{{ encabezado }}"{% if num %} class="num"{% endif %}>{% if texto == ausente %}<span class="ausente">{{ texto }}</span>{% else %}{{ texto }}{% endif %}</td>
-{%- endmacro %}
+{% macro tabla_de_evaluaciones(lista, id_tabla) %}
+<div class="tabla">
+<table id="{{ id_tabla }}">
+<thead>
+<tr><th scope="col" class="th">Resultado</th><th scope="col" class="th">Motivo principal</th><th scope="col" class="th" aria-sort="descending">Evaluada</th></tr>
+</thead>
+<tbody>
+{% for e in lista %}
+<tr class="abre">
+<td data-encabezado="Resultado"><a class="producto" href="/evaluaciones/{{ e.id }}">{{ e.resultado.texto }}</a> {{ insignia(e.nivel) }}</td>
+<td data-encabezado="Motivo principal"{% if not e.motivo_principal %} class="vacia-en-celular"{% endif %}>{{ valor(e.motivo_principal) }}</td>
+<td data-encabezado="Evaluada">{{ e.evaluada.texto }}<span class="bajo">{{ hace(e.evaluada) }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endmacro %}
 {% block contenido %}
-<a class="migas" href="/articulos">Volver a {{ titulos["articulos"] }}</a>
-<section class="tarjeta">
+<a class="migas" href="/articulos">{{ icono("izquierda", "icono-chico") }}{{ titulos["articulos"] }}</a>
+<section class="tarjeta heroe">
+<div class="heroe-arriba">
+<div class="heroe-producto">
+{{ prenda(a.categoria, "prenda-grande") }}
+<div>
 <h1>{{ a.nombre }}</h1>
-<p class="data">{{ t(a.categoria) }} · Identificación: {{ t(a.identificacion) }}{% if a.contenido %} · {{ a.contenido }}{% endif %}</p>
+{% if a.titulo and a.titulo != a.nombre %}<p class="subtitulo">{{ a.titulo }}</p>{% endif %}
+<p class="linea-datos"><span class="punto">{{ t(a.categoria) }}</span><span class="punto">Identificación: {{ t(a.identificacion) }}</span>{% if a.contenido %}<span class="punto">{{ a.contenido }}</span>{% endif %}<span class="punto">visto {{ hace(a.visto) }}</span></p>
+</div>
+</div>
+<div class="acciones-detalle">
+{% if mas_barata and mas_barata.enlace %}<a class="boton boton-primario" href="{{ mas_barata.enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>{% endif %}
+{% if evaluaciones %}<a class="boton" href="/evaluaciones/{{ evaluaciones[0].id }}">{{ icono("oportunidades", "icono-chico") }}Ver cómo se evaluó</a>{% endif %}
+</div>
+</div>
+<dl class="heroe-cifras">
+<div><dt>Más barato hoy</dt><dd><span class="cifra-valor cifra-principal">{{ valor(mas_barata.p.precio if mas_barata else none) }}</span>{% if mas_barata %}<span class="cifra-nota">{{ mas_barata.etiqueta }}</span>{% endif %}</dd></div>
+<div><dt>Precio habitual</dt><dd><span class="cifra-valor">{{ valor(referencias.precio_habitual if referencias else none) }}</span><span class="cifra-nota">de la última evaluación</span></dd></div>
+<div><dt>Mercado hoy</dt><dd><span class="cifra-valor">{{ valor(referencias.precio_mercado_hoy if referencias else none) }}</span><span class="cifra-nota">en otros comercios</span></dd></div>
+<div><dt>Mínimo en Amazon</dt><dd><span class="cifra-valor">{{ valor(referencias.minimo_60_dias_amazon if referencias else none) }}</span><span class="cifra-nota">en 60 días</span></dd></div>
+<div><dt>Última evaluación</dt><dd>{% if evaluaciones %}<span class="cifra-insignia">{{ insignia(evaluaciones[0].nivel or evaluaciones[0].resultado, "ins-grande") }}</span><span class="cifra-nota">{{ hace(evaluaciones[0].evaluada) }}</span>{% else %}<span class="cifra-valor">{{ valor(none) }}</span>{% endif %}</dd></div>
+</dl>
 {% if identificadores %}
-<dl class="datos">
+<dl class="identificadores">
 {% for i in identificadores %}
-<dt>{{ i.clase }}</dt><dd><span title="{{ i.crudo }}">{{ i.valor }}</span>
+<div><dt>{{ i.clase }}</dt><dd><span title="{{ i.crudo }}">{{ i.valor }}</span>
 {%- if i.busquedas %}<span class="enlaces-busqueda">
 {%- for b in i.busquedas %}<a href="{{ b.href }}" rel="noopener noreferrer" target="_blank" title="Buscar en {{ b.sitio }} por {{ b.por }}">{{ b.sitio }} ↗</a>{% endfor -%}
-</span>{% endif %}</dd>
+</span>{% endif %}</dd></div>
 {% endfor %}
 </dl>
 {% else %}
@@ -32,18 +57,16 @@
 {% endif %}
 </section>
 
-<section class="bloque" aria-labelledby="precio-por-comercio">
+<div id="en-el-rango">
+<section class="tarjeta bloque" aria-labelledby="precio-por-comercio">
+<div class="bloque-titulo">
 <h2 id="precio-por-comercio">Precio por comercio ({{ rango }} días)</h2>
-<div class="vistas" role="group" aria-label="Rango">
-{% for r in rangos %}
-<a href="{{ r.href }}"{% if r.activo %} aria-current="page"{% endif %}>{{ r.dias }} días</a>
-{% endfor %}
-</div>
-<form class="filtros" method="get" action="/articulos/{{ a.id }}">
+<div class="controles" hx-boost="true" hx-target="#en-el-rango" hx-select="#en-el-rango" hx-swap="outerHTML show:none">
+{% if comercios | length > 1 %}
+<form class="campo campo-orden" method="get" action="/articulos/{{ a.id }}" hx-trigger="change, submit">
 <input type="hidden" name="al" value="{{ al }}">
 <input type="hidden" name="rango" value="{{ rango }}">
-<div class="campos">
-<label class="campo">Comercio
+<label><span class="solo-lectores">Comercio</span>
 <select name="comercio">
 <option value=""{% if not comercio %} selected{% endif %}>Todos los comercios</option>
 {% for codigo, texto in comercios %}
@@ -51,206 +74,162 @@
 {% endfor %}
 </select>
 </label>
-<button class="boton-primario" type="submit">Aplicar</button>
-</div>
+<button class="boton-primario boton-mini sin-scripts" type="submit">Aplicar</button>
 </form>
+{% endif %}
+<div class="vistas" role="group" aria-label="Rango">
+{% for r in rangos %}
+<a href="{{ r.href }}"{% if r.activo %} aria-current="page"{% endif %}>{{ r.dias }} días</a>
+{% endfor %}
+</div>
+</div>
+</div>
 {% include "_grafica.html" %}
 </section>
 
 <section class="bloque" aria-labelledby="publicaciones">
-<h2 id="publicaciones">Publicaciones</h2>
+<h2 id="publicaciones">Dónde está publicado</h2>
 {% if publicaciones %}
 <div class="tabla">
 <table id="tabla-publicaciones">
 <thead>
-<tr>
-<th scope="col" class="th">Publicación</th>
-<th scope="col" class="th">Vendedor</th>
-<th scope="col" class="th">Condición</th>
-<th scope="col" class="th">Precio</th>
-<th scope="col" class="th">Antes</th>
-<th scope="col" class="th">Liquidación</th>
-<th scope="col" class="th">Envío</th>
-<th scope="col" class="th">Disponibilidad</th>
-<th scope="col" class="th">Visto</th>
-<th scope="col" class="th">Evaluación</th>
-<th scope="col" class="th">Ver en el comercio</th>
-</tr>
+<tr><th scope="col" class="th">Publicación</th><th scope="col" class="th num">Precio</th><th scope="col" class="th num">Envío</th><th scope="col" class="th">Disponibilidad</th><th scope="col" class="th">Vende</th><th scope="col" class="th">Evaluación</th><th scope="col" class="th">Visto</th></tr>
 </thead>
 <tbody>
 {% for fila in publicaciones %}
 {% set p = fila.p %}
 <tr>
-{{ celda(fila.etiqueta, "Publicación") }}
-{{ celda(t(p.vendedor), "Vendedor") }}
-{{ celda(t(p.condicion), "Condición") }}
-{{ celda(t(p.precio), "Precio", True) }}
-{{ celda(t(p.antes), "Antes", True) }}
-{{ celda(t(p.liquidacion), "Liquidación") }}
-{{ celda(t(p.envio), "Envío", True) }}
+<td data-encabezado="Publicación"><span class="fuerte">{{ fila.etiqueta }}</span>{% if fila.enlace %}<span class="bajo"><a href="{{ fila.enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a></span>{% endif %}</td>
+<td data-encabezado="Precio" class="num"><span class="fuerte">{{ p.precio.texto }}</span>{% if p.antes %}<br><s class="antes">{{ p.antes.texto }}</s>{% endif %}{% if p.liquidacion %}<span class="bajo">en liquidación</span>{% endif %}</td>
+<td data-encabezado="Envío" class="num{% if not p.envio %} vacia-en-celular{% endif %}">{{ valor(p.envio) }}</td>
 <td data-encabezado="Disponibilidad">
 {% if p.disponibilidad %}
 {% set d = p.disponibilidad %}
-<span class="linea">{{ insignia(d.estado) }}</span>
-<span class="linea data-xs">Cantidad {{ t(d.cantidad) }} · Alcance {{ t(d.alcance) }} · Al carrito {{ t(d.agregar_al_carrito) }}</span>
-{% else %}
-<span class="ausente">{{ ausente }}</span>
-{% endif %}
+{{ insignia(d.estado) }}{% if d.cantidad is not none %}<span class="bajo">{{ d.cantidad }} {{ "pieza" if d.cantidad == 1 else "piezas" }}</span>{% endif %}{% if d.alcance %}<span class="bajo">{{ legible("alcance", d.alcance) }}</span>{% endif %}{% if d.agregar_al_carrito is not none %}<span class="bajo">{{ "se puede agregar al carrito" if d.agregar_al_carrito else "no deja agregar al carrito" }}</span>{% endif %}
+{% else %}{{ valor(none) }}{% endif %}
 </td>
+<td data-encabezado="Vende">{{ legible("vendedor", p.vendedor) }}{% if p.condicion %}<span class="bajo">{{ legible("condicion", p.condicion) }}</span>{% endif %}</td>
+<td data-encabezado="Evaluación">{% if p.ultima_evaluacion %}{% set e = p.ultima_evaluacion %}<a href="/evaluaciones/{{ e.id }}">{{ e.resultado.texto }}{% if e.nivel %} · {{ e.nivel.texto }}{% endif %}</a>{% else %}{{ valor(none) }}{% endif %}</td>
 <td data-encabezado="Visto">{{ hace(p.observada) }}</td>
-<td data-encabezado="Evaluación">
-{% if p.ultima_evaluacion %}
-{% set e = p.ultima_evaluacion %}
-<a href="/evaluaciones/{{ e.id }}">{{ e.resultado.texto }}{% if e.nivel %} · {{ e.nivel.texto }}{% endif %}</a>
-{% else %}
-<span class="ausente">{{ ausente }}</span>
-{% endif %}
-</td>
-<td data-encabezado="Ver en el comercio">{% if fila.enlace %}<a href="{{ fila.enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio</a>{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
 {% else %}
-<p class="vacio">Sin datos</p>
+<div class="vacio vacio-chico">{{ icono("tiendas") }}<p>Sin datos</p></div>
 {% endif %}
 </section>
 
-<section class="bloque" aria-labelledby="disponibilidad-en-el-tiempo">
+<section class="tarjeta bloque" aria-labelledby="disponibilidad-en-el-tiempo">
 <h2 id="disponibilidad-en-el-tiempo">Disponibilidad en el tiempo</h2>
 {% if franjas %}
 <ul class="franjas">
 {% for f in franjas %}
 <li>
-<span class="data-strong">{{ f.etiqueta }}</span>
+<div class="franja-titulo"><span class="data-strong">{{ f.etiqueta }}</span><span class="data">{{ insignia(f.ultimo.estado) }}<span class="data-xs">desde {{ f.ultimo.desde.texto }}</span></span></div>
+<svg class="banda" role="img" aria-label="{{ f.etiqueta }}: {% for x in f.tramos %}{{ x.estado.texto }} desde {{ x.desde.texto }}{{ '; ' if not loop.last }}{% endfor %}">
+{% for x in f.tramos %}<rect class="{{ clase(x.estado) or 'ins ins-neutra' }}" x="{{ x.lugar }}" width="{{ x.largo }}" height="100%"/>{% endfor %}
+</svg>
+{% if f.tramos | length > 1 %}
+<details class="valores">
+<summary>Ver los {{ f.tramos | length }} tramos</summary>
 <ol class="franja">
-{% for d in f.puntos %}
-<li><span class="data-xs">{{ d.observada.texto }}</span> {{ insignia(d.estado) }}</li>
+{% for x in f.tramos | reverse %}
+<li>{{ insignia(x.estado) }} <span class="data-xs">{{ x.desde.texto }}{% if x.hasta.texto != x.desde.texto %} a {{ x.hasta.texto }}{% endif %} · {{ x.lecturas }} {{ "lectura" if x.lecturas == 1 else "lecturas" }}</span></li>
 {% endfor %}
 </ol>
+</details>
+{% endif %}
 </li>
 {% endfor %}
 </ul>
 {% else %}
-<p class="vacio">Sin datos en este rango</p>
+<p class="body-sm">Sin datos en este rango</p>
 {% endif %}
 </section>
 
-<section class="bloque" aria-labelledby="amazon">
+<section class="tarjeta bloque" aria-labelledby="amazon">
 <h2 id="amazon">Amazon</h2>
 {% if amazon %}
-<div class="tabla">
+{% set u = amazon[0] %}
+<dl class="heroe-cifras sin-linea">
+<div><dt>Botón de compra</dt><dd><span class="cifra-valor">{{ valor(u.precio_buy_box) }}</span><span class="cifra-nota">{{ hace(u.observada) }}</span></dd></div>
+<div><dt>Lugar en ventas</dt><dd><span class="cifra-valor">{{ valor(u.ranking_principal) }}</span>{% if u.ranking_secundario is not none %}<span class="cifra-nota">{{ t(u.ranking_secundario) }} en su subcategoría</span>{% endif %}</dd></div>
+<div><dt>Vendedores nuevos</dt><dd><span class="cifra-valor">{{ valor(u.vendedores_nuevos) }}</span></dd></div>
+<div><dt>Comprados el último mes</dt><dd><span class="cifra-valor">{{ valor(u.comprados_ultimo_mes) }}</span></dd></div>
+<div><dt>Reseñas</dt><dd><span class="cifra-valor">{{ valor(u.resenas) }}</span></dd></div>
+</dl>
+<details class="valores">
+<summary>Ver las {{ amazon | length }} lecturas</summary>
+<div class="tabla tabla-fija">
 <table id="tabla-amazon">
 <thead>
-<tr>
-<th scope="col" class="th">Observada</th>
-<th scope="col" class="th">Botón de compra</th>
-<th scope="col" class="th">Ranking principal</th>
-<th scope="col" class="th">Ranking secundario</th>
-<th scope="col" class="th">Vendedores nuevos</th>
-<th scope="col" class="th">Reseñas</th>
-<th scope="col" class="th">Comprados el último mes</th>
-</tr>
+<tr><th scope="col" class="th">Observada</th><th scope="col" class="th num">Botón de compra</th><th scope="col" class="th num">Ranking principal</th><th scope="col" class="th num">Ranking secundario</th><th scope="col" class="th num">Vendedores nuevos</th><th scope="col" class="th num">Reseñas</th><th scope="col" class="th num">Comprados el último mes</th></tr>
 </thead>
 <tbody>
 {% for m in amazon %}
-<tr>
-<td data-encabezado="Observada">{{ m.observada.texto }} <span class="data-xs relativo" title="{{ m.observada.texto }}">{{ m.observada.relativo }}</span></td>
-{{ celda(t(m.precio_buy_box), "Botón de compra", True) }}
-{{ celda(t(m.ranking_principal), "Ranking principal", True) }}
-{{ celda(t(m.ranking_secundario), "Ranking secundario", True) }}
-{{ celda(t(m.vendedores_nuevos), "Vendedores nuevos", True) }}
-{{ celda(t(m.resenas), "Reseñas", True) }}
-{{ celda(t(m.comprados_ultimo_mes), "Comprados el último mes", True) }}
-</tr>
+<tr><td>{{ m.observada.texto }}</td><td class="num">{{ valor(m.precio_buy_box) }}</td><td class="num">{{ valor(m.ranking_principal) }}</td><td class="num">{{ valor(m.ranking_secundario) }}</td><td class="num">{{ valor(m.vendedores_nuevos) }}</td><td class="num">{{ valor(m.resenas) }}</td><td class="num">{{ valor(m.comprados_ultimo_mes) }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
+</details>
 {% else %}
-<p class="vacio">Sin datos en este rango</p>
+<p class="body-sm">Sin datos en este rango</p>
 {% endif %}
 </section>
+</div>
 
-<section class="bloque" aria-labelledby="venta-local">
+<section class="tarjeta bloque" aria-labelledby="venta-local">
 <h2 id="venta-local">Venta local</h2>
 {% set c = capturas %}
 {% if c.comparables or c.estimados or c.msrp or c.demanda_local %}
-{% if c.comparables %}
-<h3>Comparables</h3>
-<div class="tabla">
-<table id="tabla-comparables">
-<thead>
-<tr>
-<th scope="col" class="th">Condición</th>
-<th scope="col" class="th">Precio pedido</th>
-<th scope="col" class="th">Moneda</th>
-<th scope="col" class="th">Precio en USD</th>
-<th scope="col" class="th">Ciudad</th>
-<th scope="col" class="th">Fecha</th>
-<th scope="col" class="th">Vendido</th>
-</tr>
-</thead>
-<tbody>
-{% for x in c.comparables %}
-<tr>
-{{ celda(t(x.condicion), "Condición") }}
-{{ celda(t(x.precio_pedido), "Precio pedido", True) }}
-{{ celda(x.moneda, "Moneda") }}
-{{ celda(t(x.precio_usd), "Precio en USD", True) }}
-{{ celda(x.ciudad, "Ciudad") }}
-{{ celda(t(x.fecha), "Fecha") }}
-{{ celda(t(x.vendido), "Vendido") }}
-</tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
-{% endif %}
+{% if c.estimados or c.msrp or c.demanda_local %}
 <dl class="datos">
 {% for x in c.estimados %}
-<dt>Estimado de Jesús{% if x.condicion %} ({{ x.condicion.texto }}){% endif %}</dt><dd class="num">{{ x.precio.texto }} · {{ t(x.fecha) }}</dd>
+<dt>Estimado de Jesús{% if x.condicion %} ({{ legible("condicion", x.condicion) | lower }}){% endif %}</dt><dd class="num">{{ x.precio.texto }} · {{ t(x.fecha) }}</dd>
 {% endfor %}
 {% for x in c.msrp %}
 <dt>MSRP ({{ x.fuente }})</dt><dd class="num">{{ x.valor.texto }} · {{ t(x.fecha) }}</dd>
 {% endfor %}
 {% if c.demanda_local %}
-<dt>Demanda local de {{ c.demanda_local.categoria.texto }}</dt><dd>{{ c.demanda_local.nivel.texto }} · {{ t(c.demanda_local.fecha) }}</dd>
+<dt>Demanda local de {{ c.demanda_local.categoria.texto }}</dt><dd>{{ legible("demanda", c.demanda_local.nivel) }} · {{ t(c.demanda_local.fecha) }}</dd>
 {% endif %}
 </dl>
+{% endif %}
+{% if c.comparables %}
+<h3 class="bloque-interno">Comparables</h3>
+<div class="tabla">
+<table id="tabla-comparables">
+<thead>
+<tr><th scope="col" class="th">Condición</th><th scope="col" class="th num">Precio en USD</th><th scope="col" class="th num">Precio pedido</th><th scope="col" class="th">Ciudad</th><th scope="col" class="th">Fecha</th><th scope="col" class="th">Vendido</th></tr>
+</thead>
+<tbody>
+{% for x in c.comparables %}
+<tr><td data-encabezado="Condición">{{ legible("condicion", x.condicion) }}</td><td data-encabezado="Precio en USD" class="num fuerte">{{ valor(x.precio_usd) }}</td><td data-encabezado="Precio pedido" class="num">{{ valor(x.precio_pedido) }} {{ x.moneda }}</td><td data-encabezado="Ciudad">{{ x.ciudad }}</td><td data-encabezado="Fecha">{{ t(x.fecha) }}</td><td data-encabezado="Vendido">{{ t(x.vendido) }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
 {% else %}
-<p class="vacio">Sin datos</p>
+<p class="body-sm">Sin datos. Con un comparable o un estimado tuyo se abre la venta local de este artículo.</p>
 {% endif %}
 </section>
 
 <section class="bloque" aria-labelledby="evaluaciones-del-articulo">
 <h2 id="evaluaciones-del-articulo">Evaluaciones del artículo</h2>
 {% if evaluaciones %}
-<div class="tabla">
-<table id="tabla-evaluaciones-del-articulo">
-<thead>
-<tr>
-<th scope="col" class="th">Resultado</th>
-<th scope="col" class="th">Nivel</th>
-<th scope="col" class="th">Motivo principal</th>
-<th scope="col" class="th" aria-sort="descending">Evaluada</th>
-</tr>
-</thead>
-<tbody>
-{% for e in evaluaciones %}
-<tr>
-<td data-encabezado="Resultado"><a href="/evaluaciones/{{ e.id }}">{{ e.resultado.texto }}</a></td>
-<td data-encabezado="Nivel">{{ insignia(e.nivel) }}</td>
-{{ celda(t(e.motivo_principal), "Motivo principal") }}
-<td data-encabezado="Evaluada">{{ e.evaluada.texto }} <span class="data-xs relativo" title="{{ e.evaluada.texto }}">{{ e.evaluada.relativo }}</span></td>
-</tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
+{{ tabla_de_evaluaciones(evaluaciones, "tabla-evaluaciones-del-articulo") }}
+{% if evaluaciones_anteriores %}
+<details class="valores">
+<summary>Ver {{ "la anterior" if evaluaciones_anteriores | length == 1 else "las " ~ evaluaciones_anteriores | length ~ " anteriores" }}</summary>
+{{ tabla_de_evaluaciones(evaluaciones_anteriores, "tabla-evaluaciones-anteriores") }}
+</details>
+{% endif %}
 {% else %}
-<p class="vacio">Sin datos</p>
+<div class="vacio vacio-chico">{{ icono("oportunidades") }}<p>Sin datos</p></div>
 {% endif %}
 </section>
 {% endblock %}

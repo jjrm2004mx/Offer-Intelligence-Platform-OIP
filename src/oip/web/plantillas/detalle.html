@@ -1,12 +1,8 @@
 {% extends "base.html" %}
-{% block titulo %}{{ titulos["detalle"] }}{% endblock %}
-{% macro insignia(codigo) -%}
-{%- if codigo -%}
-<span class="{{ clase(codigo) or 'ins ins-neutra' }}">{{ codigo.texto }}</span>
-{%- endif -%}
-{%- endmacro %}
-{% macro fila(concepto, valor) %}
-<dt>{{ concepto }}</dt><dd>{{ valor }}</dd>
+{% from "_macros.html" import barras, hace, icono, insignia, prenda, valor %}
+{% block titulo %}{{ d.producto or titulos["detalle"] }}{% endblock %}
+{% macro fila(concepto, dato) %}
+<dt>{{ concepto }}</dt><dd>{{ dato }}</dd>
 {% endmacro %}
 {% macro parte(concepto, monto) %}
 <dt>{{ concepto }}</dt><dd class="num">{{ monto.texto }}</dd>
@@ -21,119 +17,146 @@
 </dl>
 {% endmacro %}
 {% block contenido %}
-<a class="migas" href="/oportunidades">‹ {{ titulos["oportunidades"] }}</a>
+<a class="migas" href="/oportunidades">{{ icono("izquierda", "icono-chico") }}{{ titulos["oportunidades"] }}</a>
 {% if rechazada %}
-<section class="tarjeta">
-<p class="eyebrow">Cómo se evaluó</p>
-<h1 class="titulo-detalle">{{ titulos["detalle"] }}</h1>
-<div class="insignias">{{ insignia(d.resultado) }}</div>
-<dl class="datos">
-{{ fila("Motivo de rechazo", t(d.motivo_rechazo)) }}
-{{ fila("Qué significa", t(d.que_significa)) }}
-{{ fila("Carga", t(d.id_carga)) }}
-{{ fila("Renglón", t(d.renglon)) }}
+<section class="tarjeta heroe">
+<div class="heroe-producto">
+{{ prenda(none, "prenda-grande") }}
+<div>
+<h1>El renglón no se pudo leer</h1>
+<p class="subtitulo">{{ t(d.que_significa) }}.</p>
+</div>
+</div>
+<div class="insignias">{{ insignia(d.resultado, "ins-grande") }}</div>
+<dl class="datos-columnas">
+<div><dt>Motivo de rechazo</dt><dd>{{ t(d.motivo_rechazo) }}</dd></div>
+<div><dt>Renglón</dt><dd>{{ t(d.renglon) }}</dd></div>
+<div><dt>Carga</dt><dd>{% if d.id_carga %}<a href="/cargas/{{ d.id_carga }}">Ver la carga</a>{% else %}{{ ausente }}{% endif %}</dd></div>
 </dl>
 </section>
 {% else %}
-<section class="tarjeta cabecera-detalle">
-<div class="cabecera-detalle-fila">
+<section class="tarjeta heroe">
+<div class="heroe-arriba">
+<div class="heroe-producto">
+{{ prenda(d.categoria, "prenda-grande") }}
 <div>
-<p class="eyebrow">Cómo se evaluó</p>
-<h1 class="titulo-detalle">{{ d.producto if d.producto else ausente }}</h1>
-<p class="data linea-datos">
-{{ t(d.comercio) }}{% if d.sucursal %} · {{ d.sucursal }}{% endif %} · <strong>{{ t(d.precio) }}</strong>{% if d.observada %} · <span class="relativo" title="{{ d.observada.texto }}">{{ d.observada.relativo }}</span>{% endif %}
-</p>
+<h1>{{ d.producto if d.producto else ausente }}</h1>
+{% if d.titulo and d.titulo != d.producto %}<p class="subtitulo">{{ d.titulo }}</p>{% endif %}
+<p class="linea-datos"><span class="punto">{{ t(d.comercio) }}{% if d.sucursal %} {{ d.sucursal }}{% endif %}</span>{% if d.categoria %}<span class="punto">{{ d.categoria.texto }}</span>{% endif %}{% if d.observada %}<span class="punto">{{ hace(d.observada) }}</span>{% endif %}</p>
+</div>
+</div>
+<div class="acciones-detalle">
+{% if enlace %}<a class="boton boton-primario" href="{{ enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>{% endif %}
+{% if enlace_amazon %}<a class="boton" href="{{ enlace_amazon }}" rel="noopener noreferrer" target="_blank">Ver en Amazon ↗</a>{% endif %}
+{% if d.id_producto %}<a class="boton" href="/articulos/{{ d.id_producto }}">{{ icono("grafica", "icono-chico") }}Historial de precio</a>{% endif %}
+</div>
+</div>
+<div class="insignias">
+{% if d.nivel %}{{ insignia(d.nivel, "ins-grande") }}{% else %}{{ insignia(d.resultado, "ins-grande") }}{% endif %}
+{{ insignia(d.calidad_precio, "ins-grande") }}
+{% if d.confianza %}<span class="{{ clase(d.confianza) }} ins-grande">Confianza {{ d.confianza.texto | lower }}</span>{% endif %}
+{% if d.ya_no_recomendada %}<span class="ins ins-aviso ins-grande">Ya no recomendada</span>{% endif %}
+{% if elegido_visible and d.canal_elegido %}<span class="canal-del-heroe">Canal elegido: {{ d.canal_elegido.texto }}</span>{% endif %}
+</div>
+{% if d.en_una_frase %}<p class="frase">{{ d.en_una_frase }}.</p>
+{% elif d.motivo_principal %}<p class="frase">No se recomienda por ahora: <strong>{{ d.motivo_principal.texto | lower }}</strong>.{% if resolveria %} Qué la resolvería: {{ resolveria[0] | lower }}{{ resolveria[1:] }}.{% endif %}</p>
+{% endif %}
+<dl class="heroe-cifras">
+<div><dt>Ganas por unidad</dt><dd><span class="cifra-valor cifra-principal">{{ valor(canal.margen_ajustado if canal else none) }}</span>{% if canal and canal.margen_ajustado_pct %}<span class="cifra-nota">{{ canal.margen_ajustado_pct.texto }} de lo que cuesta</span>{% endif %}</dd></div>
+<div><dt>En total</dt><dd><span class="cifra-valor">{{ valor(canal.ganancia_total if canal else none) }}</span>{% if canal and canal.unidades is not none %}<span class="cifra-nota">con {{ canal.unidades }} {{ "unidad" if canal.unidades == 1 else "unidades" }}</span>{% endif %}</dd></div>
+<div><dt>Cuesta hoy</dt><dd><span class="cifra-valor">{{ valor(d.precio) }}</span>{% if d.antes %}<span class="cifra-nota">antes <s class="antes">{{ d.antes.texto }}</s></span>{% endif %}</dd></div>
+<div><dt>Descuento real</dt><dd><span class="cifra-valor">{{ valor(d.descuento_real) }}</span>{% if d.descuento_anunciado %}<span class="cifra-nota">anunciado {{ d.descuento_anunciado.texto }}</span>{% endif %}</dd></div>
+<div><dt>Rinde al mes</dt><dd><span class="cifra-valor">{{ valor(canal.rendimiento_mensual if canal else none) }}</span>{% if canal and canal.dias_para_recuperar is not none %}<span class="cifra-nota">recuperas en {{ canal.dias_para_recuperar }} días</span>{% endif %}</dd></div>
+</dl>
 {% if busquedas %}
 <p class="enlaces-busqueda" aria-label="Buscar el artículo"><span class="data-xs">Buscar</span>
 {%- for b in busquedas %}<a href="{{ b.href }}" rel="noopener noreferrer" target="_blank">{{ b.sitio }} por {{ b.por }} ↗</a>{% endfor -%}
 </p>
 {% endif %}
-</div>
-{% if enlace or enlace_amazon %}
-<div class="acciones-detalle">
-{% if enlace %}<a class="boton boton-contorno" href="{{ enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>{% endif %}
-{% if enlace_amazon %}<a class="boton boton-contorno" href="{{ enlace_amazon }}" rel="noopener noreferrer" target="_blank">Ver en Amazon ↗</a>{% endif %}
-</div>
-{% endif %}
-</div>
-<div class="insignias insignias-grandes">
-{{ insignia(d.resultado) }}
-{% if d.nivel %}{{ insignia(d.nivel) }}{% elif d.motivo_principal %}<span class="ins ins-neutra">{{ d.motivo_principal.texto }}</span>{% endif %}
-{{ insignia(d.calidad_precio) }}
-{% if d.confianza %}<span class="{{ clase(d.confianza) }}">Confianza {{ d.confianza.texto }}</span>{% endif %}
-{% if elegido_visible and d.canal_elegido %}
-<span class="data dato-suave">Canal elegido: {{ d.canal_elegido.texto }}</span>
-{% endif %}
-</div>
 </section>
 
-{% if d.en_una_frase %}
-<section class="tarjeta frase">
-<h2 class="eyebrow">En una frase</h2>
-<p>{{ d.en_una_frase }}</p>
+{% if cascadas %}
+<section class="bloque" aria-labelledby="ganancia">
+<h2 id="ganancia">De dónde sale la ganancia</h2>
+<div class="rejilla{% if cascadas | length > 1 %} rejilla-2{% endif %}">
+{% for c in cascadas %}
+{% set elegido = elegido_visible and d.canal_elegido and c.canal.codigo == d.canal_elegido.codigo %}
+<div class="tarjeta">
+<h3>{{ c.canal.texto }}{% if elegido and cascadas | length > 1 %} <span class="ins ins-marca">Conviene más</span>{% endif %}</h3>
+{{ barras(c.barras) }}
+</div>
+{% endfor %}
+</div>
 </section>
 {% endif %}
 
-<section class="tarjeta motivos-y-marcas">
-<div>
-<h2 class="eyebrow">Motivos</h2>
-{% if d.motivo_principal %}<p class="data">Motivo principal: {{ d.motivo_principal.texto }}</p>{% endif %}
-{% if d.motivos %}
-<ol class="lista-plana">
-{% for m in d.motivos %}<li>{{ m.texto }}</li>{% endfor %}
-</ol>
-{% elif not d.motivo_principal %}
-<p class="data sin-motivos">Sin motivos: pasa todas las reglas.</p>
-{% endif %}
-</div>
-<div>
-<h2 class="eyebrow">Marcas</h2>
-{% if d.marcas %}
-<div class="insignias">
-{% for m in d.marcas %}<span class="{{ clase(m) or 'ins ins-neutra' }}">{{ m.texto }}</span>{% endfor %}
-</div>
-{% else %}
-<p class="data ausente">{{ ausente }}</p>
-{% endif %}
-</div>
-</section>
-
-<div class="rejilla rejilla-ejes">
+<div class="rejilla rejilla-ejes bloque">
 <section class="tarjeta" aria-labelledby="eje-1">
-<h2 class="eyebrow" id="eje-1">Eje 1 · el precio</h2>
-<dl class="datos datos-renglones">
-{{ fila("Precio de oferta", t(d.precio)) }}
-{{ fila("Precio “antes”", t(d.antes)) }}
+<h2 id="eje-1">Eje 1 · el precio</h2>
+{% if precios %}
+{{ barras(precios) }}
+{% endif %}
+<dl class="datos">
+{% if not precios %}{{ fila("Precio de oferta", t(d.precio)) }}{% endif %}
 {{ fila("Descuento anunciado", t(d.descuento_anunciado)) }}
 {{ fila("Descuento real", t(d.descuento_real)) }}
 {{ fila("Costo de compra", t(d.costo_compra)) }}
 {% if d.referencias %}
-{{ fila("Precio habitual", t(d.referencias.precio_habitual)) }}
-{{ fila("Fuente del precio habitual", t(d.referencias.fuente_precio_habitual)) }}
-{{ fila("Inicio del episodio", t(d.referencias.episodio_inicio)) }}
-{{ fila("Valor congelado del episodio", t(d.referencias.episodio_valor_congelado)) }}
-{{ fila("Precio de mercado hoy", t(d.referencias.precio_mercado_hoy)) }}
-{{ fila("MSRP (solo informa)", t(d.referencias.msrp)) }}
-{{ fila("Mínimo de 60 días en Amazon", t(d.referencias.minimo_60_dias_amazon)) }}
-{{ fila("Precio de venta en Amazon", t(d.referencias.precio_venta_amazon)) }}
-{{ fila("Valor de referencia de usados", t(d.referencias.valor_referencia_usados)) }}
+{% if fuente %}{{ fila("De dónde sale el precio habitual", fuente) }}{% endif %}
+{% if d.referencias.episodio_inicio %}{{ fila("Inicio del episodio", t(d.referencias.episodio_inicio)) }}
+{{ fila("Valor congelado del episodio", t(d.referencias.episodio_valor_congelado)) }}{% endif %}
 {% endif %}
 <dt>Calidad del precio</dt><dd>{{ insignia(d.calidad_precio) if d.calidad_precio else ausente }}</dd>
 </dl>
 </section>
 
+<section class="tarjeta" aria-labelledby="motivos">
+<h2 id="motivos">Por qué</h2>
+{% if d.motivo_principal or otros_motivos %}
+{% if d.motivo_principal %}<p class="data-strong">Motivo principal: {{ d.motivo_principal.texto }}</p>{% endif %}
+{% if otros_motivos %}
+<ul class="motivos">
+{% for m in otros_motivos %}<li>{{ icono("atencion", "icono-chico") }}{{ m.texto }}</li>{% endfor %}
+</ul>
+{% endif %}
+{% elif d.nivel %}
+<p class="body-sm">Pasa todas las reglas y llega a <strong>{{ d.nivel.texto }}</strong> por lo que deja en {{ d.canal_del_nivel.texto if d.canal_del_nivel else "su canal" }}.</p>
+{% else %}
+<p class="body-sm">Sin motivos en contra, pero no llega a los mínimos de ningún nivel.</p>
+{% endif %}
+{% if requisitos %}
+<table class="requisitos">
+<caption class="solo-lectores">Qué pide cada nivel y qué tiene esta oferta en {{ requisitos.canal.texto }}</caption>
+<thead>
+<tr><th scope="col">Qué pide cada nivel</th><th scope="col" class="num">Descuento real</th><th scope="col" class="num">Ganancia</th></tr>
+</thead>
+<tbody>
+<tr class="esta-oferta"><th scope="row">Esta oferta en {{ requisitos.canal.texto }}</th><td class="num">{{ requisitos.descuento.texto }}</td><td class="num">{{ requisitos.margen.texto }}</td></tr>
+{% for r in requisitos.niveles %}
+<tr{% if d.nivel and r.nivel.codigo == d.nivel.codigo %} class="nivel-logrado"{% endif %}>
+<th scope="row">{{ r.nivel.texto }}</th>
+<td class="num">{{ r.descuento.texto }}{{ icono("listo" if r.cumple_descuento else "cerrar", "icono-chico") }}<span class="solo-lectores"> {{ "cumple" if r.cumple_descuento else "no llega" }}</span></td>
+<td class="num">{{ r.margen.texto }}{{ icono("listo" if r.cumple_margen else "cerrar", "icono-chico") }}<span class="solo-lectores"> {{ "cumple" if r.cumple_margen else "no llega" }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+<p class="body-sm">Además hay que ganar al menos {{ requisitos.minimo.texto }} por unidad: {{ "deja" if requisitos.cumple_minimo else "solo deja" }} {{ requisitos.ganancia.texto }}. <a href="/configuracion/compra">Cambiar estos mínimos</a></p>
+{% endif %}
+<h3 class="bloque-interno">Para tener en cuenta</h3>
+{% if d.marcas %}
+<div class="insignias">
+{% for m in d.marcas %}<span class="{{ clase(m) or 'ins ins-neutra' }}">{{ m.texto }}</span>{% endfor %}
+</div>
+{% else %}
+<p class="body-sm">Nada que avisar.</p>
+{% endif %}
+</section>
+</div>
+
 {% if d.canales %}
-{% set conceptos = [
-  ("Estado", "estado"), ("Causas", "causas"), ("Precio de venta", "precio_venta"),
-  ("Costo de venta", "costo_venta"), ("Margen neto", "margen_neto"),
-  ("Margen neto %", "margen_neto_pct"), ("Devoluciones", "devoluciones"),
-  ("Castigo por baja", "castigo"), ("Margen ajustado", "margen_ajustado"),
-  ("Margen ajustado %", "margen_ajustado_pct"), ("Unidades", "unidades"),
-  ("Días para recuperar", "dias_para_recuperar"), ("Rendimiento mensual", "rendimiento_mensual"),
-  ("Nivel calculado", "nivel_calculado"), ("Nivel", "nivel"),
-  ("Ganancia total", "ganancia_total"), ("Marcas", "marcas")] %}
-<section class="tarjeta" aria-labelledby="canales">
-<h2 class="eyebrow" id="canales">Eje 2 · los canales, lado a lado</h2>
+<section class="tarjeta bloque" aria-labelledby="canales">
+<h2 id="canales">Eje 2 · los canales, lado a lado</h2>
 <table class="canales">
 <thead>
 <tr>
@@ -145,26 +168,25 @@
 </thead>
 <tbody>
 {% for concepto, campo in conceptos %}
-{% if campo != "causas" or d.canales | selectattr("causas") | list %}
-<tr>
+<tr{% if campo in ("margen_ajustado", "ganancia_total") %} class="renglon-clave"{% endif %}>
 <th scope="row">{{ concepto }}</th>
 {% for c in d.canales %}
-{% set valor = c[campo] %}
+{% set dato = c[campo] %}
 <td{% if elegido_visible and c.elegido %} class="canal-elegido"{% endif %}>
-{%- if campo in ("estado", "nivel", "nivel_calculado") and valor -%}
-<span class="{{ clase(valor) or 'ins ins-neutra' }}">{{ valor.texto }}</span>
-{%- elif valor is none or valor == () -%}
+{%- if campo in ("estado", "nivel", "nivel_calculado") and dato -%}
+<span class="{{ clase(dato) or 'ins ins-neutra' }}">{{ dato.texto }}</span>
+{%- elif dato is none or dato == () -%}
 <span class="ausente">{{ ausente }}</span>
 {%- else -%}
-{{ t(valor) }}
+{{ t(dato) }}
 {%- endif -%}
 </td>
 {% endfor %}
 </tr>
-{% endif %}
 {% endfor %}
 </tbody>
 </table>
+{% if sin_dato %}<p class="body-sm sin-dato">Sin dato en ningún canal: {{ sin_dato | join(", ") | lower }}.</p>{% endif %}
 {% if mezcla %}
 <div class="nota">
 <p class="data">Mejor ganancia total: {{ d.canal_elegido.texto }}</p>
@@ -173,11 +195,12 @@
 {% endif %}
 </section>
 {% endif %}
-</div>
 
+<div class="bloque">
 {% if desglose %}
-<details class="plegable" open>
-<summary><h2 id="desglose">Desglose del margen</h2></summary>
+<details class="plegable">
+<summary><h2 id="desglose">Desglose del margen</h2><span class="data-xs">Cada costo, al centavo</span></summary>
+<div class="plegable-cuerpo">
 <p class="body-sm">Recalculado con la configuración de esta evaluación; solo se muestra si cuadra con lo guardado.</p>
 <div class="rejilla rejilla-desglose">
 {% if desglose.compra %}
@@ -204,24 +227,25 @@
 </div>
 {% endfor %}
 </div>
+</div>
 </details>
 {% endif %}
 
 <details class="plegable">
-<summary><h2>Datos usados</h2><span class="data-xs">Observaciones: {{ d.observaciones_usadas | length if d.observaciones_usadas else ausente }}{% if d.configuracion %} · configuración {{ d.configuracion.version }}{% endif %}</span></summary>
+<summary><h2>Datos usados</h2><span class="data-xs">{{ d.observaciones_usadas | length }} {{ "observación" if d.observaciones_usadas | length == 1 else "observaciones" }}{% if d.configuracion %} · configuración {{ d.configuracion.version }}{% endif %}</span></summary>
+<div class="plegable-cuerpo">
 {% if d.observaciones_usadas %}
-<p class="data">Observaciones usadas: {{ d.observaciones_usadas | length }}</p>
-<ul class="lista-plana lista-renglones">
-{% for o in d.observaciones_usadas %}<li><span title="{{ o.fecha.texto }}">{{ o.fecha.texto }}</span> <span class="data-xs">{{ o.fecha.relativo }}</span></li>{% endfor %}
+<ul class="franja" aria-label="Observaciones usadas">
+{% for o in d.observaciones_usadas %}<li class="data">{{ o.fecha.texto }} <span class="data-xs">{{ o.fecha.relativo }}</span></li>{% endfor %}
 </ul>
 {% else %}
 <p class="body-sm">Observaciones usadas: {{ ausente }}</p>
 {% endif %}
-<dl class="datos datos-renglones">
+<dl class="datos">
 {% if d.configuracion %}
 {{ fila("Versión de la configuración", d.configuracion.version) }}
-{{ fila("Huella de la configuración", d.configuracion.huella) }}
 {{ fila("Configuración cargada", d.configuracion.cargada.texto) }}
+{{ fila("Huella de la configuración", d.configuracion.huella) }}
 {% else %}
 {{ fila("Versión de la configuración", ausente) }}
 {% endif %}
@@ -229,21 +253,31 @@
 {{ fila(regla, "versión " ~ version) }}
 {% endfor %}
 </dl>
+</div>
 </details>
 
 <details class="plegable">
 <summary><h2>Historia y versión</h2>{% if d.ya_no_recomendada %}<span class="ins ins-aviso">Ya no recomendada</span>{% endif %}</summary>
-<ul class="lista-plana">
-{% if d.id_anterior %}<li><a href="/evaluaciones/{{ d.id_anterior }}{{ sufijo }}">Evaluación anterior</a></li>{% endif %}
-{% if d.id_siguiente %}<li><a href="/evaluaciones/{{ d.id_siguiente }}{{ sufijo }}">Evaluación siguiente</a></li>{% endif %}
-</ul>
-{% if not d.id_anterior and not d.id_siguiente %}<p class="body-sm">Sin otras versiones.</p>{% endif %}
-<p class="data">Referencias que cambiaron: {{ t(d.referencias_cambiadas) }}</p>
+<div class="plegable-cuerpo">
+{% if d.datos_de %}
+<p class="body-sm">Se volvió a calcular porque cambiaste valores en Configuración. Usa los mismos datos del {{ d.datos_de.texto }}.</p>
+{% endif %}
+{% if d.id_anterior or d.id_siguiente %}
+<p class="acciones-detalle">
+{% if d.id_anterior %}<a class="boton" href="/evaluaciones/{{ d.id_anterior }}{{ sufijo }}">{{ icono("izquierda", "icono-chico") }}Evaluación anterior</a>{% endif %}
+{% if d.id_siguiente %}<a class="boton" href="/evaluaciones/{{ d.id_siguiente }}{{ sufijo }}">Evaluación siguiente{{ icono("derecha", "icono-chico") }}</a>{% endif %}
+</p>
+{% else %}
+<p class="body-sm">Sin otras versiones: es la primera vez que se evalúa esta publicación.</p>
+{% endif %}
+<p class="body-sm">Referencias que cambiaron: {{ t(d.referencias_cambiadas) }}</p>
+</div>
 </details>
+</div>
 
-<section class="tarjeta pie-detalle">
-<p class="body-sm">Esta evaluación se repite igual con su entrada y su configuración.</p>
-<a class="boton boton-contorno" href="/api/v1/evaluaciones/{{ d.id }}/entrada">Descargar entrada (JSON)</a>
-</section>
+<div class="pie-detalle">
+<p class="body-sm">Se evaluó el {{ d.evaluada.texto }}. Con la misma entrada y la misma configuración siempre da el mismo resultado.</p>
+<a class="boton boton-mini" href="/api/v1/evaluaciones/{{ d.id }}/entrada">{{ icono("descargar", "icono-chico") }}Descargar entrada (JSON)</a>
+</div>
 {% endif %}
 {% endblock %}

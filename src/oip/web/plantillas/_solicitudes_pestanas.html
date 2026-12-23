@@ -1,0 +1,4 @@
+{% from "_macros.html" import pestanas_de %}
+<div class="barra-resultados" id="pestanas"{% if fragmento %} hx-swap-oob="true"{% endif %}>
+{{ pestanas_de(pestanas, "Estado de la búsqueda") }}
+</div>

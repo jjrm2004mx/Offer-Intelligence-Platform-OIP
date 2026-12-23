@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import buscador, hace, icono %}
+{% block titulo %}{{ titulos["configuracion"] }}{% endblock %}
+{% block contenido %}
+<div class="cabecera-pantalla">
+<div>
+<h1>{{ titulos["configuracion"] }}</h1>
+<p class="subtitulo">Estos valores deciden qué ofertas te convienen, cuánto te queda y cuándo te avisa OIP. Cada cambio queda guardado y puedes volver atrás cuando quieras.</p>
+</div>
+</div>
+{% if not puede_guardar %}
+<div class="mensaje mensaje-aviso">{{ icono("candado") }}<p>Aquí solo puedes ver los valores. Para cambiarlos falta activar el permiso de guardar en el servidor.</p></div>
+{% endif %}
+{% include "_config_avance.html" %}
+<div class="tarjeta en-uso">
+{{ icono("historial") }}
+<div>
+<p><strong>{{ titulo_de_cambio }}</strong> {{ hace(guardada) }}{% if cambio and cambio.nota %} · {{ cambio.nota }}{% endif %}</p>
+<p class="data-xs">Versión en uso: {{ version }}</p>
+</div>
+<a class="boton boton-mini" href="/configuracion/historial">Ver historial</a>
+</div>
+<form class="filtros" method="get" action="/configuracion" role="search" hx-get="/configuracion" hx-target="#resultados" hx-trigger="submit, input changed delay:200ms from:find input[type=search]" hx-replace-url="true" hx-sync="this:replace">
+{{ buscador(q, "Buscar un valor: ganancia, envío, tope") }}
+<button class="boton-primario sin-scripts">Buscar</button>
+</form>
+<div id="resultados">{% include "_config_resultados.html" %}</div>
+{% endblock %}

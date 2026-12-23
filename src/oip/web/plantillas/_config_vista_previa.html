@@ -1,0 +1,8 @@
+{#- Respuesta de la vista previa: el impacto para ``#impacto`` y, aparte, el estado de cada campo
+    y el botón de guardar. -#}
+{% from "_config_campos.html" import estado %}
+{% include "_config_impacto.html" %}
+{% for c in controles %}
+{{ estado(c, true) }}
+{% endfor %}
+{% with aparte = true %}{% include "_config_guardar.html" %}{% endwith %}

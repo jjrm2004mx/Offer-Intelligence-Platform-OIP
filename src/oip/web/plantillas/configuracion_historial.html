@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import hace, icono %}
+{% block titulo %}Historial · {{ titulos["configuracion"] }}{% endblock %}
+{% macro linea(c) %}<li class="cambio">{{ c.nombre }}: <s class="de">{{ c.antes }}</s> <strong>{{ c.despues }}</strong></li>{% endmacro %}
+{% block contenido %}
+<a class="migas" href="/configuracion">{{ icono("izquierda", "icono-chico") }}{{ titulos["configuracion"] }}</a>
+<div class="cabecera-pantalla">
+<div>
+<h1>Historial de cambios</h1>
+<p class="subtitulo">Cada vez que guardas queda una versión. Puedes volver a los valores de cualquiera; antes verás qué cambiaría.</p>
+</div>
+</div>
+{% include "_config_guardado.html" %}
+{% include "_config_avance.html" %}
+<ol class="historia" reversed>
+{% for p in pasos %}
+<li{% if p.activa %} class="es-activa"{% endif %}>
+<div class="historia-titulo"><h2>{{ p.titulo }}</h2>{% if p.activa %}<span class="ins ins-marca">En uso</span>{% endif %}<span class="data-xs">{{ p.momento.texto }} · {{ p.momento.relativo }}</span></div>
+{% if p.nota %}<p class="historia-nota">{{ p.nota }}</p>{% endif %}
+{% if p.cambios is none %}<p class="data-xs">{{ "Es la primera versión." if loop.last else "No se puede comparar con la anterior." }}</p>
+{% elif not p.cambios %}<p class="data-xs">Los mismos valores que la anterior.</p>
+{% else %}
+<ul class="historia-cambios">{% for c in p.visibles %}{{ linea(c) }}{% endfor %}</ul>
+{% if p.otros %}<details class="historia-otros"><summary>y {{ p.otros | length }} más</summary><ul class="historia-cambios">{% for c in p.otros %}{{ linea(c) }}{% endfor %}</ul></details>{% endif %}
+{% endif %}
+<p class="historia-pie"><span class="data-xs">Versión {{ p.version }}{% if p.archivo %} · {{ p.archivo }}{% endif %}</span>
+{% if not p.activa and puede_guardar %}<a class="boton boton-mini" href="/configuracion/historial/{{ p.id }}">{{ icono("deshacer", "icono-chico") }}Volver a estos valores</a>{% endif %}</p>
+</li>
+{% endfor %}
+</ol>
+{% endblock %}

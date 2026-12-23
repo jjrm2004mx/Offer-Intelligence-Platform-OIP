@@ -1,67 +1,24 @@
 {% extends "base.html" %}
+{% from "_macros.html" import buscador, menu_filtro, menu_orden %}
 {% block titulo %}{{ titulos["descubiertos"] }}{% endblock %}
 {% block ancho %} contenedor-ancho{% endblock %}
 {% block contenido %}
 <div class="cabecera-pantalla">
 <div>
-<p class="eyebrow">Adquisición</p>
 <h1>{{ titulos["descubiertos"] }}</h1>
-<p class="subtitulo">Lo último visto en las páginas de ofertas, lo más reciente arriba.</p>
+<p class="subtitulo">Lo que se vio en las páginas de ofertas. Pasa a evaluarse lo que llega al descuento mínimo y tiene categoría. <a href="/configuracion/busqueda">Cambiar el mínimo</a></p>
 </div>
 </div>
-<form class="filtros" method="get" action="/descubiertos" hx-get="/descubiertos" hx-target="#resultados" hx-push-url="true">
+{% include "_descubiertos_pestanas.html" %}
+<form class="filtros" method="get" action="/descubiertos" hx-get="/descubiertos" hx-target="#resultados" hx-trigger="change, submit, input changed delay:350ms from:find input[type=search]" hx-replace-url="true" hx-sync="this:replace" aria-label="Filtros">
 {% if al %}<input type="hidden" name="al" value="{{ al }}">{% endif %}
-<div class="barra-busqueda">
-<label class="campo campo-buscar">Buscar
-<input type="search" name="q" value="{{ q }}" placeholder="Producto, modelo o ID">
-</label>
-<label class="campo campo-orden">Orden
-<select name="orden">
-{% for o in ordenes %}
-<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
+{% if seguimiento %}<input type="hidden" name="seguimiento" value="{{ seguimiento }}">{% endif %}
+{{ buscador(q, "Producto, modelo o ID") }}
+{% for grupo in grupos %}
+{{ menu_filtro(grupo) }}
 {% endfor %}
-</select>
-</label>
-<button class="boton-primario" type="submit">Aplicar</button>
-<a class="boton" href="/descubiertos">Limpiar</a>
-</div>
-<details class="panel-filtros">
-<summary><span class="panel-titulo">Filtros</span>{% if activos %} <span class="ins ins-info">{{ activos }} activo{{ "s" if activos != 1 }}</span>{% endif %}<span class="panel-ayuda">Mostrar u ocultar</span></summary>
-<div class="panel-cuerpo">
-<label class="campo">Categoría
-<select name="categoria">
-<option value="">Todas</option>
-{% for o in categorias %}
-<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
-{% endfor %}
-</select>
-</label>
-<label class="campo">Página
-<select name="pagina">
-<option value="">Todas</option>
-{% for o in paginas %}
-<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
-{% endfor %}
-</select>
-</label>
-<label class="campo">Comercio
-<select name="comercio">
-<option value="">Todos</option>
-{% for o in comercios %}
-<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
-{% endfor %}
-</select>
-</label>
-<label class="campo">Seguimiento
-<select name="seguimiento">
-<option value="">Todos</option>
-{% for o in seguimientos %}
-<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
-{% endfor %}
-</select>
-</label>
-</div>
-</details>
+{{ menu_orden(ordenes) }}
+<button class="boton-primario sin-scripts" type="submit">Aplicar</button>
 </form>
 <div id="resultados">
 {% include "_descubiertos_resultados.html" %}
