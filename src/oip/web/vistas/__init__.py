@@ -23,7 +23,7 @@ from oip.web.vistas import (
     solicitudes,
     viajes,
 )
-from oip.web.vistas._comun import _ENTORNO, avance, clase_de, icono_de, texto_de
+from oip.web.vistas._comun import _ENTORNO, avance, clase_de, icono_de, texto_de, tiempo_de
 
 __all__ = ["router"]
 
@@ -55,6 +55,7 @@ _ENTORNO.globals.update(
     clase=clase_de,
     icono_de=icono_de,
     avance=avance,
+    tiempo=tiempo_de,
     ausente=textos.AUSENTE,
     hoja_de_estilos=HOJA_DE_ESTILOS,
 )

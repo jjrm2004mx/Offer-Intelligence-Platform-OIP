@@ -289,11 +289,17 @@ def test_la_pantalla_viajes_muestra_el_desglose_y_la_espera(cliente):
     ]
     assert re.findall(r"<dt>([^<]+)</dt><dd[^>]*>([^<]+)</dd>", medidas) == [
         ("Km (ida y vuelta)", "50"),
-        ("Horas", "3.0"),
+        ("Tiempo (con garita y tiendas)", "3 h"),
     ]
     assert f'href="/evaluaciones/{B1}"' in tarjeta and B1_NOMBRE in tarjeta
     espera = re.search(r'<table id="tabla-en-espera">.*?</table>', r.text, re.S).group(0)
     assert B2_NOMBRE in espera and "20 nov 2026, 07:00" in espera
+
+
+def test_inicio_resume_el_viaje_en_un_renglon(cliente):
+    texto = cliente.get("/", params={"al": AL_TEXTO}).text
+    renglon = re.search(r'<a class="renglon" href="/viajes">.*?</a>', texto, re.S).group(0)
+    assert "50 km · 3 h · 1 oferta<" in renglon and "$79.19" in renglon
 
 
 def test_la_pantalla_viajes_despues_de_al(cliente):

@@ -80,7 +80,7 @@
 <div class="tarjeta">
 <ul class="renglones">
 {% for v in viajes[:3] %}
-<li><a class="renglon" href="/viajes">{{ icono("viajes") }}<span class="renglon-texto"><strong>{{ v.tiendas | join(" › ") }}</strong><span class="data-xs">{{ t(v.km) }} km · {{ t(v.horas) }} h · {{ v.oportunidades | length }} {{ "oferta" if v.oportunidades | length == 1 else "ofertas" }}{% if v.llamar %} · llama antes de ir{% endif %}</span></span><span class="renglon-dato positivo">{{ v.ganancia.texto }}</span></a></li>
+<li><a class="renglon" href="/viajes">{{ icono("viajes") }}<span class="renglon-texto"><strong>{{ v.tiendas | join(" › ") }}</strong><span class="data-xs">{{ t(v.km) }} km · {{ tiempo(v.horas) }} · {{ v.oportunidades | length }} {{ "oferta" if v.oportunidades | length == 1 else "ofertas" }}{% if v.llamar %} · llama antes de ir{% endif %}</span></span><span class="renglon-dato positivo">{{ v.ganancia.texto }}</span></a></li>
 {% endfor %}
 </ul>
 </div>

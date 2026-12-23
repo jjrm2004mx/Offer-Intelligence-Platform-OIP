@@ -29,6 +29,7 @@ from oip.web.vistas._comun import (
     _responder,
     _titulos_de,
     _url,
+    en_horas_y_minutos,
 )
 
 router = APIRouter()
@@ -65,8 +66,7 @@ def _duracion(segundos: int | None) -> str | None:
         return None
     if segundos < 60:
         return f"{segundos} s" if segundos > 0 else "menos de 1 s"
-    horas, minutos = divmod(segundos // 60, 60)
-    return " ".join(f"{n} {unidad}" for n, unidad in ((horas, "h"), (minutos, "min")) if n)
+    return en_horas_y_minutos(segundos // 60)
 
 
 @router.get(_RUTA, include_in_schema=False)

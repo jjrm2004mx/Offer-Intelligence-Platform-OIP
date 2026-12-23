@@ -25,6 +25,7 @@ from oip.web.acceso import Acceso, generar_token, linea_usuario
 from oip.web.ajustes import AjustesWeb
 from oip.web.app import crear_app
 from oip.web.vistas import _comun
+from oip.web.vistas._comun import tiempo_de
 from oip.web.vistas.cargas import _duracion
 from pantalla import activa, menu
 from test_t42_api import ENTORNO, secretos_en
@@ -275,6 +276,20 @@ def test_una_cascada_en_ceros_no_divide_entre_cero():
 )
 def test_la_duracion_de_una_carga_se_lee_en_palabras(segundos, texto):
     assert _duracion(segundos) == texto
+
+
+@pytest.mark.parametrize(
+    ("horas", "texto"),
+    [
+        ("4.20", "4 h 12 min"),
+        ("3.0", "3 h"),
+        ("0.75", "45 min"),
+        ("1.9999", "2 h"),
+        ("0", "0 min"),
+    ],
+)
+def test_el_tiempo_de_un_viaje_no_se_lee_como_hora(horas, texto):
+    assert tiempo_de(Decimal(horas)) == texto
 
 
 # --- Tema ------------------------------------------------------------------------------------

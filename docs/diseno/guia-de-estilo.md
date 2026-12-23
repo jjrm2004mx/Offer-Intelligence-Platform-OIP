@@ -349,6 +349,7 @@ Ejemplo ilustrativo, con cifras inventadas:
 | Porcentaje | 1 decimal al mostrar; sin redondear al calcular (DEC-060) | `75.6 %` |
 | Antigüedad | Relativa ("hace 3 h", "hace 2 días"), con la hora exacta de Tijuana en `title` | `hace 3 h` |
 | Fecha | `16 nov 2026, 18:00` | — |
+| Tiempo | Horas y minutos; nunca horas con decimales ("4.20 h" se lee como 4 horas 20) | `4 h 12 min` |
 | Ausencia de dato | Raya larga `—`, nunca `0` ni vacío | `—` |
 | Textos | En un solo archivo de textos, como `copy.ts` del shopper (Verificado), para no repetir frases | — |
 | Tono | Español llano, frases cortas y los nombres exactos de las RN | "Revisión manual: vendedor externo" |

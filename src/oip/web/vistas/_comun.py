@@ -16,7 +16,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -362,6 +362,18 @@ def fecha_larga(instante: datetime, zona: str | None) -> str:
     """``Miércoles 23 de diciembre`` en la zona de PAR-01."""
     local = instante.astimezone(ZoneInfo(zona)) if zona else instante
     return f"{_DIAS[local.weekday()]} {local.day} de {_MESES_LARGOS[local.month - 1]}"
+
+
+def en_horas_y_minutos(minutos: int) -> str:
+    """``12 min``, ``3 h`` o ``1 h 5 min``."""
+    horas, resto = divmod(minutos, 60)
+    partes = ((horas, "h"), (resto, "min"))
+    return " ".join(f"{n} {unidad}" for n, unidad in partes if n) or "0 min"
+
+
+def tiempo_de(horas: Decimal) -> str:
+    """Un tiempo guardado en horas, al minuto: ``4.20`` se leería como 4 horas 20."""
+    return en_horas_y_minutos(int((horas * 60).to_integral_value(ROUND_HALF_UP)))
 
 
 def enlace_seguro(enlace: str | None) -> str | None:

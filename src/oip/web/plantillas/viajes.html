@@ -32,7 +32,7 @@
 {{ barras(r.barras) }}
 <dl class="datos" aria-label="Viaje">
 <dt>Km (ida y vuelta)</dt><dd class="num">{{ t(v.km) }}</dd>
-<dt>Horas</dt><dd class="num">{{ t(v.horas) }}</dd>
+<dt>Tiempo (con garita y tiendas)</dt><dd class="num">{{ tiempo(v.horas) }}</dd>
 </dl>
 <p class="data-xs">Calculado {{ hace(v.calculado) }}</p>
 </div>
