@@ -394,7 +394,7 @@ def planificar(
             and _dia_local(t.creado_en, cfg) == hoy
         )
         # ``client_reserve`` (T76) es solo de los REQUEST: lo que ya gastaron sale primero de ahí.
-        cupo = externo.daily_cap - len(de_hoy) - max(pedidos_cliente, externo.client_reserve)
+        cupo = externo.daily_cap - len(de_hoy) - max(pedidos_cliente, externo.client_reserve or 0)
         for candidato in _candidatos_externos(
             comercio,
             externo.store_codes,
