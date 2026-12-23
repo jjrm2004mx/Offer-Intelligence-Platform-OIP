@@ -234,16 +234,21 @@ class RecepcionIngesta:
         *,
         nuevo_id: Callable[[], UUID] = uuid4,
     ) -> None:
-        if configuracion.acquisition is None:
-            raise ValueError("oip-ingesta necesita la sección acquisition (schemaVersion 3)")
         self._servicio = servicio
         self._adq = adquisicion
         self._repo = repositorio
-        self._cfg = configuracion
         self._nuevo_id = nuevo_id
+        self.usar_configuracion(configuracion)
 
     def __repr__(self) -> str:
         return "RecepcionIngesta()"
+
+    def usar_configuracion(self, configuracion: Configuracion) -> None:
+        """Los valores que valen desde la siguiente petición del Worker (DEC-361). Si no traen
+        ``acquisition``, levanta y sigue con los que tenía."""
+        if configuracion.acquisition is None:
+            raise ValueError("oip-ingesta necesita la sección acquisition (schemaVersion 3)")
+        self._cfg = configuracion
 
     # --- Latido -------------------------------------------------------------------------
 

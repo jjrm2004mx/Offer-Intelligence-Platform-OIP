@@ -41,7 +41,7 @@ import dataclasses
 import datetime as dt
 import logging
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
@@ -259,14 +259,7 @@ class Servicio:
         operativos: FuenteAvisosOperativos | None = None,
         busquedas: FuenteAvisosBusqueda | None = None,
     ) -> None:
-        contenido = (
-            configuracion.contenido
-            if isinstance(configuracion, ConfiguracionVersionada)
-            else configuracion
-        )
-        if not isinstance(contenido, Configuracion):
-            raise TypeError("configuracion: se esperaba una Configuracion")
-        exigir_configuracion_de_avisos(contenido)
+        self._poner(configuracion)
         if desde is not None:
             _exigir_instante(desde, "desde")
         if not isinstance(desarrollo, bool):
@@ -278,7 +271,6 @@ class Servicio:
         self._busquedas = busquedas
         self._b = repositorio_b
         self._avisos = repositorio_avisos
-        self._config = contenido
         self._emisor = emisor
         self._reconsulta = reconsulta
         self._zona = ZoneInfo(zona) if isinstance(zona, str) else zona
@@ -286,18 +278,38 @@ class Servicio:
         self._desarrollo = desarrollo
         self._desde = desde
         self._nuevo_id = nuevo_id
+
+    def __repr__(self) -> str:
+        return "Servicio(oip-avisos)"
+
+    def _poner(self, configuracion: ConfiguracionVersionada | Configuracion) -> Configuracion:
+        contenido = (
+            configuracion.contenido
+            if isinstance(configuracion, ConfiguracionVersionada)
+            else configuracion
+        )
+        if not isinstance(contenido, Configuracion):
+            raise TypeError("configuracion: se esperaba una Configuracion")
+        exigir_configuracion_de_avisos(contenido)
+        sucursales = {
+            codigo: SucursalViaje.desde_configuracion(codigo, s)
+            for codigo, s in contenido.stores.items()
+        }
+        vacia = Ventana.desde_configuracion(contenido)
+        self._config = contenido
         # Las mismas secciones, sin ``None`` (ya se exigieron arriba).
         self._trips = contenido.trips
         self._alertas = contenido.alerts
         self._records = contenido.records
-        self._sucursales: dict[str, SucursalViaje | None] = {
-            codigo: SucursalViaje.desde_configuracion(codigo, s)
-            for codigo, s in contenido.stores.items()
-        }
-        self._vacia = Ventana.desde_configuracion(contenido)
+        self._sucursales: dict[str, SucursalViaje | None] = sucursales
+        self._vacia = vacia
+        return contenido
 
-    def __repr__(self) -> str:
-        return "Servicio(oip-avisos)"
+    def usar_configuracion(self, configuracion: ConfiguracionVersionada | Configuracion) -> None:
+        """Los valores que valen desde la siguiente vuelta (DEC-361). Si no sirven para avisos
+        (``exigir_configuracion_de_avisos``), levanta y sigue con los que tenía."""
+        contenido = self._poner(configuracion)
+        self._zona = ZoneInfo(contenido.general.timezone)
 
     # --- El ciclo ---------------------------------------------------------------------
 
@@ -338,17 +350,23 @@ class Servicio:
         dormir: Callable[[float], None] = time.sleep,
         vueltas: int | None = None,
         comprobar: Callable[[], None] | None = None,
+        al_dia: Callable[[dt.datetime], object] | None = None,
     ) -> None:
         """Llama a ``tick(reloj())`` cada ``pausa`` segundos (``OIP_AVISOS_PAUSA_S``). Un error
         de un ``tick`` se registra sin datos (solo su tipo) y el ciclo sigue. ``vueltas`` limita
         las vueltas (pruebas); ``None``, sin fin. ``comprobar`` se llama antes de cada vuelta
-        (el candado de T61): si levanta, el ciclo se detiene con ese error."""
+        (el candado de T61): si levanta, el ciclo se detiene con ese error. ``al_dia`` también,
+        con el instante de la vuelta: trae los valores que Jesús haya cambiado en el tablero
+        (``ConfiguracionVigente.al_dia``; DEC-361)."""
         hechas = 0
         while vueltas is None or hechas < vueltas:
             if comprobar is not None:
                 comprobar()
             try:
-                self.tick(reloj())
+                ahora = reloj()
+                if al_dia is not None:
+                    al_dia(ahora)
+                self.tick(ahora)
             except Exception as error:  # noqa: BLE001 - un tick fallido no detiene el servicio
                 _log.error("oip-avisos: falló una vuelta (%s)", type(error).__name__)
             hechas += 1
@@ -387,7 +405,7 @@ class Servicio:
                 evaluacion=r.id,
                 ultima_exitosa=_resultado(exitosa),
             )
-            previo = anteriores.get(r.id)
+            previo = self._espera_de(r, anteriores)
             registros[r.id] = r
             confianzas[r.id] = (confianza.confianza, confianza.no_se_pudo_confirmar)
             candidatas.append(
@@ -410,7 +428,8 @@ class Servicio:
         for estado in plan.estados:
             c = estado.candidata
             previo = anteriores.get(c.evaluacion)
-            primera = previo.primera_espera_en if previo is not None else None
+            espera = self._espera_de(registros[c.evaluacion], anteriores)
+            primera = espera.primera_espera_en if espera is not None else None
             if primera is None and estado.recomendacion is Recomendacion.EN_ESPERA:
                 primera = ahora
             confianza, sin_confirmar = confianzas[c.evaluacion]
@@ -433,6 +452,17 @@ class Servicio:
             ):
                 pasaron.add(c.evaluacion)
         return pasaron
+
+    @staticmethod
+    def _espera_de(
+        r: RegistroEvaluacion, anteriores: Mapping[UUID, EstadoDeViajeGuardado]
+    ) -> EstadoDeViajeGuardado | None:
+        """El estado con la primera espera de ``r``. Volver a calcular la misma oferta con otros
+        valores no reinicia los días que lleva esperando compañía para el viaje (DEC-362)."""
+        estado = anteriores.get(r.id)
+        if estado is None and r.entrada.recalculado_en is not None:
+            return anteriores.get(r.id_evaluacion_anterior)  # type: ignore[arg-type]
+        return estado
 
     def _guardar_viaje(
         self,
@@ -581,7 +611,43 @@ class Servicio:
             tienda=observacion.store_code,
             garita_km=sucursal.garita_km if sucursal is not None else None,
             confianza=estado.confianza if estado is not None else None,
+            nivel_avisado=self._nivel_avisado(r),
         )
+
+    def _anteriores(self, r: RegistroEvaluacion) -> Iterator[DecisionGuardada]:
+        """La decisión de la evaluación anterior a ``r`` y, si esa solo fue la misma oferta vuelta
+        a calcular con otros valores (DEC-362), la de la que recalculó, hasta la original."""
+        while r.id_evaluacion_anterior is not None:
+            decision = self._avisos.decision(r.id_evaluacion_anterior)
+            if decision is not None:
+                yield decision
+            anterior = self._b.leer_evaluacion(r.id_evaluacion_anterior)  # type: ignore[attr-defined]
+            if (
+                not isinstance(anterior, RegistroEvaluacion)
+                or anterior.entrada.recalculado_en is None
+            ):
+                return
+            r = anterior
+
+    def _nivel_avisado(self, r: RegistroEvaluacion) -> Nivel | None:
+        """El mejor nivel con que ya se avisó la oferta que ``r`` volvió a calcular; ``None`` si
+        ``r`` es de una lectura nueva o si nadie avisó (DEC-362)."""
+        if r.entrada.recalculado_en is None:
+            return None
+        niveles = [d.nivel for d in self._anteriores(r) if d.nivel and self._ya_avisada(d)]
+        return min(niveles, key=_ORDEN_NIVEL.__getitem__, default=None)
+
+    def _ya_avisada(self, d: DecisionGuardada) -> bool:
+        """El aviso de ``d`` ya salió, está por salir o no hacía falta. Lo que espera al resumen
+        todavía no: el resumen solo lleva las evaluaciones vigentes."""
+        if d.decision is TipoDecision.REPETIDO:
+            return True
+        if d.decision not in _EN_MENSAJE:
+            return False
+        if d.aviso is None:
+            return d.acumulada
+        aviso = self._avisos.leer_aviso(d.aviso)
+        return aviso is not None and aviso.no_entregado_en is None
 
     def _cadena(self, comercio: str) -> str:
         """La cadena del comercio (PAR-02), la mitad de la clave del aviso (DEC-345 17)."""
@@ -591,13 +657,15 @@ class Servicio:
     def _anterior_entregado(self, r: RegistroEvaluacion, ahora: dt.datetime) -> bool:
         """La evaluación anterior de una reevaluación "ya no recomendada" tuvo un aviso
         entregado (fila 1 de design.md §6; DEC-345 18)."""
-        if not r.ya_no_recomendado or r.id_evaluacion_anterior is None:
+        if not r.ya_no_recomendado:
             return False
-        anterior = self._avisos.decision(r.id_evaluacion_anterior)
-        if anterior is None or anterior.aviso is None or anterior.decision not in _EN_MENSAJE:
-            return False
-        aviso = self._avisos.leer_aviso(anterior.aviso)
-        return aviso is not None and aviso.entregado_en is not None and aviso.entregado_en <= ahora
+        for anterior in self._anteriores(r):
+            if anterior.aviso is None or anterior.decision not in _EN_MENSAJE:
+                continue
+            aviso = self._avisos.leer_aviso(anterior.aviso)
+            if aviso is not None and aviso.entregado_en is not None:
+                return aviso.entregado_en <= ahora
+        return False
 
     def _previo(self, o: OportunidadParaAviso, ahora: dt.datetime) -> AvisoPrevio | None:
         """El último aviso entregado de la clave: su entrega, el mejor nivel y el menor precio

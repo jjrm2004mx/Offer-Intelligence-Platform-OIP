@@ -8,7 +8,10 @@
   (mismo ``sha256``) se devuelve como está y conserva su ``loaded_at`` (DEC-288 a). Si ya
   estaba con otro ``loaded_at`` que el de ``--instante``, lo avisa en la salida de errores y
   sale con 1; con el mismo, sale con 0 (DEC-288 b). ``loaded_at`` nunca se mueve. La salida
-  (JSON) lleva ``loadedAt``, en UTC.
+  (JSON) lleva ``loadedAt``, en UTC. Si el archivo pisaría valores que Jesús cambió en el
+  tablero, no carga nada, los enlista en la salida de errores y sale con 1 (DEC-361):
+  ``--conservar-tablero`` lo carga y deja esos valores encima; ``--descartar-tablero`` usa solo
+  el archivo.
 - ``oip cargar <archivo> [--instante ISO]``: carga un archivo JSON Lines o CSV (CMP-08) con
   la configuración activa a ese instante, evalúa al final cada observación nueva de un origen
   de compra (CMP-21, T21) e imprime el reporte de carga (CTR-05) en JSON.
@@ -18,8 +21,10 @@
   no (con las diferencias en la salida). Una evaluación que no existe o un
   ``RECHAZADA_VALIDACION`` (sin ``input_snapshot``, DEC-250) sale con 1 y un mensaje en la
   salida de errores.
-- ``oip web``: arranca el servicio web de solo lectura (CMP-41) con los ajustes de CTR-13 leídos
-  del entorno; si falta o es inválida una variable, dice su nombre (sin valor) y sale con 1.
+- ``oip web``: arranca el servicio web (CMP-41) con los ajustes de CTR-13 leídos del entorno; si
+  falta o es inválida una variable, dice su nombre (sin valor) y sale con 1. Todo es de solo
+  lectura menos Configuración, que guarda con ``OIP_CONFIG_DATABASE_URL`` y el secreto
+  ``oip_config_password`` (rol ``oip_config``, DEC-361); sin esa variable, también solo se lee.
   Lee los secretos ``oip_web_usuarios`` y ``oip_api_tokens`` de ``/run/secrets``; si uno está
   vacío, ilegible o mal formado, sale con 1 con un mensaje sin su contenido (T41). Conecta las
   consultas de lectura (T42): carga la configuración de ``OIP_CONFIG`` (inválida o ilegible: sale
@@ -83,6 +88,11 @@
   cada vuelta (antes del planificador de A: el cliente pasa primero) y ``oip avisos`` manda
   los 🔎 y 🛑 de las búsquedas (T73). Con "3", nada cambia.
 
+- Los valores que Jesús cambia en el tablero llegan a ``oip avisos`` y a ``oip ingesta`` sin
+  reiniciarlos: antes de cada vuelta usan la versión activa de la base (TAB-01) y, sin ninguna,
+  los del archivo (DEC-361). ``oip ingesta servir`` también vuelve a calcular las ofertas
+  vigentes con esos valores (DEC-362).
+
 - ``oip keepa borrar [--confirmar]`` (DEC-359; T70): borra todo lo que trajo Keepa (sus
   términos dan 60 días después de cancelar) y conserva las evaluaciones, sin la copia de esos
   datos. Sin ``--confirmar`` solo dice cuántas filas serían, en JSON. Conecta como dueño de la
@@ -117,7 +127,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 from uuid import UUID
 
-from oip.configuracion import Configuracion, ErrorConfiguracion, cargar_configuracion
+from oip.configuracion import (
+    Configuracion,
+    ConfiguracionVersionada,
+    ErrorConfiguracion,
+    cargar_configuracion,
+)
 from oip.entradas.cargador import ErrorDeArchivo, cargar_archivo, dia_de_carga
 from oip.persistencia.ensamblador import ErrorEnsamblador, recalcular
 from oip.persistencia.repositorios import ErrorRepositorio, Repositorio
@@ -131,6 +146,7 @@ if TYPE_CHECKING:
     from oip.persistencia.adquisicion import RepositorioAdquisicion
     from oip.persistencia.avisos import RepositorioAvisos
     from oip.persistencia.busqueda import Busqueda, OpcionGuardada, RepositorioBusqueda
+    from oip.persistencia.configurable import RepositorioCambios
 
 __all__ = ["main"]
 
@@ -146,6 +162,7 @@ FabricaBusquedasAvisos = Callable[["RepositorioAvisos"], object]
 FabricaMotor = Callable[[Mapping[str, str], Path], "Engine"]
 
 _PAUSA_S = 30.0
+_REVISAR_CONFIG_S = 15.0  # cada cuánto revisa oip-web si hay otra versión activa (DEC-361)
 _MODOS = ("real", "desarrollo")
 
 
@@ -271,18 +288,52 @@ def _busqueda_de_ingesta(adquisicion: object, repo: object) -> object:
     raise TypeError("oip-ingesta: repositorio de la parte A desconocido")
 
 
+def _cambios_sobre(repo: object) -> RepositorioCambios:
+    """Las versiones de la configuración y lo que se cambió en el tablero (CMP-93), en la misma
+    base que ``repo``."""
+    from oip.persistencia.adquisicion import (
+        RepositorioAdquisicionMemoria,
+        RepositorioAdquisicionPostgres,
+    )
+    from oip.persistencia.configurable import (
+        RepositorioCambiosMemoria,
+        RepositorioCambiosPostgres,
+    )
+    from oip.persistencia.repositorios import RepositorioMemoria, RepositorioPostgres
+
+    if isinstance(repo, RepositorioPostgres | RepositorioAdquisicionPostgres):
+        return RepositorioCambiosPostgres(repo._motor, repo._motor)
+    if isinstance(repo, RepositorioAdquisicionMemoria):
+        repo = repo.base
+    if isinstance(repo, RepositorioMemoria):
+        return RepositorioCambiosMemoria(repo)
+    raise TypeError("configuración: repositorio desconocido")
+
+
 def _tick_de_ingesta(
-    adquisicion: Callable[[dt.datetime], object], busqueda: Callable[[dt.datetime], object] | None
+    adquisicion: Callable[[dt.datetime], object],
+    busqueda: Callable[[dt.datetime], object] | None,
+    *,
+    configuracion: Callable[[dt.datetime], object] | None = None,
+    recalculo: Callable[[dt.datetime], object] | None = None,
 ) -> Callable[[dt.datetime], None]:
-    """La vuelta de ``oip-ingesta``: primero la búsqueda de cliente (si hay configuración "4") y
-    después el planificador de A; una que falla no detiene a la otra (se registra sin datos)."""
+    """La vuelta de ``oip-ingesta``: toma los valores activos (DEC-361), atiende la búsqueda de
+    cliente (si hay configuración "4"), sigue con el planificador de A y al final vuelve a
+    calcular las ofertas si Jesús cambió valores (DEC-362). Un paso que falla no detiene a los
+    demás (se registra sin datos)."""
     import logging
 
     log = logging.getLogger("oip.ingesta")
+    pasos = (
+        ("configuracion", configuracion),
+        ("busqueda", busqueda),
+        ("adquisicion", adquisicion),
+        ("recalculo", recalculo),
+    )
 
     def vuelta(ahora: dt.datetime) -> None:
         fallo: Exception | None = None
-        for nombre, paso in (("busqueda", busqueda), ("adquisicion", adquisicion)):
+        for nombre, paso in pasos:
             if paso is None:
                 continue
             try:
@@ -356,6 +407,21 @@ def _analizador() -> argparse.ArgumentParser:
     config_cargar = acciones.add_parser("cargar", help="registrar una versión (TAB-01)")
     config_cargar.add_argument("archivo", type=Path)
     config_cargar.add_argument("--instante", type=_instante, default=None)  # DEC-278
+    del_tablero = config_cargar.add_mutually_exclusive_group()  # DEC-361
+    del_tablero.add_argument(
+        "--conservar-tablero",
+        dest="tablero",
+        action="store_const",
+        const="conservar",
+        help="cargar el archivo y dejar encima los valores que se cambiaron en el tablero",
+    )
+    del_tablero.add_argument(
+        "--descartar-tablero",
+        dest="tablero",
+        action="store_const",
+        const="descartar",
+        help="usar solo los valores del archivo",
+    )
 
     cargar = comandos.add_parser("cargar", help="cargar un archivo .jsonl o .csv")
     cargar.add_argument("archivo", type=Path)
@@ -453,6 +519,13 @@ def _web(
     errores: TextIO,
     secretos: Path,
 ) -> int:
+    from oip.configurable.servicio import Configurador
+    from oip.configurable.vigente import ConfiguracionVigente
+    from oip.persistencia.configurable import (
+        VARIABLE_URL_CONFIG,
+        RepositorioCambiosPostgres,
+        crear_motor_config,
+    )
     from oip.persistencia.lectura.postgres import ConsultasLecturaPostgres, crear_motor_lectura
     from oip.persistencia.repositorios import ErrorDeConexion
     from oip.web.acceso import Acceso, ErrorAcceso
@@ -480,10 +553,20 @@ def _web(
         return 1
     try:
         motor = crear_motor_lectura(entorno, archivo_secreto=secretos / "oip_lector_password")
+        # Sin la conexión de oip_config el tablero funciona igual: Configuración solo se lee.
+        escritor = (
+            crear_motor_config(entorno, archivo_secreto=secretos / "oip_config_password")
+            if (entorno.get(VARIABLE_URL_CONFIG) or "").strip()
+            else None
+        )
     except ErrorDeConexion as error:
         print(f"oip: {error}", file=errores)  # sin la URL ni la contraseña
         return 1
     consultas = ConsultasLecturaPostgres(motor, config, config.contenido.general.timezone)
+    cambios = RepositorioCambiosPostgres(motor, escritor)
+    vigente = ConfiguracionVigente(
+        cambios.activa, consultas.usar_configuracion, cada_s=_REVISAR_CONFIG_S
+    )
     try:
         servir(
             crear_app(
@@ -493,11 +576,14 @@ def _web(
                 reloj,
                 zona=config.contenido.general.timezone,
                 dominio_amazon=dominio_amazon(config.contenido.retailers.values()),
+                configurador=Configurador(cambios, al_guardar=vigente.usar),
+                al_dia=vigente.al_dia,
             ),
             ajustes.host,
             ajustes.puerto,
         )
     finally:
+        cambios.cerrar()
         consultas.cerrar()
     return 0
 
@@ -607,6 +693,7 @@ def _avisos(
     """``oip avisos correr|tick|prueba`` y ``oip viaje reconsultar`` (CTR-22)."""
     from oip.avisos.servicio import ErrorDeVuelta, Servicio, mensaje_de_prueba
     from oip.avisos.telegram import ErrorTelegram
+    from oip.configurable.vigente import ConfiguracionVigente
     from oip.persistencia.avisos import CandadoOcupado, CandadoPerdido
     from oip.persistencia.repositorios import ErrorDeConexion
     from oip.viajes.reconsulta import ReConsultaSinParteA
@@ -648,6 +735,10 @@ def _avisos(
         operativos=operativos,  # type: ignore[arg-type]
         busquedas=busquedas,  # type: ignore[arg-type]
     )
+    vigente = ConfiguracionVigente(
+        repo.base.version_configuracion_activa,  # type: ignore[attr-defined]
+        servicio.usar_configuracion,
+    )
     try:
         if argumentos.comando == "viaje":
             guardadas = servicio.reconsultar(argumentos.tienda, reloj())
@@ -662,6 +753,7 @@ def _avisos(
         with repo.candado() as candado:
             if argumentos.accion == "tick":
                 ahora = argumentos.ahora if argumentos.ahora is not None else reloj()
+                vigente.al_dia(ahora)
                 resultado = servicio.tick(ahora)
                 print(
                     json.dumps(
@@ -682,6 +774,7 @@ def _avisos(
                 dormir=dormir,
                 vueltas=vueltas,
                 comprobar=candado.comprobar,
+                al_dia=vigente.al_dia,
             )
             return 0
     except CandadoOcupado as error:
@@ -875,7 +968,13 @@ def main(
         if argumentos.comando == "config":
             fijado = argumentos.instante is not None
             return _config_cargar(
-                argumentos.archivo, repositorio(), instante, fijado, salida, errores
+                argumentos.archivo,
+                repositorio(),
+                instante,
+                fijado,
+                argumentos.tablero,
+                salida,
+                errores,
             )
         return _cargar(argumentos.archivo, repositorio(), instante, salida, errores)
     except ErrorConfiguracion as error:
@@ -908,6 +1007,7 @@ def _adquisicion(
 ) -> int:
     """``oip adquisicion tick|autorizar|estado`` (CTR-27)."""
     from oip.adquisicion.servicio import ServicioAdquisicion
+    from oip.configurable.vigente import ConfiguracionVigente
     from oip.persistencia.repositorios import ErrorDeConexion
 
     ruta = (entorno.get("OIP_CONFIG") or "").strip()
@@ -931,9 +1031,11 @@ def _adquisicion(
         print(f"oip: {error}", file=errores)  # sin la URL ni la contraseña
         return 1
     servicio = ServicioAdquisicion(repo, configuracion)
+    vigente = ConfiguracionVigente(_cambios_sobre(repo).activa, servicio.usar_configuracion)
     try:
         if argumentos.accion == "tick":
             ahora = argumentos.ahora if argumentos.ahora is not None else reloj()
+            vigente.al_dia(ahora)
             r = servicio.tick(ahora)
             datos: dict[str, object] = {
                 "at": _iso(ahora),
@@ -966,7 +1068,9 @@ def _adquisicion(
                 file=salida,
             )
             return 0
-        estado = servicio.estado(reloj())
+        ahora = reloj()
+        vigente.al_dia(ahora)
+        estado = servicio.estado(ahora)
         print(
             json.dumps(
                 {
@@ -1126,6 +1230,8 @@ def _ingesta(
 ) -> int:
     """``oip ingesta servir`` (CTR-27)."""
     from oip.adquisicion.servicio import ServicioAdquisicion
+    from oip.configurable.recalculo import Recalculador
+    from oip.configurable.vigente import ConfiguracionVigente
     from oip.ingesta import ErrorToken, leer_token
     from oip.ingesta.app import crear_app
     from oip.ingesta.recepcion import RecepcionIngesta
@@ -1180,8 +1286,22 @@ def _ingesta(
             adquisicion,
             repo,
             configuracion,
-        ).tick
-    tick = _tick_de_ingesta(servicio.tick, busqueda)
+        )
+
+    def usar(nueva: ConfiguracionVersionada) -> None:
+        # La búsqueda va primero: es la que más pide; si no le sirve, ninguna cambia.
+        if busqueda is not None:
+            busqueda.usar_configuracion(nueva)
+        servicio.usar_configuracion(nueva)
+        recepcion.usar_configuracion(nueva.contenido)
+
+    cambios = _cambios_sobre(adquisicion)
+    tick = _tick_de_ingesta(
+        servicio.tick,
+        None if busqueda is None else busqueda.tick,
+        configuracion=ConfiguracionVigente(cambios.activa, usar).al_dia,
+        recalculo=Recalculador(repo, cambios).tick,
+    )
     app = crear_app(recepcion, token, reloj, tick=tick, cada_s=float(tick_texto))
     del token
     try:
@@ -1199,12 +1319,52 @@ def _config_cargar(
     repo: Repositorio,
     cargada_en: dt.datetime,
     fijado: bool,
+    tablero: str | None,
     salida: TextIO,
     errores: TextIO,
 ) -> int:
-    """Registra la versión. ``fijado``: ``cargada_en`` viene de ``--instante`` (DEC-288)."""
+    """Registra la versión. ``fijado``: ``cargada_en`` viene de ``--instante`` (DEC-288).
+    ``tablero``: qué hacer con los valores que Jesús cambió en el tablero y el archivo trae
+    distintos (DEC-361): ``conservar``, ``descartar`` o ``None``, que no carga nada y los dice."""
+    from oip.configurable import archivo as del_archivo
+
     configuracion = cargar_configuracion(archivo)
-    version, nueva = repo.guardar_version_configuracion(configuracion, cargada_en=cargada_en)
+    cambios = _cambios_sobre(repo)
+    choque = None
+    if tablero != "descartar":
+        choque = del_archivo.revisar(cambios, configuracion, cargada_en)
+    if choque is not None and tablero is None:
+        print("oip: no se cargó: el archivo cambiaría valores del tablero:", file=errores)
+        for c in choque.cambios:
+            print(f"oip:   {c.nombre}: {c.antes} (el archivo trae {c.despues})", file=errores)
+        print(
+            "oip: repita con --conservar-tablero para cargarlo sin tocar esos valores, o con "
+            "--descartar-tablero para usar solo los del archivo",
+            file=errores,
+        )
+        return 1
+    if choque is None:
+        version, nueva = repo.guardar_version_configuracion(configuracion, cargada_en=cargada_en)
+    else:
+        nueva = True
+        try:
+            version = del_archivo.conservar(
+                choque,
+                configuracion,
+                cargada_en,
+                versiones=repo,
+                cambios=cambios,
+            )
+        except ErrorConfiguracion as error:
+            print("oip: no se cargó: el archivo no va con los valores del tablero:", file=errores)
+            for mensaje in error.errores:
+                print(f"oip:   {mensaje}", file=errores)
+            print(
+                "oip: cambie ese valor en el tablero o en el archivo, o repita con "
+                "--descartar-tablero",
+                file=errores,
+            )
+            return 1
     guardada_en = version.cargada_en.astimezone(dt.UTC)
     resultado = {
         "configVersionId": version.id,

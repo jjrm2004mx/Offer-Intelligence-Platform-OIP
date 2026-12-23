@@ -95,6 +95,8 @@ class OportunidadParaAviso:
     - ``viaje``: recomendación del viaje (solo tienda física y recoger en tienda).
     - ``tienda``, ``garita_km`` y ``confianza``: la sucursal, su cercanía a la garita (``None``
       sin distancia) y la confianza del viaje, para ordenar y mostrar las sucursales (C6).
+    - ``nivel_avisado``: si la evaluación es la misma oferta vuelta a calcular con otros valores
+      (DEC-362), el mejor nivel con que ya se avisó antes; ``None`` si no se avisó.
     """
 
     evaluacion: Hashable
@@ -113,6 +115,7 @@ class OportunidadParaAviso:
     tienda: str | None = None
     garita_km: Decimal | None = None
     confianza: Confianza | None = None
+    nivel_avisado: Nivel | None = None
 
     def __post_init__(self) -> None:
         if self.producto is None:
@@ -182,6 +185,10 @@ def _horas_desde(previo: AvisoPrevio, ahora: datetime) -> Decimal:
     return Decimal(edad // _MICROSEGUNDO) / _MICROSEGUNDOS_POR_HORA
 
 
+def _no_sube(nivel: Nivel, antes: Nivel) -> bool:
+    return _ORDEN_NIVEL[nivel] >= _ORDEN_NIVEL[antes]
+
+
 def _repetido(
     nivel: Nivel,
     precio: Decimal,
@@ -193,7 +200,7 @@ def _repetido(
     y sin bajar el precio ``price_drop_pct`` o más (RN-009 §4.4). Sin redondear."""
     if previo is None or _horas_desde(previo, ahora) >= alertas.no_repeat_hours:
         return False
-    if _ORDEN_NIVEL[nivel] < _ORDEN_NIVEL[previo.nivel]:  # subió de nivel
+    if not _no_sube(nivel, previo.nivel):
         return False
     return precio > previo.precio * (1 - alertas.price_drop_pct / _CIEN)
 
@@ -232,7 +239,10 @@ def _tipo(
             )
         if o.viaje is not Recomendacion.IR:
             return _DESDE_VIAJE[o.viaje]
-    # 6. No repetir (RN-009 §4.4).
+    # 6. No repetir (RN-009 §4.4). Volver a calcular la misma oferta con otros valores tampoco
+    # la repite, pasen las horas que pasen, si no sube de nivel (DEC-362).
+    if o.nivel_avisado is not None and _no_sube(o.alert_level, o.nivel_avisado):
+        return TipoDecision.REPETIDO
     if _repetido(o.alert_level, o.precio, previo, ahora, alertas):
         return TipoDecision.REPETIDO
     # 7 y 8. Tipo de aviso del nivel (PAR-13).
