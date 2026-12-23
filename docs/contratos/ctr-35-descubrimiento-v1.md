@@ -41,8 +41,8 @@ Una página de ofertas = un documento. UTF-8, sin BOM.
 |---|---|---|---|
 | `schema` | texto | Sí | Exactamente `oip-descubrimiento/1` |
 | `fuente` | texto | Sí | `navegador` o `api` |
-| `comercio` | texto | Sí | Clave del comercio en `descubrimiento.toml` (hoy solo `homedepot`) |
-| `pagina.categoria` | texto | Sí | Clave de una categoría de `descubrimiento.toml` |
+| `comercio` | texto | Sí | Clave del comercio en `descubrimiento.toml` (hoy solo `homedepot`). Con `fuente: "api"` (T81), un comercio de `[serpapi.comercios]` de `parametros.toml` |
+| `pagina.categoria` | texto | Sí | Clave de una categoría de `descubrimiento.toml`; con `fuente: "api"`, la `category` de OIP |
 | `pagina.url` | texto | Sí | La URL que la página local dio para esta corrida, **idéntica** (con `Nao` si aplica). `https` y un dominio del comercio |
 | `pagina.nao` | entero ≥ 0 | Sí | El desplazamiento que dio la página local (0 si la categoría no tiene paginado) |
 | `pagina.tienda` | texto | Sí | La tienda que mostraba la página. Debe ser la de `descubrimiento.toml` (Otay Mesa = `1034`); si es otra, `estado` = `ALTO` con `motivo` = `TIENDA_DISTINTA` |
@@ -50,12 +50,12 @@ Una página de ofertas = un documento. UTF-8, sin BOM.
 | `pagina.estado` | texto | Sí | `OK` (con productos), `VACIA` (la página abrió sin productos: fin de la lista), `ALTO` (bloqueo o algo raro; ver §3) u `OMITIDA` (la página abrió bien pero sus tarjetas no se pudieron leer con certeza: se salta en esta hora, sin `ALTO`, sin avanzar `nao` y sin ir al Core) |
 | `pagina.motivo` | texto o `null` | Con `ALTO` y `OMITIDA` | Con `ALTO`, uno de §3; con `OMITIDA`, `LECTURA_DUDOSA`. `null` con `OK` y `VACIA` |
 | `productos` | lista | Sí | 1 a 48 con `OK`; vacía con `VACIA`, `ALTO` y `OMITIDA` |
-| `productos[].itemId` | texto | Sí | 9 dígitos (`^[0-9]{9}$`), el ID del enlace `/p/.../<id>`. Sin repetir dentro del documento |
+| `productos[].itemId` | texto | Sí | Home Depot: 9 dígitos (`^[0-9]{9}$`), el ID del enlace `/p/.../<id>`. Los demás (T81): de 5 a 15 dígitos (TCIN de Target, ID de Walmart, SKU de Best Buy). Sin repetir dentro del documento |
 | `productos[].modelo` | texto o `null` | No | El "Model #" tal como aparece |
 | `productos[].nombre` | texto | Sí | 1 a 300 caracteres, sin saltos de línea |
 | `productos[].precioAnterior` | texto decimal o `null` | No | Precio tachado, sin `$` ni comas, con 2 decimales como máximo (`"749.00"`); `null` si no hay |
 | `productos[].precioActual` | texto decimal | Sí | Mayor que 0, 2 decimales como máximo. Si la tarjeta dice "From" o "precio desde", o su precio solo se ve en el carrito ("See Low Price in Cart"), el producto **no se manda**. Con precio por pie cuadrado y por caja (pisos), va el **precio por caja**, y `precioAnterior` en la misma unidad (o `null`); solo con precio por pie cuadrado, no se manda |
-| `productos[].url` | texto | Sí | `https`, dominio del comercio y termina en `/<itemId>` (puede llevar parámetros, se ignoran) |
+| `productos[].url` | texto | Sí | `https`, dominio del comercio y termina en `/<itemId>` (en Target, `/A-<itemId>`; puede llevar parámetros, se ignoran) |
 | `productos[].patrocinado` | booleano | No | `true` si la tarjeta es patrocinada o de un carrusel patrocinado: el Worker la rechaza (`PATROCINADO`). Si falta, `false`. No pasa al Core |
 
 Reglas comunes:
@@ -66,7 +66,7 @@ Reglas comunes:
 - Los productos patrocinados no se mandan (y si llegan con `patrocinado: true`, se rechazan).
 - **Contra precios mezclados entre tarjetas** (2026-12-18), el Worker rechaza un producto: sin `precioActual` (`SIN_PRECIO`); con `precioAnterior` igual o menor que `precioActual` (`PRECIO_ANTERIOR_NO_MAYOR`); y con un `itemId` que aparece más de una vez entre las tarjetas no patrocinadas, **en todas sus copias** (`ITEM_ID_REPETIDO`), porque no se sabe cuál trae su precio.
 - La página local acepta las filas de la corrida **en cualquier orden**: cualquier URL de la lista de esta hora vale.
-- La URL canónica de un producto de Home Depot es `https://www.homedepot.com/p/<itemId>` (DEC-355; cierra DEC-256 punto 3 para Home Depot). La arma el Worker, no la fuente.
+- La URL canónica de un producto de Home Depot es `https://www.homedepot.com/p/<itemId>` (DEC-355; cierra DEC-256 punto 3 para Home Depot). La arma el Worker, no la fuente. Las otras (T81): Target `https://www.target.com/p/-/A-<itemId>`, Walmart `https://www.walmart.com/ip/<itemId>`, y Best Buy el enlace que da la API, sin parámetros.
 
 ## 2. Página local del Worker
 
@@ -133,6 +133,8 @@ Las 10 categorías iniciales son las del borrador v5 del prompt (fuera del repo,
 ## 5. Del Worker al Core
 
 El Worker guarda cada documento aceptado en la bandeja de salida (DEC-175) y lo entrega a `oip-ingesta` con `POST /v1/descubrimientos` (CTR-24), con la URL canónica de cada producto y la `categoria_oip`. El Core lo guarda en el catálogo de descubiertos, aplica el filtro previo (A7) y decide qué productos pasan a seguimiento (`TRACK` con SerpApi). Ver CTR-24 y `design.md` §13.
+
+**Con `fuente: "api"` (T81):** el documento lo arma el Worker al resolver un `DISCOVER` por SerpApi; no pasa por la página local (§2 a §4). `pagina.url` es la búsqueda equivalente en el comercio, solo para identificarla, y `nao` = (página - 1) × 24. Nunca es `ALTO`: una falla de la API va en el resultado del trabajo. Deja fuera lo patrocinado, lo de vendedores externos y lo que no es nuevo.
 
 ## 6. Versiones
 
