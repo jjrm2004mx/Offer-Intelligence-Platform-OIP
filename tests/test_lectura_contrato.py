@@ -406,8 +406,9 @@ def test_el_detalle_de_b1(lectura):
     assert d.resultado.texto == "Oportunidad"
     assert d.en_una_frase == (
         "Precio habitual $119.00 y hoy $29.00: 75.6 % abajo de verdad. "
-        "En Amazon a $119.00 deja $53.90 netos por unidad"
+        f"En Amazon a $119.00 ganas {d.canales[0].margen_ajustado.texto} por unidad"
     )
+    assert d.canales[0].margen_ajustado.texto != d.canales[0].margen_neto.texto
     assert d.referencias.precio_habitual.texto == "$119.00"
     assert d.referencias.minimo_60_dias_amazon.texto == "$109.00"
     assert [c.canal.codigo for c in d.canales] == ["amazon", "local"]

@@ -133,15 +133,17 @@ def test_que_la_resolveria_textos_del_mapa():
 
 
 def test_en_una_frase_usa_las_cifras_dadas():
-    frase = textos.en_una_frase(
-        habitual="$119.00",
-        hoy="$22.00",
-        descuento="81.5 %",
-        canal="Amazon",
-        venta="$119.00",
-        margen="$61.44",
-    )
-    assert frase == (
-        "Precio habitual $119.00 y hoy $22.00: 81.5 % abajo de verdad. "
-        "En Amazon a $119.00 deja $61.44 netos por unidad"
+    cifras = {
+        "habitual": "$119.00",
+        "hoy": "$22.00",
+        "descuento": "81.5 %",
+        "canal": "Amazon",
+        "venta": "$119.00",
+        "ganancia": "$55.49",
+    }
+    antes = "Precio habitual $119.00 y hoy $22.00: 81.5 % abajo de verdad. "
+    assert textos.en_una_frase(**cifras) == f"{antes}En Amazon a $119.00 ganas $55.49 por unidad"
+    assert (
+        textos.en_una_frase(**cifras, pierde=True)
+        == f"{antes}En Amazon a $119.00 pierdes $55.49 por unidad"
     )

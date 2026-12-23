@@ -233,8 +233,9 @@ motivos, las referencias de precio, los números de cada canal y los datos que u
    `NIVEL_ASIGNADO` o `SIN_NIVEL` (una descartada, de solo referencia o en revisión manual no
    muestra canal elegido, DEC-306); "Ver en el comercio".
 2. **En una frase** (como el "Por qué" de `reporting.oportunidades`): "Precio habitual $119.00
-   y hoy $22.00: 81.5 % abajo de verdad. En Amazon a $119.00 deja $61.44 netos por unidad".
-   Se arma con cifras guardadas; no calcula nada.
+   y hoy $22.00: 81.5 % abajo de verdad. En Amazon a $119.00 ganas $52.27 por unidad".
+   Se arma con cifras guardadas; no calcula nada. La ganancia es el margen ajustado, la misma cifra
+   que "Ganas por unidad" (DEC-360).
 3. **Motivos y marcas:** el motivo principal, todos los motivos en el orden de precedencia
    (REQ §3.2.3) con el resultado al que llevan, y las marcas, que solo informan.
 4. **Eje 1, el precio:** precio de oferta; precio "antes" y descuento anunciado (solo descubren,
@@ -290,8 +291,8 @@ SIERRA CIRCULAR 7-1/4 PULG. (DEMO)                    Home Depot . … . $22.00 
 [Comprar ya]  [calidad …]  Confianza …  Canal elegido: Amazon         [Ver en el comercio]
 
 EN UNA FRASE
-Precio habitual $119.00 y hoy $22.00: 81.5 % abajo de verdad. En Amazon a $119.00 deja
-$61.44 netos por unidad.
+Precio habitual $119.00 y hoy $22.00: 81.5 % abajo de verdad. En Amazon a $119.00 ganas
+$52.27 por unidad.
 
 MOTIVOS Y MARCAS      Ninguno: pasa todas las reglas.   Marcas: …
 

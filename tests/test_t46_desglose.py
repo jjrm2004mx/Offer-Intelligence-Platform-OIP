@@ -252,7 +252,7 @@ def test_el_detalle_de_b1_muestra_el_desglose_despues_de_los_canales(cliente):
     r = cliente(_memoria(c)).get(f"/evaluaciones/{id_}")
     assert r.status_code == 200
     texto = html.unescape(r.text)
-    assert texto.index("Eje 2 · los canales") < texto.index("Desglose del margen")
+    assert texto.index("Los dos canales") < texto.index("Desglose del margen")
     bloque = _bloque(texto)
     for cifra in ("$29.00", "$2.25", "$31.25", "$17.85", "$14.00", "$2.00", "$33.85"):
         assert cifra in bloque

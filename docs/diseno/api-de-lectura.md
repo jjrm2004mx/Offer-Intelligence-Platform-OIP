@@ -194,7 +194,7 @@ no publica.
   "motivo_principal": null,
   "motivos": [],
   "marcas": [],
-  "en_una_frase": "Precio habitual $119.00 y hoy $22.00: 81.5 % abajo de verdad. En Amazon a $119.00 deja $61.44 netos por unidad.",
+  "en_una_frase": "Precio habitual $119.00 y hoy $22.00: 81.5 % abajo de verdad. En Amazon a $119.00 ganas $52.27 por unidad",
   "precio": {
     "oferta": {"valor": "22.00", "texto": "$22.00"},
     "antes": {"valor": "129.00", "texto": "$129.00"},

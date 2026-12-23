@@ -715,7 +715,7 @@ class ConsultasLecturaMemoria:
             or r.descuento_real is None
             or elegido is None
             or elegido["sale_price"] is None
-            or elegido["net_margin"] is None
+            or elegido["adjusted_margin"] is None
         ):
             return None
         return textos.en_una_frase(
@@ -724,7 +724,8 @@ class ConsultasLecturaMemoria:
             descuento=Porcentaje.de(r.descuento_real).texto,
             canal=Codigo.de(r.canal_elegido).texto,
             venta=Monto.de(elegido["sale_price"]).texto,
-            margen=Monto.de(elegido["net_margin"]).texto,
+            ganancia=Monto.de(abs(elegido["adjusted_margin"])).texto,
+            pierde=elegido["adjusted_margin"] < 0,
         )
 
     def _repo_fila(self, tabla: Any, id_: UUID | None) -> Fila | None:

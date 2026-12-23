@@ -383,19 +383,35 @@ ESTADO_VACIO_OPORTUNIDADES = "Sin oportunidades hoy"
 AVISO_MUESTRA = "DATOS DE MUESTRA: base oip_demo. No son ofertas reales."
 AVISO_DESARROLLO = "MODO DESARROLLO: datos de prueba."
 
-#: Plantilla de "En una frase" (mapa de pantallas §3); se llena con cifras ya formateadas.
+#: Plantilla de "En una frase" (mapa de pantallas §3); se llena con cifras ya formateadas. La
+#: ganancia es el margen ajustado: la misma cifra que la pantalla llama "Ganas por unidad"
+#: (DEC-360).
 EN_UNA_FRASE = (
     "Precio habitual {habitual} y hoy {hoy}: {descuento} abajo de verdad. "
-    "En {canal} a {venta} deja {margen} netos por unidad"
+    "En {canal} a {venta} {verbo} {ganancia} por unidad"
 )
 
 
 def en_una_frase(
-    *, habitual: str, hoy: str, descuento: str, canal: str, venta: str, margen: str
+    *,
+    habitual: str,
+    hoy: str,
+    descuento: str,
+    canal: str,
+    venta: str,
+    ganancia: str,
+    pierde: bool = False,
 ) -> str:
-    """Arma "En una frase" con textos ya formateados; no calcula nada."""
+    """Arma "En una frase" con textos ya formateados; no calcula nada. Con ``pierde``, ``ganancia``
+    es lo que se pierde, sin signo."""
     return EN_UNA_FRASE.format(
-        habitual=habitual, hoy=hoy, descuento=descuento, canal=canal, venta=venta, margen=margen
+        habitual=habitual,
+        hoy=hoy,
+        descuento=descuento,
+        canal=canal,
+        venta=venta,
+        verbo="pierdes" if pierde else "ganas",
+        ganancia=ganancia,
     )
 
 

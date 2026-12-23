@@ -3081,6 +3081,13 @@ tr.recomendada > td {
   list-style: none;
 }
 
+/* Cuatro tarjetas van en un renglón o de dos en dos, nunca tres y una suelta. */
+@media (min-width: 640px) and (max-width: 1379px) {
+  .secciones:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Título, resumen y valores quedan a la misma altura en todo el renglón. */
 .seccion {
   position: relative;
@@ -3123,12 +3130,17 @@ tr.recomendada > td {
 
 .seccion dl {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   align-content: start;
-  gap: 0.25rem 1rem;
+  gap: 0.25rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--border);
   font-size: 0.8438rem;
+}
+
+.seccion dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
 .seccion dt {

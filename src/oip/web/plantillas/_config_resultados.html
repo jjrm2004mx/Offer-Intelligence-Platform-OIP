@@ -23,7 +23,7 @@
 <div class="seccion-titulo"><span class="prenda">{{ icono(x.s.icono) }}</span><h3><a href="/configuracion/{{ x.s.slug }}">{{ x.s.titulo }}</a></h3></div>
 <p class="body-sm">{{ x.s.resumen }}</p>
 <dl>
-{% for rotulo, valor in x.valores %}<dt>{{ rotulo }}</dt><dd>{{ valor }}</dd>
+{% for rotulo, valor in x.valores %}<div><dt>{{ rotulo }}</dt><dd>{{ valor }}</dd></div>
 {% endfor %}
 </dl>
 </li>

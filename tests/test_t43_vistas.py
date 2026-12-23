@@ -495,7 +495,7 @@ def test_un_rechazo_de_validacion_solo_muestra_motivo_carga_y_renglon(hacer):
     )
     texto = hacer(Doble([], [rechazo])).get(f"/evaluaciones/{ID_A}").text
     assert "Precio inválido" in texto and "no es un número" in texto and "<dd>7</dd>" in texto
-    assert "Eje 2 · los canales" not in texto and "Eje 1 · el precio" not in texto
+    assert "Los dos canales" not in texto and "¿Es buen precio?" not in texto
 
 
 def test_el_detalle_enlaza_la_historia_y_la_entrada(hacer):

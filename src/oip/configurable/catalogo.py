@@ -447,9 +447,9 @@ def _compra(c: Configuracion) -> Seccion:
             ),
         ),
         (
-            ("Comprar ya", "levels.thresholds.COMPRAR_YA.min_real_discount_pct"),
+            ("Descuento para Comprar ya", "levels.thresholds.COMPRAR_YA.min_real_discount_pct"),
             ("Ganancia para Comprar ya", "levels.thresholds.COMPRAR_YA.min_adjusted_margin_pct"),
-            ("Mínimo por unidad", "levels.min_per_unit.amount"),
+            ("Ganancia mínima por pieza", "levels.min_per_unit.amount"),
         ),
     )
 
@@ -879,12 +879,15 @@ def _categorias(c: Configuracion) -> Seccion:
             for k in c.categories
         ),
     )
-    primera = next(iter(c.categories))
-    destacados = [
-        (f"Comisión en {textos.etiqueta(k).lower()}", f"categories.{k.value}.commission.rate_pct")
-        for k, v in c.categories.items()
-        if isinstance(v.commission, ComisionFija)
-    ][:2]
+    primera, suya = next(iter(c.categories.items()))
+    en_ella = f"en {textos.etiqueta(primera).lower()}"
+    ruta = f"categories.{primera.value}"
+    destacados = []
+    if isinstance(suya.commission, ComisionFija):
+        destacados.append((f"Comisión {en_ella}", f"{ruta}.commission.rate_pct"))
+    if isinstance(suya.return_rate, TasaPropia):
+        destacados.append((f"Devoluciones {en_ella}", f"{ruta}.return_rate.rate_pct"))
+    destacados.append(("Pierdes en cada devolución", f"{ruta}.return_loss_pct"))
     return Seccion(
         "categorias",
         "Por categoría",
@@ -910,13 +913,7 @@ def _categorias(c: Configuracion) -> Seccion:
                 "RN-004, RN-015, RN-017",
             ),
         ),
-        (
-            *destacados,
-            (
-                f"Se pierde en {textos.etiqueta(primera).lower()}",
-                f"categories.{primera.value}.return_loss_pct",
-            ),
-        ),
+        tuple(destacados),
     )
 
 
@@ -1127,9 +1124,9 @@ def _amazon(c: Configuracion) -> Seccion:
             ),
         ),
         (
-            ("Pago, cuenta nueva", "amazon.payment_days.new"),
-            ("Hasta", "amazon.demand.max_new_sellers"),
-            ("Primera compra", "amazon.first_purchase_cap.units"),
+            ("Amazon te paga en", f"amazon.payment_days.{c.general.amazon_account.value}"),
+            ("Primera compra, hasta", "amazon.first_purchase_cap.units"),
+            ("En los mejores casos", "amazon.first_purchase_cap.boosted_units"),
         ),
     )
 
@@ -1326,7 +1323,7 @@ def _venta_local(c: Configuracion) -> Seccion:
         "evaluacion",
         tuple(grupos),
         (
-            ("Vender al", "local_sale.market_today_pct"),
+            ("Vendes al, del precio de hoy", "local_sale.market_today_pct"),
             ("Lo que vale tu hora", "local_sale.transport.hour_value"),
             ("Costo por kilómetro", "local_sale.transport.cost_per_km"),
         ),
@@ -1589,7 +1586,7 @@ def _tiendas(c: Configuracion) -> Seccion:
         tuple(grupos),
         (
             ("Con su distancia", "stores"),
-            ("Mirar las últimas", "records.store_history.last_n"),
+            ("Visitas que cuentan", "records.store_history.last_n"),
             ("Bajar la confianza con", "records.store_history.failures_to_downgrade"),
         ),
     )
