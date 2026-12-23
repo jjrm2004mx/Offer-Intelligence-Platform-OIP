@@ -1,73 +1,74 @@
-{# La gráfica de precio (CMP-39): el modelo sale de oip.web.grafica; aquí solo se pinta. Los
-   colores y trazos van en oip.css por clase (.grafica .serie-N, .referencia, .liquidacion). #}
+{# La gráfica de precio (CMP-39, DEC-360): el modelo sale de oip.web.grafica; aquí solo se pinta.
+   Los colores y trazos van en oip.css por clase. El trazo se estira con el ancho; los textos y los
+   puntos, no. #}
+{% from "_macros.html" import icono %}
 {% if not grafica %}
-<p class="vacio">Sin precios en este rango</p>
+<div class="vacio vacio-chico">{{ icono("grafica") }}<p>Sin precios en este rango</p></div>
 {% else %}
+{% set alto = grafica.alto %}
 <figure class="grafica-marco">
-<svg viewBox="{{ grafica.viewbox }}" role="img" aria-labelledby="g-titulo g-desc" class="grafica">
+<div class="grafica">
+<svg class="grafica-y" height="{{ alto }}" aria-hidden="true" focusable="false">
+{% for m in grafica.marcas_y %}<text class="eje" x="100%" dx="-10" y="{{ m.y + 4 }}">{{ m.texto }}</text>{% endfor %}
+</svg>
+<svg class="grafica-trazo" height="{{ alto }}" role="group" aria-labelledby="g-titulo g-desc">
 <title id="g-titulo">{{ grafica.titulo }}</title>
 <desc id="g-desc">{{ grafica.descripcion }}</desc>
-<g class="ejes" aria-hidden="true">
-<line class="eje" x1="{{ grafica.izquierda }}" y1="{{ grafica.abajo }}" x2="{{ grafica.derecha }}" y2="{{ grafica.abajo }}"></line>
-<line class="eje" x1="{{ grafica.izquierda }}" y1="{{ grafica.arriba }}" x2="{{ grafica.izquierda }}" y2="{{ grafica.abajo }}"></line>
-{% for m in grafica.marcas_y %}
-<text class="marca-y" x="{{ grafica.izquierda - 6 }}" y="{{ m.texto_en }}">{{ m.texto }}</text>
-{% endfor %}
-{% for m in grafica.marcas_x %}
-<text class="marca-x{% if loop.last %} marca-x-fin{% endif %}" x="{{ m.posicion }}" y="{{ grafica.abajo + 20 }}">{{ m.texto }}</text>
-{% endfor %}
-</g>
+{% for m in grafica.marcas_y %}<line class="rejilla-y" x1="0" x2="100%" y1="{{ m.y }}" y2="{{ m.y }}"/>{% endfor %}
 {% for r in grafica.referencias %}
-<g class="referencia">
-<title>{{ r.nombre }}: {{ r.monto }}</title>
-<line x1="{{ grafica.izquierda }}" y1="{{ r.y }}" x2="{{ grafica.derecha }}" y2="{{ r.y }}"></line>
-<text x="{{ grafica.derecha + 6 }}" y="{{ r.texto_y }}">{{ r.corto }} {{ r.monto }}</text>
-</g>
+<g class="referencia"><line x1="0" x2="100%" y1="{{ r.y }}" y2="{{ r.y }}"/></g>
 {% endfor %}
+<svg viewBox="0 0 {{ grafica.largo }} {{ alto }}" preserveAspectRatio="none" width="100%" height="{{ alto }}" aria-hidden="true">
+{% for s in grafica.series %}<path class="tramo {{ s.clase }}" d="{{ s.trazo }}"/>{% endfor %}
+</svg>
 {% for s in grafica.series %}
-<g class="serie {{ s.clase }}">
-<title>{{ s.etiqueta }}</title>
-<polyline points="{{ s.polilinea }}"></polyline>
+<g class="serie {{ s.clase }}{% if s.densa %} es-densa{% endif %}">
 {% for p in s.puntos %}
-{% if p.liquidacion %}
-<rect class="liquidacion" x="{{ p.x - 4 }}" y="{{ p.y - 4 }}" width="8" height="8"><title>{{ s.etiqueta }}: {{ p.texto }}</title></rect>
-{% else %}
-<circle class="punto" cx="{{ p.x }}" cy="{{ p.y }}" r="3"><title>{{ s.etiqueta }}: {{ p.texto }}</title></circle>
-{% endif %}
+<svg class="punto{% if loop.last %} es-ultimo{% endif %}" x="{{ p.lugar }}" y="{{ p.y }}"{% if not s.densa or loop.last %} tabindex="0"{% endif %} role="img" aria-label="{{ s.etiqueta }}: {{ p.texto }}">
+<circle class="toque" r="14"/>
+{% if p.liquidacion %}<rect class="marca-punto liquidacion" x="-5" y="-5" width="10" height="10" rx="2"/>{% else %}<circle class="marca-punto" r="4.5"/>{% endif %}
+{% set izquierda = p.x > grafica.largo // 2 %}
+<g class="globo"><rect x="{{ -p.largo_del_globo - 10 if izquierda else 10 }}" y="{{ 8 if p.y < 40 else -34 }}" width="{{ p.largo_del_globo }}" height="26" rx="6"/><text x="{{ -p.largo_del_globo - 1 if izquierda else 19 }}" y="{{ 25 if p.y < 40 else -17 }}">{{ p.texto }}</text></g>
+</svg>
 {% endfor %}
-<text class="etiqueta-serie" x="{{ s.etiqueta_x }}" y="{{ s.etiqueta_y }}">{{ s.etiqueta }}</text>
 </g>
 {% endfor %}
 </svg>
-<figcaption class="data-xs">Cuadro hueco: precio en liquidación. Líneas punteadas: referencias de la última evaluación.</figcaption>
+<svg class="grafica-nombres" height="{{ alto }}" aria-hidden="true" focusable="false">
+{% for s in grafica.series %}<g class="{{ s.clase }}"><circle class="marca-punto" cx="16" cy="{{ s.etiqueta_y }}" r="4.5"/><text class="etiqueta-serie" x="28" y="{{ s.etiqueta_y + 4 }}"><tspan class="cifra">{{ s.ultimo }}</tspan> {{ s.etiqueta }}</text></g>{% endfor %}
+{% for r in grafica.referencias %}<g class="referencia"><line x1="10" x2="22" y1="{{ r.texto_y }}" y2="{{ r.texto_y }}"/><text class="etiqueta-referencia" x="28" y="{{ r.texto_y + 4 }}"><tspan class="cifra">{{ r.monto }}</tspan> {{ r.corto }}</text></g>{% endfor %}
+</svg>
+<svg class="grafica-x" height="24" aria-hidden="true" focusable="false">
+{% for m in grafica.marcas_x %}<text class="eje ancla-{{ m.ancla }}{% if not m.principal %} solo-ancho{% endif %}" x="{{ m.lugar }}" y="16">{{ m.texto }}</text>{% endfor %}
+</svg>
+</div>
+<ul class="leyenda-grafica">
+{% for s in grafica.series %}
+<li class="{{ s.clase }}"><svg aria-hidden="true" focusable="false"><line x1="1" x2="23" y1="4" y2="4"/></svg>{{ s.etiqueta }}</li>
+{% endfor %}
+{% for r in grafica.referencias %}
+<li class="es-referencia"><svg aria-hidden="true" focusable="false"><line x1="1" x2="23" y1="4" y2="4"/></svg>{{ r.nombre }} <span class="num">{{ r.monto }}</span></li>
+{% endfor %}
+</ul>
+{% if grafica.series | map(attribute="puntos") | map("selectattr", "liquidacion") | map("list") | select | list %}
+<figcaption class="data-xs">El cuadro marca un precio en liquidación. Las líneas punteadas son las referencias de la última evaluación.</figcaption>
+{% elif grafica.referencias %}
+<figcaption class="data-xs">Las líneas punteadas son las referencias de la última evaluación.</figcaption>
+{% endif %}
 </figure>
 <details class="valores">
 <summary>Ver los valores</summary>
-<div class="tabla">
+<div class="tabla tabla-fija">
 <table id="tabla-valores-grafica">
-<thead>
-<tr>
-<th scope="col" class="th">Publicación</th>
-<th scope="col" class="th">Fecha</th>
-<th scope="col" class="th">Precio</th>
-</tr>
-</thead>
+<thead><tr><th scope="col" class="th">Publicación</th><th scope="col" class="th">Fecha</th><th scope="col" class="th num">Precio</th></tr></thead>
 <tbody>
 {% for s in grafica.series %}
-{% for p in s.puntos %}
-<tr>
-<td data-encabezado="Publicación">{{ s.etiqueta }}</td>
-<td data-encabezado="Fecha">{{ p.fecha }}</td>
-<td data-encabezado="Precio" class="num">{{ p.precio }}{% if p.liquidacion %} (liquidación){% endif %}</td>
-</tr>
+{% for p in s.puntos | reverse %}
+<tr><td data-encabezado="Publicación">{{ s.etiqueta }}</td><td data-encabezado="Fecha">{{ p.fecha }}</td><td data-encabezado="Precio" class="num">{{ p.precio }}{% if p.liquidacion %} (liquidación){% endif %}</td></tr>
 {% endfor %}
 {% endfor %}
 {% for r in grafica.referencias %}
-<tr>
-<td data-encabezado="Publicación">{{ r.nombre }} (última evaluación)</td>
-<td data-encabezado="Fecha">{{ ausente }}</td>
-<td data-encabezado="Precio" class="num">{{ r.monto }}</td>
-</tr>
+<tr><td data-encabezado="Publicación">{{ r.nombre }} (última evaluación)</td><td data-encabezado="Fecha">{{ ausente }}</td><td data-encabezado="Precio" class="num">{{ r.monto }}</td></tr>
 {% endfor %}
 </tbody>
 </table>

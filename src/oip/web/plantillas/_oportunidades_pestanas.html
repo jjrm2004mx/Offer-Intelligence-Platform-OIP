@@ -1,0 +1,9 @@
+{% from "_macros.html" import pestanas_de %}
+<div class="barra-resultados" id="pestanas"{% if fragmento %} hx-swap-oob="true"{% endif %}>
+{{ pestanas_de(pestanas, "Nivel") }}
+<div class="vistas" role="group" aria-label="Vista">
+{% for v in vistas %}
+<a href="{{ v.href }}"{% if v.activa %} aria-current="page"{% endif %}>{{ v.texto }}</a>
+{% endfor %}
+</div>
+</div>

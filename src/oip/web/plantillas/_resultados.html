@@ -1,21 +1,55 @@
-<div class="barra-resultados">
-<div class="barra-izquierda">
-<div class="vistas" role="group" aria-label="Vista">
-{% for v in vistas %}
-<a href="{{ v.href }}"{% if v.activa %} aria-current="page"{% endif %}>{{ v.texto }}</a>
-{% endfor %}
-</div>
-<div class="pestanas" role="group" aria-label="Pestañas">
-{% for p in pestanas %}
-<a href="{{ p.href }}"{% if p.activa %} aria-current="page"{% endif %}>{{ p.texto }}</a>
-{% endfor %}
-</div>
-</div>
-<a class="boton boton-contorno" href="{{ exportar }}">Exportar CSV</a>
-</div>
+{% from "_macros.html" import elegidos as pinta_elegidos, hace, icono, insignia, oportunidad, valor %}
+{% if fragmento %}
+{% include "_acciones.html" %}
+{% include "_oportunidades_pestanas.html" %}
+{% endif %}
+{{ pinta_elegidos(elegidos, limpiar) }}
 {% with tabla = principal, id_tabla = "tabla-evaluaciones" %}
 {% include "_tabla_oportunidades.html" %}
 {% endwith %}
+{% if por_que_no %}
+{% include "_por_que_no.html" %}
+{% endif %}
+{% if no_entregados %}
+<section class="bloque" aria-labelledby="aviso-no-entregado" data-bloque="aviso-no-entregado">
+<h2 id="aviso-no-entregado">Avisos que no llegaron</h2>
+<div class="tabla">
+<table id="tabla-aviso-no-entregado">
+<thead><tr><th scope="col" class="th">Ofertas</th><th scope="col" class="th">Aviso</th><th scope="col" class="th num">Intentos</th><th scope="col" class="th">No entregado</th></tr></thead>
+<tbody>
+{% for a in no_entregados %}
+<tr>
+<td data-encabezado="Ofertas">{% for o in a.oportunidades %}{{ oportunidad(o) }}{% else %}{{ valor(none) }}{% endfor %}</td>
+<td data-encabezado="Aviso"><div class="insignias"><span class="ins ins-peligro">Aviso no entregado</span>{{ insignia(a.clase) }}</div></td>
+<td data-encabezado="Intentos" class="num">{{ a.intentos }}</td>
+<td data-encabezado="No entregado">{{ a.no_entregado.texto }}<span class="bajo">{{ hace(a.no_entregado) }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% endif %}
+{% if en_espera %}
+<section class="bloque" aria-labelledby="en-espera" data-bloque="en-espera">
+<div class="bloque-titulo"><h2 id="en-espera">En espera de juntar un viaje<span class="cuenta">{{ en_espera | length }}</span></h2><a href="/viajes">Ver {{ titulos["viajes"] | lower }}{{ icono("derecha", "icono-chico") }}</a></div>
+<div class="tabla">
+<table id="tabla-en-espera">
+<thead><tr><th scope="col" class="th">Oferta</th><th scope="col" class="th">Tienda</th><th scope="col" class="th">Confianza</th><th scope="col" class="th">Espera hasta</th></tr></thead>
+<tbody>
+{% for e in en_espera %}
+<tr class="abre">
+<td data-encabezado="Oferta">{{ oportunidad(e.oportunidad) }}</td>
+<td data-encabezado="Tienda">{{ e.tienda }}</td>
+<td data-encabezado="Confianza"><div class="insignias">{{ insignia(e.confianza) }}{% if e.sin_confirmar %}<span class="ins ins-aviso">{{ no_se_pudo_confirmar }}</span>{% endif %}</div></td>
+<td data-encabezado="Espera hasta">{{ e.espera_hasta.texto }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% endif %}
 {% if ya_no %}
 <section class="bloque" aria-labelledby="ya-no-recomendadas">
 <h2 id="ya-no-recomendadas">Ya no recomendadas</h2>
@@ -24,53 +58,8 @@
 {% endwith %}
 </section>
 {% elif mostrar_ya_no %}
-<section class="tarjeta bloque-vacio" aria-labelledby="ya-no-recomendadas">
-<div>
-<h2 class="eyebrow" id="ya-no-recomendadas">Ya no recomendadas</h2>
-<p class="body-sm">Ninguna por ahora. Es normal: aquí aparecen las que perdieron su nivel.</p>
-</div>
-<span class="ins nivel-4">0</span>
-</section>
-{% endif %}
-{% from "_macros.html" import insignia, oportunidad %}
-{% if en_espera %}
-<section class="bloque" aria-labelledby="en-espera" data-bloque="en-espera">
-<h2 id="en-espera">En espera</h2>
-<div class="tabla">
-<table id="tabla-en-espera">
-<thead><tr><th scope="col" class="th">Oportunidad</th><th scope="col" class="th">Tienda</th><th scope="col" class="th">Confianza</th><th scope="col" class="th">Espera hasta</th></tr></thead>
-<tbody>
-{% for e in en_espera %}
-<tr>
-<td data-encabezado="Oportunidad">{{ oportunidad(e.oportunidad) }}</td>
-<td data-encabezado="Tienda">{{ e.tienda }}</td>
-<td data-encabezado="Confianza">{{ insignia(e.confianza) }}{% if e.sin_confirmar %} <span class="ins ins-aviso">{{ no_se_pudo_confirmar }}</span>{% endif %}</td>
-<td data-encabezado="Espera hasta">{{ e.espera_hasta.texto }} <span class="data-xs relativo" title="{{ e.espera_hasta.texto }}">{{ e.espera_hasta.relativo }}</span></td>
-</tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
-<p class="data-xs"><a href="/viajes">Ver {{ titulos["viajes"] }}</a></p>
-</section>
-{% endif %}
-{% if no_entregados %}
-<section class="bloque" aria-labelledby="aviso-no-entregado" data-bloque="aviso-no-entregado">
-<h2 id="aviso-no-entregado">Aviso no entregado</h2>
-<div class="tabla">
-<table id="tabla-aviso-no-entregado">
-<thead><tr><th scope="col" class="th">Aviso</th><th scope="col" class="th">Oportunidades</th><th scope="col" class="th">Intentos</th><th scope="col" class="th">No entregado</th></tr></thead>
-<tbody>
-{% for a in no_entregados %}
-<tr>
-<td data-encabezado="Aviso">{{ insignia(a.clase) }} <span class="ins ins-peligro">Aviso no entregado</span></td>
-<td data-encabezado="Oportunidades">{% for o in a.oportunidades %}<div>{{ oportunidad(o) }}</div>{% else %}<span class="ausente">{{ ausente }}</span>{% endfor %}</td>
-<td data-encabezado="Intentos" class="num">{{ a.intentos }}</td>
-<td data-encabezado="No entregado">{{ a.no_entregado.texto }} <span class="data-xs relativo" title="{{ a.no_entregado.texto }}">{{ a.no_entregado.relativo }}</span></td>
-</tr>
-{% endfor %}
-</tbody>
-</table>
-</div>
+<section class="bloque" aria-labelledby="ya-no-recomendadas">
+<h2 id="ya-no-recomendadas">Ya no recomendadas</h2>
+<div class="vacio vacio-chico">{{ icono("bien") }}<p>Ninguna por ahora. Aquí salen las que perdieron su nivel desde que se recomendaron.</p></div>
 </section>
 {% endif %}

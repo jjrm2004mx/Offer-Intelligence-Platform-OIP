@@ -1,15 +1,19 @@
-"""Pantallas Solicitudes y detalle de una búsqueda (T74; d-busqueda-articulo design.md §2 CMP-79).
+"""Pantallas Solicitudes y detalle de una búsqueda (T74, DEC-360; d-busqueda-articulo design.md
+§2 CMP-79).
 
-La lista da cada búsqueda de un cliente (número, alias, fecha, estado, recomendada y total) con
-filtros por fecha y estado; el detalle, las opciones disponibles (la primera es la recomendada),
-la opción de juntar piezas si hay, las otras opciones con su motivo, cada comercio sin opciones
-con su texto, el ahorro, el impuesto y los costos aparte de "Jesús compra y entrega". Nada se
-calcula aquí: las cifras vienen guardadas por el servicio de búsqueda (T73) y ya formateadas
-(guía §11). El alias del cliente solo se ve en estas pantallas (design.md §9).
+La lista da cada búsqueda de un cliente (artículo, número, alias, estado, recomendada, total y
+fecha) con pestañas por estado y filtro de fechas; el detalle, la recomendada en grande y luego
+todas las disponibles, la opción de juntar piezas si hay, las otras opciones con su motivo, cada
+comercio sin opciones con su texto, el ahorro, el impuesto y los costos aparte de "Jesús compra y
+entrega". Mientras la búsqueda sigue abierta, el detalle se vuelve a pedir solo. Nada se calcula
+aquí: las cifras vienen guardadas por el servicio de búsqueda (T73) y ya formateadas (guía §11).
+El alias del cliente solo se ve en estas pantallas (design.md §9).
 """
 
 from __future__ import annotations
 
+import dataclasses
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,18 +21,18 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from oip.lectura import textos
-from oip.lectura.columnas import COLUMNAS_SOLICITUDES
 from oip.lectura.filtros import ESTADOS_BUSQUEDA
+from oip.lectura.modelos import FilaSolicitud
 from oip.web.api import _P_SOLICITUD, _P_SOLICITUDES, _entero, _existe, filtro_solicitudes
 from oip.web.vistas._comun import (
     _consultas,
+    _elegidos,
     _es_fragmento,
     _fecha_de_formulario,
     _Formulario,
-    _grupo_de_chips,
     _pantalla,
     _responder,
-    _tabla,
+    _titulos_de,
     _url,
     enlace_seguro,
 )
@@ -40,15 +44,54 @@ _RUTA_API = "/api/v1/solicitudes"
 _P_PANTALLA = _P_SOLICITUDES - {"formato"}
 _VACIO_CON_FILTROS = "Sin búsquedas con estos filtros"
 _ESTADOS = tuple(
-    (e, textos.ESTADO_BUSQUEDA[e])
-    for e in ("BUSCANDO", "PARCIAL", "LISTA")
+    (e, texto)
+    for e, texto in (("LISTA", "Listas"), ("PARCIAL", "Parciales"), ("BUSCANDO", "Buscando"))
     if e in ESTADOS_BUSQUEDA
+)
+# Una búsqueda en estos estados todavía puede cambiar: su detalle se actualiza solo.
+_ABIERTAS = frozenset({"BUSCANDO", "PARCIAL"})
+_COLUMNAS = (
+    ("articulos", "Artículo", False),
+    ("alias", "Cliente", False),
+    ("estado", "Estado", False),
+    ("recomendada", "Recomendada", False),
+    ("total", "Total", True),
+    ("fecha", "Pedida", False),
 )
 
 
 def _iso(instante: datetime) -> str:
     """El ``al`` de la página en ISO UTC: el CSV exporta lo mismo que se ve."""
     return instante.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _pestanas(
+    todas: tuple[FilaSolicitud, ...],
+    elegidos: frozenset[str],
+    pares: dict[str, list[str]],
+    extra: dict[str, str],
+) -> list[dict[str, Any]]:
+    """Todas y cada estado, con su cuenta en las fechas elegidas."""
+    cuentas = Counter(f.estado.codigo for f in todas)
+    base = {k: v for k, v in pares.items() if k != "estado"}
+    return [
+        {
+            "texto": "Todas",
+            "href": _url(_RUTA, base, **extra),
+            "activa": not elegidos,
+            "cuenta": len(todas),
+        },
+        *(
+            {
+                "texto": texto,
+                "href": _url(_RUTA, {**base, "estado": [codigo]}, **extra),
+                "activa": elegidos == {codigo},
+                "cuenta": cuentas[codigo],
+            }
+            for codigo, texto in _ESTADOS
+            if cuentas[codigo] or codigo in elegidos
+        ),
+    ]
 
 
 @router.get(_RUTA, include_in_schema=False)
@@ -70,24 +113,23 @@ def solicitudes(solicitud: Request) -> Response:
     al_pedido = p.uno("al")
     extra = {"al": al_pedido} if al_pedido is not None else {}
 
-    filas = _consultas(solicitud).solicitudes(filtro, al)
-    hay_filtros = bool(pares)
-    tabla = _tabla(
-        COLUMNAS_SOLICITUDES,
-        filas,
-        None,
-        _VACIO_CON_FILTROS if hay_filtros else textos.SIN_SOLICITUDES,
-        columna_de_orden={},
-        numericas=frozenset({"numero", "total"}),
-        enlace=lambda fila: f"{_RUTA}/{fila.numero}",
-        columna_enlace="numero",
-    )
+    # Una sola lectura: las del rango de fechas; el estado se cuenta y se filtra aquí.
+    todas = _consultas(solicitud).solicitudes(dataclasses.replace(filtro, estados=frozenset()), al)
+    filas = [f for f in todas if not filtro.estados or f.estado.codigo in filtro.estados]
     contexto: dict[str, Any] = {
-        "tabla": tabla,
-        "cuantas": len(filas),
+        "fragmento": _es_fragmento(solicitud),
+        "filas": filas,
+        "titulos_de_tabla": _titulos_de(_COLUMNAS, None),
+        "pestanas": _pestanas(todas, filtro.estados, pares, extra),
+        "elegidos": _elegidos(
+            _RUTA, pares, [], (("desde", "Desde {}"), ("hasta", "Hasta {}")), **extra
+        ),
+        "limpiar": _url(_RUTA, {}, **extra) if extra else _RUTA,
+        "sin_solicitudes": _VACIO_CON_FILTROS if pares else textos.SIN_SOLICITUDES,
+        "hay_filtros": bool(pares),
         "exportar": _url(_RUTA_API, pares, al=_iso(al), formato="csv"),
     }
-    if _es_fragmento(solicitud):
+    if contexto["fragmento"]:
         respuesta = _responder(solicitud, "_solicitudes_resultados.html", **contexto)
     else:
         respuesta = _responder(
@@ -95,11 +137,9 @@ def solicitudes(solicitud: Request) -> Response:
             "solicitudes.html",
             activa="solicitudes",
             al=al_pedido or "",
-            activos=len(filtro.estados) + sum(1 for n in ("desde", "hasta") if n in pares),
-            estados=_grupo_de_chips("estado", "Estado", _ESTADOS, filtro.estados),
+            estados=sorted(filtro.estados),
             desde=_fecha_de_formulario(pares, "desde"),
             hasta=_fecha_de_formulario(pares, "hasta"),
-            limpiar=_url(_RUTA, {}, **extra) if extra else _RUTA,
             **contexto,
         )
     respuesta.headers["Vary"] = "HX-Request, HX-History-Restore-Request"
@@ -120,5 +160,7 @@ def solicitud_detalle(solicitud: Request, numero_texto: str) -> Response:
         activa="solicitudes",
         d=detalle,
         enlace=enlace_seguro,
+        # Con ``al`` fijo la respuesta sería siempre la misma: solo se actualiza la vigente.
+        se_actualiza=detalle.estado.codigo in _ABIERTAS and al_pedido is None,
         exportar=_url(f"{_RUTA_API}/{detalle.numero}", consulta),
     )

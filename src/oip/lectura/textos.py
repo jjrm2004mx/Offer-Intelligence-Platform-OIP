@@ -1,9 +1,10 @@
 """El único archivo de textos de la parte C (CMP-29; guía de estilo §11; DEC-199).
 
 Etiqueta en español de cada código de ``oip.catalogos`` y de cada comercio, "qué significa"
-de cada motivo de rechazo, "qué la resolvería" de cada motivo de revisión manual y los
-textos de pantalla. Un código desconocido se devuelve tal cual: una pantalla nunca falla
-por una etiqueta que falta. No contiene lógica de negocio.
+de cada motivo de rechazo, "por qué no conviene" de cada motivo de una evaluación, "qué la
+resolvería" de cada motivo de revisión manual y los textos de pantalla. Un código desconocido se
+devuelve tal cual: una pantalla nunca falla por una etiqueta que falta. No contiene lógica de
+negocio.
 """
 
 from enum import StrEnum
@@ -55,6 +56,8 @@ __all__ = [
     "comercio",
     "en_una_frase",
     "etiqueta",
+    "fuente_de_precio",
+    "por_que_no",
     "que_la_resolveria",
     "que_significa",
 ]
@@ -264,9 +267,35 @@ _QUE_SIGNIFICA = {
     MotivoRechazo.CIUDAD_NO_CONFIGURADA.value: "La ciudad no está dada de alta",
 }
 
+# Por qué no conviene una oferta con ese motivo, dicho para decidir (DEC-360 punto 12). Sirve
+# igual para una que para varias.
+_POR_QUE_NO = {
+    Motivo.EVITAR.value: "Está en tu lista de productos que no se compran nunca",
+    Motivo.MERCADO_YA_BARATO.value: "Su descuento real es muy bajo: ya se vende casi a ese precio",
+    Motivo.SIN_CANAL_DISPONIBLE.value: (
+        "Falta su precio de venta en Amazon o local, o ese canal no lo admite"
+    ),
+    Motivo.MARGEN_NEGATIVO.value: (
+        "Se perdería dinero: comprarlo y venderlo cuesta más de lo que te pagarían"
+    ),
+    Motivo.SOLO_REFERENCIA.value: "Su descuento real alcanza para comparar, no para comprar",
+    Motivo.SIN_HISTORIAL_SUFICIENTE.value: (
+        "Faltan lecturas de su precio para saber si el descuento es real"
+    ),
+    Motivo.SIN_REFERENCIA_DE_USADOS.value: "Falta un precio de usados con qué compararlo",
+    Motivo.COINCIDENCIA_NO_CONFIRMADA.value: (
+        "No es seguro que sea ese producto: falta su código, o su marca y modelo"
+    ),
+    Motivo.VENDEDOR_EXTERNO.value: "Lo vende un tercero, no el comercio",
+    Motivo.PARTICULAR.value: "Lo vende un particular: hay que verlo en persona",
+    Motivo.RIESGO_DE_PROCEDENCIA.value: "Es de lo que más se roba o se falsifica",
+    Motivo.DEMANDA_DESCONOCIDA.value: "No se sabe qué tan rápido se vende en Amazon",
+    Resultado.SIN_NIVEL.value: "No llega al mínimo de ningún nivel",
+}
+
 # "Qué la resolvería" de cada motivo de revisión manual (mapa de pantallas §5).
 _QUE_LA_RESOLVERIA = {
-    Motivo.SIN_HISTORIAL_SUFICIENTE.value: "Más observaciones del producto (parte A)",
+    Motivo.SIN_HISTORIAL_SUFICIENTE.value: "Más días de precios: llegan solos con el seguimiento",
     Motivo.SIN_REFERENCIA_DE_USADOS.value: "Capturar comparables locales por archivo",
     Motivo.COINCIDENCIA_NO_CONFIRMADA.value: "Confirmar el código de barras o el modelo y la marca",
     Motivo.VENDEDOR_EXTERNO.value: "Revisar al vendedor",
@@ -275,10 +304,13 @@ _QUE_LA_RESOLVERIA = {
     Motivo.DEMANDA_DESCONOCIDA.value: "Ficha de Amazon con ranking, o demanda local capturada",
 }
 
+_FUENTES_DE_PRECIO = {"historial_propio": "Historial propio"}
+
 # --- Textos de pantalla ------------------------------------------------------------------
 
 TITULOS = MappingProxyType(
     {
+        "inicio": "Inicio",
         "oportunidades": "Oportunidades",
         "articulos": "Artículos",
         "revision_manual": "Revisión manual",
@@ -288,6 +320,7 @@ TITULOS = MappingProxyType(
         "tiendas": "Tiendas",
         "descubiertos": "Descubiertos",
         "solicitudes": "Solicitudes",
+        "configuracion": "Configuración",
     }
 )
 
@@ -352,6 +385,12 @@ VENDEDOR = MappingProxyType(
         "desconocido": "Desconocido",
     }
 )
+#: Demanda local capturada (RN-017) y a qué se refiere una disponibilidad; en la ficha del
+#: artículo (DEC-360).
+DEMANDA_LOCAL = MappingProxyType({"high": "Alta", "medium": "Media", "low": "Baja"})
+ALCANCE = MappingProxyType(
+    {"store": "En esa tienda", "online": "En línea", "zip": "Para el código postal"}
+)
 EN_LINEA = "en línea"
 SIN_SOLICITUDES = "Sin búsquedas de clientes todavía"
 
@@ -372,19 +411,35 @@ ESTADO_VACIO_OPORTUNIDADES = "Sin oportunidades hoy"
 AVISO_MUESTRA = "DATOS DE MUESTRA: base oip_demo. No son ofertas reales."
 AVISO_DESARROLLO = "MODO DESARROLLO: datos de prueba."
 
-#: Plantilla de "En una frase" (mapa de pantallas §3); se llena con cifras ya formateadas.
+#: Plantilla de "En una frase" (mapa de pantallas §3); se llena con cifras ya formateadas. La
+#: ganancia es el margen ajustado: la misma cifra que la pantalla llama "Ganas por unidad"
+#: (DEC-360).
 EN_UNA_FRASE = (
     "Precio habitual {habitual} y hoy {hoy}: {descuento} abajo de verdad. "
-    "En {canal} a {venta} deja {margen} netos por unidad"
+    "En {canal} a {venta} {verbo} {ganancia} por unidad"
 )
 
 
 def en_una_frase(
-    *, habitual: str, hoy: str, descuento: str, canal: str, venta: str, margen: str
+    *,
+    habitual: str,
+    hoy: str,
+    descuento: str,
+    canal: str,
+    venta: str,
+    ganancia: str,
+    pierde: bool = False,
 ) -> str:
-    """Arma "En una frase" con textos ya formateados; no calcula nada."""
+    """Arma "En una frase" con textos ya formateados; no calcula nada. Con ``pierde``, ``ganancia``
+    es lo que se pierde, sin signo."""
     return EN_UNA_FRASE.format(
-        habitual=habitual, hoy=hoy, descuento=descuento, canal=canal, venta=venta, margen=margen
+        habitual=habitual,
+        hoy=hoy,
+        descuento=descuento,
+        canal=canal,
+        venta=venta,
+        verbo="pierdes" if pierde else "ganas",
+        ganancia=ganancia,
     )
 
 
@@ -416,6 +471,12 @@ def etiqueta(codigo: StrEnum | str) -> str:
     return texto
 
 
+def fuente_de_precio(codigo: str) -> str:
+    """De dónde sale el precio habitual (``historial_propio``); otra fuente se devuelve tal
+    cual."""
+    return _FUENTES_DE_PRECIO.get(codigo, codigo)
+
+
 def comercio(codigo: str) -> str:
     """Nombre del comercio por su código (``homedepot`` → ``Home Depot``); otro código se
     devuelve tal cual."""
@@ -434,6 +495,13 @@ def que_significa(motivo_rechazo: StrEnum | str) -> str:
     cual."""
     texto = _codigo(motivo_rechazo)
     return _QUE_SIGNIFICA.get(texto.partition(" (")[0], texto)
+
+
+def por_que_no(motivo: StrEnum | str) -> str:
+    """Por qué no conviene una oferta con ese motivo, o sin nivel, en una frase sin punto final;
+    un código sin texto se devuelve tal cual."""
+    texto = _codigo(motivo)
+    return _POR_QUE_NO.get(texto, texto)
 
 
 def que_la_resolveria(motivo: StrEnum | str) -> str:

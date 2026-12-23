@@ -186,6 +186,13 @@ class FiltroEvaluaciones:
         """El filtro por omisión de la pantalla Oportunidades."""
         return cls(vista="vigentes", resultados=frozenset({Resultado.NIVEL_ASIGNADO.value}))
 
+    @classmethod
+    def no_convienen(cls) -> "FiltroEvaluaciones":
+        """Las vigentes que ya se decidieron en contra (DEC-360). Lo que espera revisión manual
+        no entra: todavía puede convenir."""
+        en_contra = (Resultado.DESCARTADA, Resultado.SOLO_REFERENCIA, Resultado.SIN_NIVEL)
+        return cls(vista="vigentes", resultados=frozenset(r.value for r in en_contra))
+
     def validar_comercios(self, configuracion: ConfiguracionVersionada) -> None:
         _comercios_en("comercios", self.comercios, configuracion)
 

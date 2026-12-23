@@ -12,27 +12,29 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from oip.catalogos import Categoria
-from oip.lectura.columnas import COLUMNAS_ARTICULOS, iso_utc
+from oip.lectura import textos
+from oip.lectura.columnas import iso_utc
 from oip.lectura.filtros import CLAVES_ARTICULOS, ORDEN_ARTICULOS, FiltroArticulos, FiltroInvalido
+from oip.lectura.formato import Codigo
 from oip.lectura.modelos import (
     DetalleArticulo,
     IdentificadorLeido,
     PublicacionLeida,
     ReferenciasLeidas,
-    SerieDisponibilidad,
 )
 from oip.web.api import _P_ARTICULOS, _existe, _uuid
 from oip.web.busqueda import buscar, busquedas, marca_y_modelo, upc
-from oip.web.grafica import grafica_de_precios
+from oip.web.grafica import franjas_de_disponibilidad, grafica_de_precios
 from oip.web.vistas._comun import (
     _consultas,
     _de_enum,
+    _elegidos,
     _es_fragmento,
     _Formulario,
     _grupo_de_chips,
     _pantalla,
     _responder,
-    _tabla,
+    _titulos_de,
     _url,
     enlace_seguro,
 )
@@ -49,14 +51,30 @@ _ORDENES = (
     ("nombre", "Nombre"),
     ("-descuento", "Mejor descuento real"),
 )
-# "descuento" no tiene columna propia: no lleva ``aria-sort``.
-_COLUMNA_DE_ORDEN = {"visto": "visto", "nombre": "nombre"}
-_CLAVES_NUMERICAS = frozenset({"comercios", "precio_mas_bajo"})
+# Columnas de la pantalla (DEC-360), en grupos: el artículo lleva su título, su código de barras y
+# el atajo para buscarlo; lo más barato, su comercio. El CSV sigue con las de CTR-10.
+_COLUMNAS = (
+    ("nombre", "Artículo", False),
+    ("precio_mas_bajo", "Más barato", True),
+    ("comercios", "Comercios", True),
+    ("disponibilidad", "Disponibilidad", False),
+    ("ultima_evaluacion", "Última evaluación", False),
+    ("visto", "Visto", False),
+)
 _MULTIPLES = (("categoria", "categorias"), ("comercio", "comercios"))
 _CASILLAS = (
     ("con_oportunidad", "Con oportunidad abierta"),
     ("en_revision", "En revisión manual"),
 )
+# Las evaluaciones más recientes de la ficha van a la vista; las demás, en un plegable.
+_EVALUACIONES_A_LA_VISTA = 6
+# Cómo se lee en la ficha un código de la captura que no tiene etiqueta en el catálogo.
+_LEGIBLES = {
+    "vendedor": textos.VENDEDOR,
+    "condicion": textos.CONDICION,
+    "alcance": textos.ALCANCE,
+    "demanda": textos.DEMANDA_LOCAL,
+}
 _RANGOS = (7, 30, 60, 90)
 _RANGO_POR_OMISION = 60
 
@@ -94,38 +112,46 @@ def articulos(solicitud: Request) -> Response:
     consultas = _consultas(solicitud)
     pagina = consultas.articulos(filtro, orden, pedido, al_pedido)
     al = iso_utc(pagina.al)
-    siguiente = _url(_RUTA, pares, al=al, despues_de=pagina.siguiente) if pagina.siguiente else None
-    tabla = _tabla(
-        COLUMNAS_ARTICULOS,
-        pagina.filas,
-        orden,
-        _VACIO,
-        siguiente,
-        columna_de_orden=_COLUMNA_DE_ORDEN,
-        numericas=_CLAVES_NUMERICAS,
-        enlace=lambda fila: f"{_RUTA}/{fila.id}",
-        columna_enlace="nombre",
-        buscar=lambda fila: buscar(_gtin_de(fila.identificadores), fila.nombre),
-    )
+    comercios = [(c.codigo, c.texto) for c in consultas.comercios()]
+    grupos = [
+        _grupo_de_chips("categoria", "Categoría", _de_enum(Categoria), filtro.categorias),
+        _grupo_de_chips("comercio", "Comercio", comercios, filtro.comercios),
+    ]
     contexto: dict[str, Any] = {
-        "tabla": tabla,
-        "cuantas": len(pagina.filas),
+        "fragmento": _es_fragmento(solicitud),
+        "titulos_de_tabla": _titulos_de(_COLUMNAS, orden),
+        "filas": [
+            {
+                "f": fila,
+                "codigo": upc(_gtin_de(fila.identificadores)),
+                "buscar": buscar(_gtin_de(fila.identificadores), fila.nombre),
+            }
+            for fila in pagina.filas
+        ],
+        "vacio_texto": _VACIO,
+        "siguiente_href": _url(_RUTA, pares, al=al, despues_de=pagina.siguiente)
+        if pagina.siguiente
+        else None,
+        "elegidos": _elegidos(
+            _RUTA,
+            pares,
+            grupos,
+            (("q", "“{}”"), *_CASILLAS),
+            al=al,
+        ),
+        "limpiar": _RUTA,
         "exportar": _url(_RUTA_API, pares, al=al, formato="csv"),
     }
-    if _es_fragmento(solicitud):
+    if contexto["fragmento"]:
         respuesta = _responder(solicitud, "_articulos_resultados.html", **contexto)
     else:
-        comercios = [(c.codigo, c.texto) for c in consultas.comercios()]
         respuesta = _responder(
             solicitud,
             "articulos.html",
             activa="articulos",
             al=al,
             q=p.uno("q") or "",
-            grupos=[
-                _grupo_de_chips("categoria", "Categoría", _de_enum(Categoria), filtro.categorias),
-                _grupo_de_chips("comercio", "Comercio", comercios, filtro.comercios),
-            ],
+            grupos=grupos,
             casillas=[
                 {"parametro": nombre, "texto": texto, "marcada": p.uno(nombre) == "true"}
                 for nombre, texto in _CASILLAS
@@ -162,6 +188,13 @@ def _referencias(publicaciones: tuple[PublicacionLeida, ...]) -> ReferenciasLeid
     return reciente.referencias
 
 
+def _legible(clase: str, codigo: Codigo | None) -> str:
+    """El texto en español de un código de la captura; sin traducción, el código."""
+    if codigo is None:
+        return textos.AUSENTE
+    return _LEGIBLES[clase].get(codigo.codigo, codigo.texto)
+
+
 def _iso(instante: datetime) -> str:
     """Como ``iso_utc``, pero de un ``datetime``."""
     return instante.astimezone(UTC).isoformat().replace("+00:00", "Z")
@@ -169,17 +202,6 @@ def _iso(instante: datetime) -> str:
 
 def _etiqueta(comercio: Any, sucursal: str | None) -> str:
     return f"{comercio.texto} · {sucursal}" if sucursal else comercio.texto
-
-
-def _franjas(series: tuple[SerieDisponibilidad, ...]) -> list[dict[str, Any]]:
-    return [
-        {
-            "etiqueta": _etiqueta(s.comercio, s.sucursal),
-            "puntos": sorted(s.puntos, key=lambda d: d.observada.utc),
-        }
-        for s in series
-        if s.puntos
-    ]
 
 
 def _gtin_de(identificadores: tuple[IdentificadorLeido, ...]) -> str | None:
@@ -250,6 +272,14 @@ def articulo(solicitud: Request, id_texto: str) -> Response:
         for r in _RANGOS
     ]
     evaluaciones = sorted(modelo.evaluaciones, key=lambda e: e.evaluada.utc, reverse=True)
+    publicaciones = [
+        {
+            "p": pub,
+            "etiqueta": _etiqueta(pub.comercio, pub.sucursal),
+            "enlace": enlace_seguro(pub.enlace),
+        }
+        for pub in modelo.publicaciones
+    ]
     return _responder(
         solicitud,
         "articulo.html",
@@ -262,16 +292,16 @@ def articulo(solicitud: Request, id_texto: str) -> Response:
         comercio=comercio,
         comercios=_comercios_de(modelo),
         grafica=grafica,
-        publicaciones=[
-            {
-                "p": pub,
-                "etiqueta": _etiqueta(pub.comercio, pub.sucursal),
-                "enlace": enlace_seguro(pub.enlace),
-            }
-            for pub in modelo.publicaciones
-        ],
-        franjas=_franjas(disponibilidad),
+        referencias=_referencias(modelo.publicaciones),
+        publicaciones=publicaciones,
+        # La de menor precio entre las que se ven: elegirla no es calcular un monto.
+        mas_barata=min(publicaciones, key=lambda x: x["p"].precio.valor, default=None),
+        franjas=franjas_de_disponibilidad(
+            disponibilidad, desde.astimezone(local), hasta.astimezone(local)
+        ),
         amazon=sorted(amazon, key=lambda punto: punto.observada.utc, reverse=True),
         capturas=capturas,
-        evaluaciones=evaluaciones,
+        evaluaciones=evaluaciones[:_EVALUACIONES_A_LA_VISTA],
+        evaluaciones_anteriores=evaluaciones[_EVALUACIONES_A_LA_VISTA:],
+        legible=_legible,
     )

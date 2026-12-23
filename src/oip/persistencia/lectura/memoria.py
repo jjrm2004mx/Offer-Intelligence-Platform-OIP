@@ -58,8 +58,10 @@ from oip.lectura.modelos import (
     FilaRechazo,
     FilaRevision,
     FilaSolicitud,
+    Hoy,
     IdentificadorLeido,
     MsrpLeido,
+    NoConvienen,
     ObservacionUsadaLeida,
     Pagina,
     PublicacionLeida,
@@ -76,9 +78,17 @@ from oip.lectura.modelos import (
 )
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
+from oip.persistencia.adquisicion import tablas as tablas_a
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.avisos.memoria import RepositorioAvisosMemoria
 from oip.persistencia.lectura import _avisos, _descubiertos, _solicitudes
+from oip.persistencia.lectura._hoy import (
+    EN_CONTRA,
+    armar_hoy,
+    contar_motivos,
+    contar_niveles,
+    inicio_del_dia,
+)
 from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.repositorios import RegistroRechazo, RepositorioMemoria
 from oip.persistencia.vigente import vigentes_en_memoria
@@ -238,6 +248,11 @@ class ConsultasLecturaMemoria:
     def __repr__(self) -> str:
         return "ConsultasLecturaMemoria()"
 
+    def usar_configuracion(self, config: ConfiguracionVersionada) -> None:
+        """La configuración que sigue activa desde ahora (DEC-361): cada lectura toma la de ese
+        momento, sin reiniciar el servicio."""
+        self._config = config
+
     # --- Evaluaciones ---------------------------------------------------------------------
 
     def resumen(self, al: datetime) -> Resumen:
@@ -260,6 +275,65 @@ class ConsultasLecturaMemoria:
             evaluadas=len(evaluadas),
             abiertas=len(abiertas),
             ultimo_dato=None if ultimo is None else self._momento(ultimo, al),
+            por_nivel=contar_niveles(vista.por_id[id_]["alert_level"] for id_ in abiertas),
+        )
+
+    def no_convienen(self, al: datetime) -> NoConvienen:
+        al = _con_zona(al, "al")
+        vista = _Vista(self._repo, al)
+        en_contra = vigentes_en_memoria(
+            vista.evaluaciones, vista.observaciones, al, resultados=EN_CONTRA
+        )
+        filas = (vista.por_id[id_] for id_ in en_contra)
+        return contar_motivos((e["result"], e["reasons"], 1) for e in filas)
+
+    def hoy(self, al: datetime) -> Hoy:
+        al = _con_zona(al, "al")
+        cfg = self._config.contenido
+        inicio = inicio_del_dia(al, cfg)
+        vista = _Vista(self._repo, al)
+
+        def vigentes(resultado: Resultado) -> tuple[UUID, ...]:
+            return vigentes_en_memoria(
+                vista.evaluaciones, vista.observaciones, al, resultados={resultado}
+            )
+
+        def de_a(tabla: Any, campo: str) -> list[Fila]:
+            filas = () if self._adquisicion is None else self._adquisicion.filas(tabla)
+            return [f for f in filas if f[campo] <= al]
+
+        abiertas = []
+        for id_ in vigentes(Resultado.NIVEL_ASIGNADO):
+            e = vista.por_id[id_]
+            canal = vista.canal(e, e["chosen_channel"])
+            abiertas.append(
+                (id_, e["alert_level"], None if canal is None else canal["total_profit"])
+            )
+        activa = self._repo.version_configuracion_activa(al)
+        paginas = [f["received_at"] for f in de_a(tablas_a.discovery_page, "received_at")]
+        latidos = [
+            f["seen_at"] for f in de_a(tablas_a.worker_heartbeat, "seen_at") if f["accepted"]
+        ]
+        observadas = [o["observed_at"] for o in vista.observaciones if o["observed_at"] <= al]
+        return armar_hoy(
+            al=al,
+            cfg=cfg,
+            momento=lambda m: self._momento(m, al),
+            abiertas=abiertas,
+            en_revision=len(vigentes(Resultado.REVISION_MANUAL)),
+            descubiertos_hoy=sum(
+                1
+                for f in de_a(tablas_a.discovered_item, "last_seen_at")
+                if f["last_seen_at"] >= inicio
+            ),
+            ultima_pagina=max(paginas, default=None),
+            ultimo_dato=max(observadas, default=None),
+            worker_visto=max(latidos, default=None),
+            trabajos=[
+                f for f in de_a(tablas_a.crawl_job, "created_at") if f["created_at"] >= inicio
+            ],
+            pausas=de_a(tablas_a.retailer_pause, "started_at"),
+            configuracion=None if activa is None else self._leida(activa, al),
         )
 
     def evaluaciones(
@@ -390,6 +464,8 @@ class ConsultasLecturaMemoria:
             antes=None if oferta is None else _monto(oferta["was_price"]),
             enlace_amazon=vista.enlace_amazon(e["product_id"]),
             gtin=vista.gtin(e["product_id"]),
+            titulo=None if oferta is None else oferta["title"],
+            categoria=_codigo(vista.productos[e["product_id"]]["category"]),
         )
 
     def _canal(self, c: Fila, elegido: bool) -> CanalLeido:
@@ -503,6 +579,8 @@ class ConsultasLecturaMemoria:
             desde=self._momento(desde, vista.al),
             evaluada=self._momento(e["evaluated_at"], vista.al),
             enlace_comercio=_enlace(publicacion["canonical_url"]),
+            titulo=None if oferta is None else oferta["title"],
+            categoria=_codigo(vista.productos[e["product_id"]]["category"]),
         )
 
     def _canal_o_none(self, c: Fila | None) -> CanalLeido | None:
@@ -628,6 +706,12 @@ class ConsultasLecturaMemoria:
             antes=None if oferta is None else _monto(oferta["was_price"]),
             enlace_amazon=vista.enlace_amazon(r.id_producto),
             gtin=vista.gtin(r.id_producto),
+            titulo=None if oferta is None else oferta["title"],
+            categoria=None if producto is None else _codigo(producto["category"]),
+            id_producto=r.id_producto,
+            datos_de=None
+            if r.entrada.recalculado_en is None
+            else self._momento(r.entrada.instante, referencia),
         )
 
     def _en_una_frase(
@@ -647,7 +731,7 @@ class ConsultasLecturaMemoria:
             or r.descuento_real is None
             or elegido is None
             or elegido["sale_price"] is None
-            or elegido["net_margin"] is None
+            or elegido["adjusted_margin"] is None
         ):
             return None
         return textos.en_una_frase(
@@ -656,7 +740,8 @@ class ConsultasLecturaMemoria:
             descuento=Porcentaje.de(r.descuento_real).texto,
             canal=Codigo.de(r.canal_elegido).texto,
             venta=Monto.de(elegido["sale_price"]).texto,
-            margen=Monto.de(elegido["net_margin"]).texto,
+            ganancia=Monto.de(abs(elegido["adjusted_margin"])).texto,
+            pierde=elegido["adjusted_margin"] < 0,
         )
 
     def _repo_fila(self, tabla: Any, id_: UUID | None) -> Fila | None:
@@ -712,6 +797,7 @@ class ConsultasLecturaMemoria:
         if limite is None:
             referencia = max([referencia, *(e["evaluated_at"] for e in evaluaciones)])
         por_motivo = _json(fila["rejected_by_reason"])
+        productos = {p["id"]: p for p in self._repo.filas(tablas.product)}
         return DetalleCarga(
             carga=self._fila_carga(fila, self._versiones(), referencia),
             rechazados_por_motivo=tuple(
@@ -733,6 +819,11 @@ class ConsultasLecturaMemoria:
                     resultado=Codigo.de(e["result"]),
                     renglon=e["line_number"],
                     evaluada=self._momento(e["evaluated_at"], referencia),
+                    producto=None
+                    if e["product_id"] is None
+                    else _nombre(productos[e["product_id"]], None),
+                    nivel=_codigo(e["alert_level"]),
+                    motivo_principal=_codigo(e["main_reason"]),
                 )
                 for e in evaluaciones
             ),
@@ -1105,11 +1196,13 @@ class ConsultasLecturaMemoria:
             if f["id"] in ids
         }
 
-    def _productos_de(self, observaciones: set[UUID]) -> dict[UUID, UUID]:
+    def _observadas_de(self, opciones: Iterable[Fila]) -> dict[UUID, Fila]:
+        """El producto y el título de cada observación de las opciones de una búsqueda."""
+        ids = _solicitudes.observaciones_de(opciones)
         return {
-            f["observation_id"]: f["product_id"]
+            f["observation_id"]: f
             for f in self._repo.filas(tablas.price_observation)
-            if f["observation_id"] in observaciones
+            if f["observation_id"] in ids
         }
 
     def solicitudes(self, filtro: FiltroSolicitudes, al: datetime) -> tuple[FilaSolicitud, ...]:
@@ -1123,6 +1216,7 @@ class ConsultasLecturaMemoria:
             busquedas,
             self._solicitudes_de(busquedas),
             recomendadas,
+            self._observadas_de(recomendadas.values()),
             lambda m: self._momento(m, al),
         )
 
@@ -1159,15 +1253,13 @@ class ConsultasLecturaMemoria:
         if maximo is not None and sum(len(o) for o in opciones.values()) > maximo:
             raise DemasiadasFilas
         solicitudes = self._solicitudes_de(busquedas)
-        productos = self._productos_de(
-            _solicitudes.observaciones_de(o for fs in opciones.values() for o in fs)
-        )
+        observadas = self._observadas_de(o for fs in opciones.values() for o in fs)
         return tuple(
             _solicitudes.armar_detalle(
                 b,
                 solicitudes.get(b["client_request_id"]),
                 opciones.get(b["id"], ()),
-                productos,
+                observadas,
                 lambda m: self._momento(m, al),
             )
             for b in busquedas
@@ -1419,6 +1511,7 @@ class _MotorArticulos:
             ),
             ultima_evaluacion=None if ultima is None else self._evaluacion(ultima),
             visto=self._momento(self._ultima_observacion_visto(id_producto), self._al),
+            titulo=self._ultima_observacion(id_producto)["title"],
         )
 
     def _identificadores_de(self, id_producto: UUID) -> tuple[IdentificadorLeido, ...]:
@@ -1498,6 +1591,7 @@ class _MotorArticulos:
             visto=self._momento(self._ultima_observacion_visto(id_producto), self._al),
             publicaciones=tuple(publicaciones),
             evaluaciones=tuple(self._evaluacion(e) for e in evaluaciones),
+            titulo=ultima["title"],
         )
 
     def _disponibilidad(self, f: Fila) -> DisponibilidadLeida:

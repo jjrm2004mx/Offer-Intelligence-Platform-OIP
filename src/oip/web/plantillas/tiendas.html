@@ -1,45 +1,50 @@
 {% extends "base.html" %}
-{% from "_macros.html" import insignia %}
+{% from "_macros.html" import hace, icono, insignia, vacio, valor %}
 {% block titulo %}{{ titulos["tiendas"] }}{% endblock %}
 {% block contenido %}
 <div class="cabecera-pantalla">
+<div>
 <h1>{{ titulos["tiendas"] }}</h1>
+<p class="subtitulo">A qué distancia está cada una y qué tan cierto resultó su precio cuando fuiste.</p>
+</div>
+<div class="cabecera-acciones"><a class="boton boton-mini" href="/configuracion/tiendas">{{ icono("configuracion", "icono-chico") }}Distancias</a></div>
 </div>
 <section class="bloque" aria-labelledby="avisos-de-tienda">
-<h2 id="avisos-de-tienda">Avisos de tienda</h2>
+<h2 id="avisos-de-tienda">Te toca a ti{% if avisos %}<span class="cuenta">{{ avisos | length }}</span>{% endif %}</h2>
 {% if avisos %}
-<ul class="lista-plana" id="lista-avisos-de-tienda">
+<div class="tarjeta">
+<ul class="renglones" id="lista-avisos-de-tienda">
 {% for a in avisos %}
-<li data-tienda="{{ a.tienda }}">{{ insignia(a.tipo) }} {{ a.que_hacer }}{% if a.comercio %} <span class="data-xs">{{ a.comercio.texto }}</span>{% endif %} <span class="data-xs relativo" title="{{ a.levantado.texto }}">{{ a.levantado.relativo }}</span></li>
+<li data-tienda="{{ a.tienda }}"><{{ "a" if a.tipo.codigo == "SIN_DISTANCIA" else "div" }} class="renglon"{% if a.tipo.codigo == "SIN_DISTANCIA" %} href="/configuracion/tiendas"{% endif %}>{{ icono("lugar" if a.tipo.codigo == "SIN_DISTANCIA" else "alerta", "es-aviso") }}<span class="renglon-texto"><strong>{{ a.que_hacer }}</strong><span class="data-xs">{{ a.tipo.texto }}{% if a.comercio %} · {{ a.comercio.texto }}{% endif %} · {{ a.levantado.relativo }}</span></span>{% if a.tipo.codigo == "SIN_DISTANCIA" %}{{ icono("derecha", "icono-chico") }}{% endif %}</{{ "a" if a.tipo.codigo == "SIN_DISTANCIA" else "div" }}></li>
 {% endfor %}
 </ul>
+</div>
 {% else %}
-<p class="vacio">{{ sin_avisos }}</p>
+<div class="vacio vacio-chico">{{ icono("bien") }}<p>{{ sin_avisos }}</p></div>
 {% endif %}
 </section>
 <section class="bloque" aria-labelledby="lista-tiendas">
-<h2 id="lista-tiendas">Historial por tienda</h2>
+<h2 id="lista-tiendas">Tus tiendas{% if tiendas %}<span class="cuenta">{{ tiendas | length }}</span>{% endif %}</h2>
 {% if tiendas %}
 <div class="tabla">
-<table id="tabla-tiendas">
-<thead><tr><th scope="col" class="th">Tienda</th><th scope="col" class="th">Comercio</th><th scope="col" class="th">Zona</th><th scope="col" class="th">Visitas</th><th scope="col" class="th">Confianza con su historial</th><th scope="col" class="th">Precios distintos</th><th scope="col" class="th">Última visita</th></tr></thead>
+<table id="tabla-tiendas" class="cel-2">
+<thead><tr><th scope="col" class="th">Tienda</th><th scope="col" class="th">Zona</th><th scope="col" class="th">Precio al llegar</th><th scope="col" class="th">Confianza con su historial</th><th scope="col" class="th num">Visitas</th><th scope="col" class="th">Última visita</th></tr></thead>
 <tbody>
-{% for t_ in tiendas %}
+{% for x in tiendas %}
 <tr>
-<td data-encabezado="Tienda">{{ t_.codigo }}</td>
-<td data-encabezado="Comercio">{{ t(t_.comercio) }}</td>
-<td data-encabezado="Zona">{% if t_.sin_distancia %}<span class="ins ins-aviso">Sin distancia</span>{% else %}{{ t(t_.zona) }}{% endif %}</td>
-<td data-encabezado="Visitas" class="num">{{ t_.visitas }}</td>
-<td data-encabezado="Confianza con su historial">{{ insignia(t_.confianza_ajustada) }}</td>
-<td data-encabezado="Precios distintos">{% if t_.precios_distintos %}<span class="ins ins-aviso">Precios distintos</span>{% else %}no{% endif %}</td>
-<td data-encabezado="Última visita">{% if t_.ultima_visita %}{{ t_.ultima_visita.texto }}{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
+<td data-encabezado="Tienda"><span class="fuerte">{{ x.codigo }}</span>{% if x.comercio %}<span class="bajo">{{ x.comercio.texto }}</span>{% endif %}</td>
+<td data-encabezado="Zona" class="en-cel-lado">{% if x.sin_distancia %}<a class="ins ins-aviso" href="/configuracion/tiendas">Sin distancia</a>{% else %}{{ valor(x.zona) }}{% endif %}</td>
+<td data-encabezado="Precio al llegar">{% if x.precios_distintos %}<span class="ins ins-aviso">Precios distintos</span>{% elif x.visitas %}Coincide{% else %}{{ valor(none) }}{% endif %}</td>
+<td data-encabezado="Confianza con su historial">{{ insignia(x.confianza_ajustada) }}</td>
+<td data-encabezado="Visitas" class="num">{{ x.visitas }}</td>
+<td data-encabezado="Última visita">{% if x.ultima_visita %}{{ x.ultima_visita.texto }}<span class="bajo">{{ hace(x.ultima_visita) }}</span>{% else %}{{ valor(none) }}{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
 {% else %}
-<p class="vacio">{{ sin_tiendas }}</p>
+{{ vacio("tiendas", sin_tiendas, "Con la distancia a la garita y las horas de ida y vuelta, OIP te dice qué viajes pagan.", "/configuracion/tiendas", "Registrar mis tiendas") }}
 {% endif %}
 </section>
 {% endblock %}

@@ -37,12 +37,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from enum import StrEnum
+from enum import Enum, StrEnum
 from functools import cache
 from importlib import resources
 from pathlib import Path
 from types import MappingProxyType
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
@@ -66,6 +66,9 @@ __all__ = [
     "ErrorConfiguracion",
     "cargar_configuracion",
     "cargar_configuracion_texto",
+    "configuracion_de_datos",
+    "datos_de_configuracion",
+    "texto_de_configuracion",
 ]
 
 #: ``schemaVersion`` que entiende este módulo: "1" (parte B), "2" (parte C: viajes, avisos y
@@ -207,6 +210,11 @@ def _tabla(clave: Any, valor: Any, *, minimo: int = 0) -> Any:
 
 class _Seccion(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    #: Cada evaluación y cada versión guardan la configuración como era ese día. Al leerlas, un
+    #: parámetro opcional que se agregó después cuenta como no escrito, igual que en un archivo
+    #: que no lo trae (DEC-363). Uno nuevo es opcional o pide otro ``schemaVersion``.
+    LO_OPCIONAL_PUEDE_FALTAR: ClassVar[bool] = True
 
 
 # --- PAR-01 general --------------------------------------------------------------------
@@ -1431,6 +1439,15 @@ def cargar_configuracion_texto(texto: str, origen: str = "<texto>") -> Configura
         raise ErrorConfiguracion([f"el archivo no es YAML válido: {error}"]) from None
     if not isinstance(datos, dict):
         raise ErrorConfiguracion(["el archivo debe ser un mapa de secciones"])
+    return configuracion_de_datos(datos, origen)
+
+
+def configuracion_de_datos(datos: Mapping[str, Any], origen: str) -> ConfiguracionVersionada:
+    """Valida el mapa de secciones ya leído y devuelve la configuración con su huella. Es el
+    mismo camino del archivo; lo usa también el tablero al guardar un cambio (DEC-361).
+
+    Levanta ``ErrorConfiguracion`` si no cumple el esquema.
+    """
     try:
         contenido = Configuracion.model_validate(datos)
     except ValidationError as error:
@@ -1442,6 +1459,57 @@ def cargar_configuracion_texto(texto: str, origen: str = "<texto>") -> Configura
         contenido=contenido,
         origen=origen,
     )
+
+
+def _plano(valor: Any) -> Any:
+    """``valor`` como lo trae el YAML: mapas con claves de texto, listas y catálogos en texto. De
+    una sección salen solo los parámetros escritos, con el nombre que tienen en el archivo."""
+    if isinstance(valor, _Seccion):
+        campos = type(valor).model_fields
+        return {
+            campo.alias or nombre: _plano(getattr(valor, nombre))
+            for nombre, campo in campos.items()
+            if nombre in valor.model_fields_set
+        }
+    if isinstance(valor, Enum):
+        return valor.value
+    if isinstance(valor, Mapping):
+        return {_plano(k): _plano(v) for k, v in valor.items()}
+    if isinstance(valor, list | tuple):
+        return [_plano(v) for v in valor]
+    return valor
+
+
+def datos_de_configuracion(configuracion: Configuracion) -> dict[str, Any]:
+    """El mapa de secciones de una configuración válida, editable y listo para
+    ``configuracion_de_datos``. Trae solo los parámetros escritos: uno opcional ausente sigue
+    ausente (DEC-234 punto 7)."""
+    if not isinstance(configuracion, Configuracion):
+        raise TypeError("configuracion: se esperaba una Configuracion")
+    datos: dict[str, Any] = _plano(configuracion)
+    return datos
+
+
+class _EscritorYaml(yaml.SafeDumper):
+    """``SafeDumper`` que escribe un ``Decimal`` como el número que se lee en el archivo."""
+
+
+def _numero_en_yaml(escritor: yaml.SafeDumper, valor: Decimal) -> yaml.ScalarNode:
+    texto = format(valor, "f")
+    tipo = "float" if "." in texto else "int"
+    return escritor.represent_scalar(f"tag:yaml.org,2002:{tipo}", texto)
+
+
+_EscritorYaml.add_representer(Decimal, _numero_en_yaml)
+
+
+def texto_de_configuracion(configuracion: Configuracion) -> str:
+    """El YAML de una configuración, sin comentarios: leerlo con ``cargar_configuracion_texto``
+    da el mismo contenido. Sirve para llevar al archivo lo que se cambió en el tablero (DEC-361).
+    """
+    datos = datos_de_configuracion(configuracion)
+    # _EscritorYaml es un SafeDumper: solo escribe tipos simples.
+    return yaml.dump(datos, Dumper=_EscritorYaml, allow_unicode=True, sort_keys=False)
 
 
 def cargar_configuracion(ruta: str | Path) -> ConfiguracionVersionada:

@@ -1,0 +1,8 @@
+{#- Acciones de la cabecera de una lista. Con un filtro nuevo, HTMX las cambia junto con los
+    resultados (``hx-swap-oob``): exportar y actualizar llevan siempre los filtros que se ven. -#}
+{% from "_macros.html" import accion, exportar_csv, hace, icono %}
+<div class="cabecera-acciones" id="acciones"{% if fragmento %} hx-swap-oob="true"{% endif %}>
+{% if ultimo_dato %}<span class="al-dia">{{ icono("reloj", "icono-chico") }}Último dato {{ hace(ultimo_dato) }}</span>{% endif %}
+{% if actualizar %}{{ accion(actualizar, "actualizar", "Actualizar") }}{% endif %}
+{% if exportar %}{{ exportar_csv(exportar) }}{% endif %}
+</div>

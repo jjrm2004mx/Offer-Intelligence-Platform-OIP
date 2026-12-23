@@ -1,36 +1,152 @@
-{% macro pieza(p) -%}
-{%- if p.href -%}
-<a class="{{ p.clase }}" href="{{ p.href }}">{{ p.texto }}</a>
-{%- elif p.clase -%}
-<span class="{{ p.clase }}">{{ p.texto }}</span>
-{%- elif p.texto == ausente -%}
-<span class="ausente">{{ p.texto }}</span>
-{%- else -%}
-{{ p.texto }}
-{%- endif -%}
-{%- if p.relativo %} <span class="data-xs relativo" title="{{ p.texto }}">{{ p.relativo }}</span>{% endif -%}
+{#- Piezas que comparten las pantallas. Los iconos por categoría y las clases de cada código
+    salen de oip.web.vistas._comun (``icono_de``, ``clase``). -#}
+{% macro icono(nombre, clase="") -%}
+<i class="icono i-{{ nombre }}{% if clase %} {{ clase }}{% endif %}" aria-hidden="true"></i>
 {%- endmacro %}
 
-{% macro chips(grupo) -%}
-<fieldset>
-<legend class="eyebrow">{{ grupo.titulo }}</legend>
-<div class="chips">
-{% for o in grupo.opciones %}
-<label class="chip"><input type="checkbox" name="{{ grupo.parametro }}" value="{{ o.valor }}"{% if o.marcada %} checked{% endif %}>{{ o.texto }}</label>
-{% endfor %}
-</div>
-</fieldset>
+{% macro valor(v) -%}
+{%- if v is none -%}<span class="ausente">{{ ausente }}</span>{%- else -%}{{ t(v) }}{%- endif -%}
 {%- endmacro %}
 
-{% macro insignia(codigo) -%}
+{% macro insignia(codigo, clase_extra="") -%}
 {%- if codigo -%}
-<span class="{{ clase(codigo) or 'ins ins-neutra' }}">{{ codigo.texto }}</span>
+<span class="{{ clase(codigo) or 'ins ins-neutra' }}{% if clase_extra %} {{ clase_extra }}{% endif %}">{{ codigo.texto }}</span>
 {%- endif -%}
+{%- endmacro %}
+
+{% macro hace(m, clase="") -%}
+<span class="relativo{% if clase %} {{ clase }}{% endif %}" title="{{ m.texto }}">{{ m.relativo }}</span>
+{%- endmacro %}
+
+{#- Un porcentaje con su barra; la cifra ya viene con su formato. -#}
+{% macro barra(p) -%}
+<span class="descuento">{{ p.texto }}<progress value="{{ avance(p) }}" max="100" aria-hidden="true"></progress></span>
+{%- endmacro %}
+
+{#- Icono de la categoría, nombre con enlace, título del comercio y datos en un renglón. -#}
+{% macro prenda(categoria, clase="") -%}
+<span class="prenda{% if clase %} {{ clase }}{% endif %}"{% if categoria %} title="{{ categoria.texto }}"{% endif %}>{{ icono(icono_de(categoria)) }}</span>
 {%- endmacro %}
 
 {% macro oportunidad(o) -%}
+<div class="ficha">
+{{ prenda(o.categoria) }}
+<div class="ficha-texto">
 <a class="producto" href="/evaluaciones/{{ o.id }}">{{ o.producto }}</a>
-<span class="data-xs">{{ o.comercio.texto }}{% if o.sucursal %} · {{ o.sucursal }}{% endif %}</span>
-{%- if o.nivel %} {{ insignia(o.nivel) }}{% endif %}
-<span class="num">{{ t(o.ganancia) }}</span>
+{% if o.titulo and o.titulo != o.producto %}<span class="ficha-titulo" title="{{ o.titulo }}">{{ o.titulo }}</span>{% endif %}
+<span class="ficha-datos"><span class="punto">{{ o.comercio.texto }}</span>{% if o.sucursal %}<span class="punto">Tienda {{ o.sucursal }}</span>{% endif %}</span>
+</div>
+</div>
+{%- endmacro %}
+
+{#- Un filtro que se abre como menú: sus casillas se aplican solas al cambiar. -#}
+{% macro menu_filtro(grupo) -%}
+<div class="grupo-filtro">
+<button class="boton-filtro" type="button" popovertarget="filtro-{{ grupo.parametro }}">{{ grupo.titulo }}{{ icono("abajo", "icono-chico") }}</button>
+<div class="menu" id="filtro-{{ grupo.parametro }}" popover>
+<fieldset>
+<legend class="eyebrow">{{ grupo.titulo }}</legend>
+{% for o in grupo.opciones %}
+<label class="opcion"><input type="checkbox" name="{{ grupo.parametro }}" value="{{ o.valor }}"{% if o.marcada %} checked{% endif %}{% if o.valor == grupo.omision %} data-omision{% endif %}>{{ o.texto }}</label>
+{% endfor %}
+</fieldset>
+</div>
+</div>
+{%- endmacro %}
+
+{#- Una casilla suelta, con la forma de los demás filtros. -#}
+{% macro casilla(c) -%}
+<label class="boton boton-filtro filtro-casilla"><input type="checkbox" name="{{ c.parametro }}" value="true"{% if c.marcada %} checked{% endif %}>{{ c.texto }}</label>
+{%- endmacro %}
+
+{#- Encabezados de una tabla de pantalla (``_titulos_de``). -#}
+{% macro encabezados(titulos) -%}
+<thead><tr>
+{% for c in titulos %}<th scope="col" class="th{% if c.num %} num{% endif %}" data-clave="{{ c.clave }}"{% if c.aria_sort %} aria-sort="{{ c.aria_sort }}"{% endif %}>{% if c.href %}<a class="ordenar" href="{{ c.href }}" hx-get="{{ c.href }}" hx-target="#resultados" hx-replace-url="true">{{ c.encabezado }}</a>{% else %}{{ c.encabezado }}{% endif %}</th>
+{% endfor %}
+</tr></thead>
+{%- endmacro %}
+
+{% macro menu_fechas(desde, hasta) -%}
+<div class="grupo-filtro{% if desde or hasta %} con-valor{% endif %}">
+<button class="boton-filtro" type="button" popovertarget="filtro-fechas">{{ icono("calendario", "icono-chico") }}Fechas{{ icono("abajo", "icono-chico") }}</button>
+<div class="menu" id="filtro-fechas" popover>
+<div class="campos">
+<label class="campo">Desde <input type="date" name="desde" value="{{ desde }}"></label>
+<label class="campo">Hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
+</div>
+</div>
+</div>
+{%- endmacro %}
+
+{% macro menu_orden(ordenes) -%}
+<label class="campo campo-orden empuja">{{ icono("orden") }}<span class="solo-lectores">Orden</span>
+<select name="orden">
+{% for o in ordenes %}
+<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
+{% endfor %}
+</select>
+</label>
+{%- endmacro %}
+
+{% macro buscador(q, pista) -%}
+<label class="buscador">{{ icono("buscar") }}<span class="solo-lectores">Buscar</span>
+<input type="search" name="q" value="{{ q }}" placeholder="{{ pista }}">
+</label>
+{%- endmacro %}
+
+{#- Pestañas o vistas de una lista: ``texto``, ``href``, ``activa`` y ``cuenta`` (o none). -#}
+{% macro pestanas_de(lista, etiqueta) -%}
+<div class="pestanas" role="group" aria-label="{{ etiqueta }}">
+{% for p in lista %}
+<a href="{{ p.href }}"{% if p.activa %} aria-current="page"{% endif %}>{{ p.texto }}{% if p.cuenta is not none %}<span class="cuenta">{{ t(p.cuenta) }}</span>{% endif %}</a>
+{% endfor %}
+</div>
+{%- endmacro %}
+
+{#- Un renglón de barra (oip.web.barras.Barra). -#}
+{% macro barras(lista) -%}
+<dl class="barras">
+{% for b in lista %}
+<div{% if b.clase %} class="{{ b.clase }}{% if loop.last and b.clase in ("es-ganancia", "es-perdida") %} es-total{% endif %}"{% endif %}><dt>{{ b.concepto }}</dt><dd>{{ b.cifra }}</dd><svg aria-hidden="true" focusable="false"><rect x="{{ b.x }}" width="{{ b.ancho }}" height="100%" rx="3"/></svg></div>
+{% endfor %}
+</dl>
+{%- endmacro %}
+
+{#- Lo elegido en los filtros, cada uno con su tache; cambia con los resultados. -#}
+{% macro elegidos(lista, limpiar) -%}
+{% if lista %}
+<div class="elegidos" role="group" aria-label="Filtros elegidos">
+{% for e in lista %}
+<a class="elegido" href="{{ e.href }}" title="Quitar este filtro">{{ e.texto }}{{ icono("cerrar", "icono-chico") }}</a>
+{% endfor %}
+{% if lista | length > 1 %}<a class="limpiar" href="{{ limpiar }}">Quitar todos</a>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro vacio(nombre, titulo, texto="", href="", accion="") -%}
+<div class="vacio">
+{{ icono(nombre) }}
+<p class="vacio-titulo">{{ titulo }}</p>
+{% if texto %}<p class="vacio-texto">{{ texto }}</p>{% endif %}
+{% if href %}<a class="boton" href="{{ href }}">{{ accion }}</a>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro siguiente(href) -%}
+{% if href %}
+<div class="paginacion">
+<a class="boton" rel="next" href="{{ href }}" hx-get="{{ href }}" hx-target="#resultados" hx-swap="innerHTML show:window:top" hx-push-url="true">Siguiente página{{ icono("derecha") }}</a>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{#- Un botón de la cabecera. En el celular queda solo su icono; el texto sigue para lectores. -#}
+{% macro accion(href, nombre, texto) -%}
+<a class="boton boton-mini" href="{{ href }}" title="{{ texto }}">{{ icono(nombre, "icono-chico") }}<span class="boton-texto">{{ texto }}</span></a>
+{%- endmacro %}
+
+{% macro exportar_csv(href, texto="Exportar CSV") -%}
+{{ accion(href, "descargar", texto) }}
 {%- endmacro %}

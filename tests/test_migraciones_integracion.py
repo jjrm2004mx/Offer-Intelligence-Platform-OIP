@@ -33,6 +33,7 @@ from oip.persistencia.adquisicion import tablas as tablas_adquisicion
 from oip.persistencia.avisos import tablas as avisos
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.busqueda import tablas as tablas_busqueda
+from oip.persistencia.configurable import tablas as tablas_config
 
 pytestmark = pytest.mark.integracion
 
@@ -41,7 +42,7 @@ _VARIABLE = "OIP_TEST_DATABASE_URL"
 _INSTANTE = dt.datetime(2026, 11, 16, 18, 0, tzinfo=dt.UTC)
 _HUELLA = "0" * 64
 #: Revisión vigente (``head``).
-_HEAD = "0012_lector_solicitudes"
+_HEAD = "0013_configuracion"
 _0007 = "0007_avisos_y_viajes"
 
 
@@ -74,6 +75,7 @@ def _limpiar(motor) -> None:
             *tablas_avisos.metadata.tables,
             *tablas_adquisicion.metadata.tables,
             *tablas_busqueda.metadata.tables,
+            *tablas_config.metadata.tables,
             "alembic_version",
         ]
     )

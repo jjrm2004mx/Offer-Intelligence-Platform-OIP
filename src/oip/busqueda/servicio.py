@@ -267,6 +267,11 @@ class ServicioBusqueda:
     def __repr__(self) -> str:
         return "ServicioBusqueda()"
 
+    def usar_configuracion(self, configuracion: ConfiguracionVersionada | Configuracion) -> None:
+        """Los valores que valen desde la siguiente vuelta (DEC-361). Si no traen
+        ``client_search`` y ``acquisition``, levanta y sigue con los que tenía."""
+        self._cfg = _contenido(configuracion)
+
     # --- Ayudas -------------------------------------------------------------------------
 
     def _inicio_del_dia(self, ahora: dt.datetime) -> dt.datetime:

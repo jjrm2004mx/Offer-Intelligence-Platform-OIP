@@ -1,29 +1,20 @@
 {% extends "base.html" %}
-{% from "_macros.html" import chips %}
+{% from "_macros.html" import menu_fechas %}
 {% block titulo %}{{ titulos["solicitudes"] }}{% endblock %}
-{% block ancho %} contenedor-ancho{% endblock %}
 {% block contenido %}
 <div class="cabecera-pantalla">
 <div>
-<p class="eyebrow">Búsqueda por artículo</p>
 <h1>{{ titulos["solicitudes"] }}</h1>
-<p class="subtitulo">Cada búsqueda de un cliente, la más nueva arriba.</p>
+<p class="subtitulo">Lo que te pidieron tus clientes y dónde conviene comprarlo.</p>
 </div>
+{% include "_acciones.html" %}
 </div>
-<form class="filtros" method="get" action="/solicitudes" hx-get="/solicitudes" hx-target="#resultados" hx-push-url="true">
+{% include "_solicitudes_pestanas.html" %}
+<form class="filtros" method="get" action="/solicitudes" hx-get="/solicitudes" hx-target="#resultados" hx-trigger="change, submit" hx-replace-url="true" hx-sync="this:replace" aria-label="Filtros">
 {% if al %}<input type="hidden" name="al" value="{{ al }}">{% endif %}
-<details class="panel-filtros"{% if activos %} open{% endif %}>
-<summary><span class="panel-titulo">Filtros</span>{% if activos %} <span class="ins ins-info">{{ activos }} activo{{ "s" if activos != 1 }}</span>{% endif %}<span class="panel-ayuda">Mostrar u ocultar</span></summary>
-<div class="panel-cuerpo">
-{{ chips(estados) }}
-<div class="campos">
-<label class="campo">Desde <input type="date" name="desde" value="{{ desde }}"></label>
-<label class="campo">Hasta <input type="date" name="hasta" value="{{ hasta }}"></label>
-<button class="boton-primario" type="submit">Aplicar</button>
-<a class="boton" href="{{ limpiar }}">Limpiar</a>
-</div>
-</div>
-</details>
+{% for e in estados %}<input type="hidden" name="estado" value="{{ e }}">{% endfor %}
+{{ menu_fechas(desde, hasta) }}
+<button class="boton-primario sin-scripts" type="submit">Aplicar</button>
 </form>
 <div id="resultados">
 {% include "_solicitudes_resultados.html" %}

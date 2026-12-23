@@ -4,8 +4,8 @@ solo lugar.
 Las dos implementaciones de ``ConsultasLectura`` leen las filas de TAB-30 ``client_search``
 iniciadas a ``al`` o antes, las de TAB-31 ``client_search_option`` de esas búsquedas, la
 solicitud de la parte B (``client_request``, con el alias: el tablero es para Jesús) y el
-producto de cada observación (``price_observation``), y las arman aquí. Nada se calcula: los
-montos y porcentajes son los guardados por el servicio de búsqueda (T73).
+producto y el título de cada observación (``price_observation``), y las arman aquí. Nada se
+calcula: los montos y porcentajes son los guardados por el servicio de búsqueda (T73).
 
 Orden de la lista: de la búsqueda más nueva (número mayor) a la más vieja; el tope se queda con
 las más nuevas.
@@ -68,8 +68,14 @@ def cumple(busqueda: Fila, filtro: FiltroSolicitudes, al: dt.datetime) -> bool:
 
 
 def observaciones_de(opciones: Iterable[Fila]) -> set[UUID]:
-    """Los ``observation_id`` de las opciones (para leer su producto)."""
+    """Los ``observation_id`` de las opciones (para leer su producto y su título)."""
     return {UUID(str(i)) for o in opciones for i in o["observation_ids"]}
+
+
+def _titulo(opciones: Iterable[Fila], observadas: Mapping[UUID, Fila]) -> str | None:
+    """El título del comercio en la primera opción que se puede leer (DEC-360)."""
+    ids = (UUID(str(i)) for o in opciones for i in o["observation_ids"])
+    return next((observadas[i]["title"] for i in ids if i in observadas), None)
 
 
 def _codigo(mapa: Mapping[str, str], codigo: str) -> Codigo:
@@ -102,10 +108,12 @@ def armar_filas(
     busquedas: Iterable[Fila],
     solicitudes: Mapping[UUID, Fila],
     recomendadas: Mapping[int, Fila],
+    observadas: Mapping[UUID, Fila],
     momento: _Momento,
 ) -> tuple[FilaSolicitud, ...]:
     """Una fila por búsqueda (ya filtradas), de la más nueva a la más vieja. ``recomendadas``:
-    número de la búsqueda → su opción recomendada (TAB-31)."""
+    número de la búsqueda → su opción recomendada (TAB-31); ``observadas``: ``observation_id`` →
+    ``product_id`` y ``title`` de sus observaciones."""
     ordenadas = sorted(busquedas, key=lambda b: -b["id"])[:MAX_SOLICITUDES]
     salida = []
     for b in ordenadas:
@@ -122,6 +130,7 @@ def armar_filas(
                 recomendada=None if recomendada is None else _donde(recomendada),
                 total=None if recomendada is None else Monto.de(recomendada["total"]),
                 terminada=_momento(momento, b["finished_at"]),
+                titulo=None if recomendada is None else _titulo((recomendada,), observadas),
             )
         )
     return tuple(salida)
@@ -140,10 +149,10 @@ def _marcas(opcion: Fila, cantidad: int | None) -> tuple[str, ...]:
 
 
 def _opcion(
-    f: Fila, cantidad: int | None, productos: Mapping[UUID, UUID], momento: _Momento
+    f: Fila, cantidad: int | None, observadas: Mapping[UUID, Fila], momento: _Momento
 ) -> OpcionLeida:
     observaciones = tuple(UUID(str(i)) for i in f["observation_ids"])
-    articulo = next((productos[o] for o in observaciones if o in productos), None)
+    articulo = next((observadas[o]["product_id"] for o in observaciones if o in observadas), None)
     motivo = None
     if f["reason"] is not None:
         motivo = MotivoOpcion(f["reason"]).texto(f["available_quantity"])
@@ -196,7 +205,7 @@ def armar_detalle(
     busqueda: Fila,
     solicitud: Fila | None,
     opciones: Iterable[Fila],
-    productos: Mapping[UUID, UUID],
+    observadas: Mapping[UUID, Fila],
     momento: _Momento,
 ) -> DetalleSolicitud:
     """El detalle de una búsqueda con sus opciones (TAB-31) y la solicitud (``None`` si ya no
@@ -204,10 +213,8 @@ def armar_detalle(
     from oip.busqueda.modelos import EstadoComercio
 
     cantidad = None if solicitud is None else solicitud["quantity"]
-    leidas = [
-        _opcion(f, cantidad, productos, momento)
-        for f in sorted(opciones, key=lambda o: o["position"])
-    ]
+    ordenadas = sorted(opciones, key=lambda o: o["position"])
+    leidas = [_opcion(f, cantidad, observadas, momento) for f in ordenadas]
     disponibles = tuple(o for o in leidas if o.grupo == "DISPONIBLE")
     otras = tuple(o for o in leidas if o.grupo == "OTRA")
     par = tuple(o for o in leidas if o.grupo == "PAR")
@@ -252,4 +259,5 @@ def armar_detalle(
         viaje=viaje,
         entrega=entrega,
         costos=costos,
+        titulo=_titulo(ordenadas, observadas),
     )

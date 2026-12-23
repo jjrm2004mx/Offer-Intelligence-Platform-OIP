@@ -1,78 +1,87 @@
 {% extends "base.html" %}
-{% block titulo %}{{ titulos["cargas"] }}{% endblock %}
-{% macro fila(concepto, valor) %}
-<dt>{{ concepto }}</dt><dd>{{ valor }}</dd>
-{% endmacro %}
+{% from "_macros.html" import exportar_csv, hace, icono, insignia, pestanas_de, valor %}
+{% block titulo %}{{ c.archivo }} · {{ titulos["cargas"] }}{% endblock %}
 {% block contenido %}
-<a class="migas" href="/cargas">Volver a {{ titulos["cargas"] }}</a>
-<section class="tarjeta">
-<h1>{{ c.archivo }}</h1>
-<dl class="datos">
-{{ fila("Archivo", c.archivo) }}
-{{ fila("Huella", c.huella) }}
-{{ fila("Formato", t(c.formato)) }}
-{{ fila("Tipo de registro", t(c.tipo_registro)) }}
-{{ fila("Inicio", t(c.inicio)) }}
-{{ fila("Fin", t(c.fin)) }}
-{{ fila("Duración (s)", t(c.duracion_segundos)) }}
-{{ fila("Cargados", c.cargados) }}
-{{ fila("Rechazados", c.rechazados) }}
-{{ fila("Duplicados", c.duplicados) }}
-{{ fila("Versión de la configuración", t(c.version_configuracion)) }}
+<a class="migas" href="/cargas">{{ icono("izquierda", "icono-chico") }}{{ titulos["cargas"] }}</a>
+<section class="tarjeta heroe">
+<div class="heroe-producto">
+<span class="prenda prenda-grande">{{ icono("cargas") }}</span>
+<div>
+<h1>{{ nombre }}</h1>
+{% if nombre != c.archivo %}<p class="data-xs huella">{{ c.archivo }}</p>{% endif %}
+<p class="linea-datos"><span class="punto">{{ c.formato.texto | upper }}</span>{% if c.tipo_registro %}<span class="punto">{{ c.tipo_registro.texto }}</span>{% endif %}<span class="punto">{{ hace(c.inicio) }}</span></p>
+</div>
+</div>
+<dl class="heroe-cifras">
+<div><dt>Cargados</dt><dd><span class="cifra-valor">{{ t(c.cargados) }}</span></dd></div>
+<div><dt>Rechazados</dt><dd><span class="cifra-valor">{{ t(c.rechazados) }}</span></dd></div>
+<div><dt>Duplicados</dt><dd><span class="cifra-valor">{{ t(c.duplicados) }}</span></dd></div>
+<div><dt>Evaluaciones</dt><dd><span class="cifra-valor">{{ t(evaluaciones | length) }}</span></dd></div>
 </dl>
 </section>
 
-<section class="bloque" aria-labelledby="rechazos-por-motivo">
-<h2 id="rechazos-por-motivo">Rechazos por motivo</h2>
-{% if motivos %}
-<div class="pestanas" role="group" aria-label="Motivo">
-<a href="{{ todos }}"{% if not hay_filtro %} aria-current="page"{% endif %}>Todos</a>
-{% for m in motivos %}
-<a href="{{ m.href }}"{% if m.activo %} aria-current="page"{% endif %}>{{ m.texto }} ({{ m.cantidad }})</a>
-{% endfor %}
-</div>
-{% else %}
-<p class="vacio">Sin renglones rechazados</p>
-{% endif %}
-</section>
-
 <section class="bloque" aria-labelledby="renglones-rechazados">
-<h2 id="renglones-rechazados">Renglones rechazados</h2>
-{% if tabla.filas or hay_filtro %}
-<div class="vistas" role="group" aria-label="Rechazos">
-<a class="boton" href="{{ exportar }}">Exportar rechazos (CSV)</a>
+<div class="bloque-titulo">
+<h2 id="renglones-rechazados">Renglones rechazados{% if hay_rechazos %}<span class="cuenta">{{ t(c.rechazados) }}</span>{% endif %}</h2>
+{% if hay_rechazos %}{{ exportar_csv(exportar, "Exportar rechazos (CSV)") }}{% endif %}
 </div>
-{% endif %}
-{% with id_tabla = "tabla-rechazos" %}
-{% include "_tabla.html" %}
-{% endwith %}
-</section>
-
-<section class="bloque" aria-labelledby="evaluaciones-de-la-carga">
-<h2 id="evaluaciones-de-la-carga">Evaluaciones de esta carga</h2>
-{% if evaluaciones %}
+{% if hay_rechazos %}
+<div class="barra-resultados">
+{{ pestanas_de(pestanas, "Rechazos por motivo") }}
+</div>
 <div class="tabla">
-<table id="tabla-evaluaciones-de-la-carga">
-<thead>
-<tr>
-<th scope="col" class="th">Renglón</th>
-<th scope="col" class="th">Resultado</th>
-<th scope="col" class="th">Evaluada</th>
-</tr>
-</thead>
+<table id="tabla-rechazos" class="cel-2">
+<thead><tr><th scope="col" class="th">Motivo</th><th scope="col" class="th num">Renglón</th><th scope="col" class="th">Qué significa</th><th scope="col" class="th">Tipo de registro</th></tr></thead>
 <tbody>
-{% for e in evaluaciones %}
+{% for r in rechazos %}
 <tr>
-<td data-encabezado="Renglón" class="num"><a href="/evaluaciones/{{ e.id }}">{{ t(e.renglon) }}</a></td>
-<td data-encabezado="Resultado"><span class="{{ clase(e.resultado) or 'ins ins-neutra' }}">{{ e.resultado.texto }}</span></td>
-<td data-encabezado="Evaluada">{{ e.evaluada.texto }} <span class="data-xs relativo" title="{{ e.evaluada.texto }}">{{ e.evaluada.relativo }}</span></td>
+<td data-encabezado="Motivo"><span class="fuerte">{{ r.motivo.texto }}</span>{% if r.campo %}<span class="bajo">Campo: {{ r.campo }}</span>{% endif %}</td>
+<td data-encabezado="Renglón" class="num">{{ r.renglon }}</td>
+<td data-encabezado="Qué significa" class="en-cel-fila">{{ r.que_significa }}</td>
+<td data-encabezado="Tipo de registro">{{ valor(r.tipo) }}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
 {% else %}
-<p class="vacio">Sin evaluaciones de esta carga</p>
+<div class="vacio vacio-chico">{{ icono("bien") }}<p>Sin renglones rechazados</p></div>
 {% endif %}
 </section>
+
+<section class="bloque" aria-labelledby="evaluaciones-de-la-carga">
+<h2 id="evaluaciones-de-la-carga">Evaluaciones de esta carga{% if evaluaciones %}<span class="cuenta">{{ t(evaluaciones | length) }}</span>{% endif %}</h2>
+{% if evaluaciones %}
+<div class="tabla">
+<table id="tabla-evaluaciones-de-la-carga" class="cel-2">
+<thead><tr><th scope="col" class="th">Producto</th><th scope="col" class="th">Resultado</th><th scope="col" class="th num">Renglón</th><th scope="col" class="th">Evaluada</th></tr></thead>
+<tbody>
+{% for e in evaluaciones %}
+<tr class="abre">
+<td data-encabezado="Producto"><a class="producto" href="/evaluaciones/{{ e.id }}" title="Ver cómo se evaluó">{{ e.producto or "Renglón que no se pudo leer" }}</a></td>
+<td data-encabezado="Resultado">{{ insignia(e.nivel or e.resultado) }}{% if e.motivo_principal %}<span class="bajo">{{ e.motivo_principal.texto }}</span>{% endif %}</td>
+<td data-encabezado="Renglón" class="num">{{ valor(e.renglon) }}</td>
+<td data-encabezado="Evaluada" class="en-cel-lado">{{ hace(e.evaluada) }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="vacio vacio-chico">{{ icono("cargas") }}<p>Sin evaluaciones de esta carga: solo guardó datos.</p></div>
+{% endif %}
+</section>
+
+<details class="plegable bloque">
+<summary><h2>Datos del archivo</h2></summary>
+<div class="plegable-cuerpo">
+<dl class="datos">
+<dt>Empezó</dt><dd>{{ t(c.inicio) }}</dd>
+<dt>Terminó</dt><dd>{{ t(c.fin) }}</dd>
+<dt>Duración</dt><dd>{{ t(duracion) }}</dd>
+<dt>Versión de la configuración</dt><dd>{{ t(c.version_configuracion) }}</dd>
+<dt>Huella del archivo</dt><dd class="huella">{{ c.huella }}</dd>
+</dl>
+</div>
+</details>
 {% endblock %}

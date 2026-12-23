@@ -8,7 +8,7 @@ traducido con ``traducir_error`` (sin SQL, URL ni valores). La vigente sale de
 ``consulta_vigentes`` (CMP-25) y el detalle se reconstruye con ``evaluacion_de_filas``.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from datetime import datetime, tzinfo
 from pathlib import Path
@@ -74,6 +74,8 @@ from oip.lectura.modelos import (
     FilaRechazo,
     FilaRevision,
     FilaSolicitud,
+    Hoy,
+    NoConvienen,
     ObservacionUsadaLeida,
     Pagina,
     PuntoAmazon,
@@ -88,8 +90,16 @@ from oip.lectura.modelos import (
 )
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
+from oip.persistencia.adquisicion import tablas as tablas_a
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.lectura import _avisos, _solicitudes
+from oip.persistencia.lectura._hoy import (
+    EN_CONTRA,
+    armar_hoy,
+    contar_motivos,
+    contar_niveles,
+    inicio_del_dia,
+)
 from oip.persistencia.lectura._registros import armar_resultados_reales, armar_tiendas
 from oip.persistencia.lectura.memoria import (
     _codigo,
@@ -264,6 +274,7 @@ class _Fuentes:
             _L.c.canonical_url.label("l_canonical_url"),
             _P.c.brand.label("p_brand"),
             _P.c.model.label("p_model"),
+            _P.c.category.label("p_category"),
             self.oferta.c.observed_at.label("o_observed_at"),
             self.oferta.c.price.label("o_price"),
             self.oferta.c.title.label("o_title"),
@@ -302,6 +313,11 @@ class ConsultasLecturaPostgres:
     def __repr__(self) -> str:
         return "ConsultasLecturaPostgres()"  # sin la URL (RNF-8)
 
+    def usar_configuracion(self, config: ConfiguracionVersionada) -> None:
+        """La configuración que sigue activa desde ahora (DEC-361): cada lectura toma la de ese
+        momento, sin reiniciar el servicio."""
+        self._config = config
+
     def cerrar(self) -> None:
         """Cierra las conexiones del motor."""
         self._motor.dispose()
@@ -334,8 +350,8 @@ class ConsultasLecturaPostgres:
                 _E.c.previous_evaluation_id.is_(None),
             )
         )
-        abiertas = select(func.count()).select_from(
-            consulta_vigentes(al, resultados={Resultado.NIVEL_ASIGNADO}).subquery()
+        niveles = select(_E.c.alert_level).where(
+            _E.c.id.in_(consulta_vigentes(al, resultados={Resultado.NIVEL_ASIGNADO}))
         )
         ofertas = (
             select(func.min(_O.c.observed_at).label("primera"))
@@ -351,18 +367,92 @@ class ConsultasLecturaPostgres:
                 int(cargados),
                 int(rechazados),
                 c.execute(evaluadas).scalar_one(),
-                c.execute(abiertas).scalar_one(),
+                c.execute(niveles).scalars().all(),
                 c.execute(ultimo).scalar_one(),
             )
 
-        cargados, rechazados, n_evaluadas, n_abiertas, ultimo_dato = self._correr(tx)
+        cargados, rechazados, n_evaluadas, abiertas, ultimo_dato = self._correr(tx)
         return Resumen(
             cargados=cargados,
             rechazados=rechazados,
             evaluadas=n_evaluadas,
-            abiertas=n_abiertas,
+            abiertas=len(abiertas),
             ultimo_dato=None if ultimo_dato is None else self._momento(ultimo_dato, al),
+            por_nivel=contar_niveles(abiertas),
         )
+
+    def no_convienen(self, al: datetime) -> NoConvienen:
+        al = _con_zona(al, "al")
+        consulta = (
+            select(_E.c.result, _E.c.reasons, func.count())
+            .where(_E.c.id.in_(consulta_vigentes(al, resultados=EN_CONTRA)))
+            .group_by(_E.c.result, _E.c.reasons)
+        )
+        filas = self._correr(lambda c: c.execute(consulta).all())
+        return contar_motivos((f[0], f[1], f[2]) for f in filas)
+
+    def hoy(self, al: datetime) -> Hoy:
+        al = _con_zona(al, "al")
+        cfg = self._config.contenido
+        inicio = inicio_del_dia(al, cfg)
+        cj, di, dp = tablas_a.crawl_job, tablas_a.discovered_item, tablas_a.discovery_page
+        hb, rp = tablas_a.worker_heartbeat, tablas_a.retailer_pause
+        elegido = _K.alias("elegido")
+        abiertas = (
+            select(_E.c.id, _E.c.alert_level, elegido.c.total_profit)
+            .select_from(
+                _E.outerjoin(
+                    elegido,
+                    and_(
+                        elegido.c.evaluation_id == _E.c.id,
+                        elegido.c.channel == _E.c.chosen_channel,
+                    ),
+                )
+            )
+            .where(_E.c.id.in_(consulta_vigentes(al, resultados={Resultado.NIVEL_ASIGNADO})))
+        )
+        revision = select(func.count()).select_from(
+            consulta_vigentes(al, resultados={Resultado.REVISION_MANUAL}).subquery()
+        )
+        activa = (
+            select(_V.c.id, _V.c.version, _V.c.sha256, _V.c.loaded_at)
+            .where(_V.c.loaded_at <= al)
+            .order_by(_V.c.loaded_at.desc(), _V.c.id.desc())
+            .limit(1)
+        )
+
+        def tx(c: Connection) -> Hoy:
+            def uno(consulta: Select[Any]) -> Any:
+                return c.execute(consulta).scalar_one()
+
+            version = c.execute(activa).mappings().first()
+            return armar_hoy(
+                al=al,
+                cfg=cfg,
+                momento=lambda m: self._momento(m, al),
+                abiertas=[(f[0], f[1], f[2]) for f in c.execute(abiertas)],
+                en_revision=uno(revision),
+                descubiertos_hoy=uno(
+                    select(func.count())
+                    .select_from(di)
+                    .where(di.c.last_seen_at >= inicio, di.c.last_seen_at <= al)
+                ),
+                ultima_pagina=uno(select(func.max(dp.c.received_at)).where(dp.c.received_at <= al)),
+                ultimo_dato=uno(select(func.max(_O.c.observed_at)).where(_O.c.observed_at <= al)),
+                worker_visto=uno(
+                    select(func.max(hb.c.seen_at)).where(hb.c.accepted, hb.c.seen_at <= al)
+                ),
+                trabajos=_filas(
+                    c,
+                    select(cj.c.retailer, cj.c.kind, cj.c.target, cj.c.query).where(
+                        cj.c.created_at >= inicio, cj.c.created_at <= al
+                    ),
+                ),
+                pausas=_filas(c, select(*rp.c).where(rp.c.started_at <= al)),
+                configuracion=None if version is None else self._leida(dict(version), al),
+            )
+
+        return self._correr(tx)
 
     def evaluaciones(
         self, filtro: FiltroEvaluaciones, orden: Orden, pagina: PedidoDePagina, al: datetime
@@ -477,6 +567,8 @@ class ConsultasLecturaPostgres:
             antes=None if oferta is None else _monto(oferta["was_price"]),
             enlace_amazon=_enlace(f["x_amazon_url"]),
             gtin=f["x_gtin"],
+            titulo=None if oferta is None else oferta["title"],
+            categoria=_codigo(f["p_category"]),
         )
 
     @staticmethod
@@ -629,6 +721,8 @@ class ConsultasLecturaPostgres:
             desde=self._momento(f["desde"], al),
             evaluada=self._momento(e["evaluated_at"], al),
             enlace_comercio=_enlace(f["l_canonical_url"]),
+            titulo=None if oferta is None else oferta["title"],
+            categoria=_codigo(f["p_category"]),
         )
 
     # --- Detalle --------------------------------------------------------------------------
@@ -747,6 +841,9 @@ class ConsultasLecturaPostgres:
             antes=None if oferta is None else _monto(oferta["was_price"]),
             enlace_amazon=_enlace(amazon_url),
             gtin=gtin,
+            titulo=None if oferta is None else oferta["title"],
+            categoria=None if producto is None else _codigo(producto["category"]),
+            id_producto=registro.id_producto,
         )
 
     def _detalle_rechazo(
@@ -849,6 +946,9 @@ class ConsultasLecturaPostgres:
             ya_no_recomendada=r.ya_no_recomendado,
             id_carga=r.id_carga,
             renglon=None,
+            datos_de=None
+            if r.entrada.recalculado_en is None
+            else self._momento(r.entrada.instante, referencia),
         )
 
     @staticmethod
@@ -869,7 +969,7 @@ class ConsultasLecturaPostgres:
             or r.descuento_real is None
             or elegido is None
             or elegido["sale_price"] is None
-            or elegido["net_margin"] is None
+            or elegido["adjusted_margin"] is None
         ):
             return None
         return textos.en_una_frase(
@@ -878,7 +978,8 @@ class ConsultasLecturaPostgres:
             descuento=Porcentaje.de(r.descuento_real).texto,
             canal=Codigo.de(r.canal_elegido).texto,
             venta=Monto.de(elegido["sale_price"]).texto,
-            margen=Monto.de(elegido["net_margin"]).texto,
+            ganancia=Monto.de(abs(elegido["adjusted_margin"])).texto,
+            pierde=elegido["adjusted_margin"] < 0,
         )
 
     def entrada(self, id: UUID) -> Mapping[str, Any] | None:
@@ -933,7 +1034,18 @@ class ConsultasLecturaPostgres:
             evaluaciones = [
                 dict(r)
                 for r in c.execute(
-                    select(_E.c.id, _E.c.result, _E.c.line_number, _E.c.evaluated_at)
+                    select(
+                        _E.c.id,
+                        _E.c.result,
+                        _E.c.alert_level,
+                        _E.c.main_reason,
+                        _E.c.line_number,
+                        _E.c.evaluated_at,
+                        _E.c.product_id,
+                        _P.c.brand,
+                        _P.c.model,
+                    )
+                    .select_from(_E.outerjoin(_P, _P.c.id == _E.c.product_id))
                     .where(*condiciones)
                     .order_by(_E.c.evaluated_at, _E.c.id)
                 ).mappings()
@@ -972,6 +1084,9 @@ class ConsultasLecturaPostgres:
                     resultado=Codigo.de(e["result"]),
                     renglon=e["line_number"],
                     evaluada=self._momento(e["evaluated_at"], referencia),
+                    producto=None if e["product_id"] is None else _nombre(e, None),
+                    nivel=_codigo(e["alert_level"]),
+                    motivo_principal=_codigo(e["main_reason"]),
                 )
                 for e in evaluaciones
             ),
@@ -1421,7 +1536,6 @@ class ConsultasLecturaPostgres:
     def descubiertos(self, al: datetime) -> tuple[DescubiertoLeido, ...]:
         al = _con_zona(al, "al")
         from oip.adquisicion.tipos import EstadoTrabajo, TipoTrabajo
-        from oip.persistencia.adquisicion import tablas as tablas_a
         from oip.persistencia.lectura import _descubiertos
 
         di, cj = tablas_a.discovered_item, tablas_a.crawl_job
@@ -1513,30 +1627,32 @@ class ConsultasLecturaPostgres:
         return {f["id"]: f for f in _filas(c, select(*columnas).where(cr.c.id.in_(ids)))}
 
     @staticmethod
-    def _leer_productos(c: Connection, observaciones: set[UUID]) -> dict[UUID, UUID]:
-        if not observaciones:
+    def _leer_observadas(c: Connection, opciones: Iterable[Fila]) -> dict[UUID, Fila]:
+        """El producto y el título de cada observación de las opciones de una búsqueda."""
+        ids = sorted(_solicitudes.observaciones_de(opciones))
+        if not ids:
             return {}
-        consulta = (
-            select(_O.c.observation_id, _O.c.product_id)
-            .where(_O.c.observation_id.in_(sorted(observaciones)))
-            .distinct()
-        )
-        return {r.observation_id: r.product_id for r in c.execute(consulta)}
+        consulta = select(_O.c.observation_id, _O.c.product_id, _O.c.title)
+        filas = _filas(c, consulta.where(_O.c.observation_id.in_(ids)))
+        return {f["observation_id"]: f for f in filas}
 
     def solicitudes(self, filtro: FiltroSolicitudes, al: datetime) -> tuple[FilaSolicitud, ...]:
         al = _con_zona(al, "al")
         if not isinstance(filtro, FiltroSolicitudes):
             raise TypeError("filtro: se esperaba un FiltroSolicitudes")
 
-        def tx(c: Connection) -> tuple[list[Fila], dict[UUID, Fila], dict[int, Fila]]:
+        def tx(
+            c: Connection,
+        ) -> tuple[list[Fila], dict[UUID, Fila], dict[int, Fila], dict[UUID, Fila]]:
             busquedas = self._leer_busquedas(c, al, filtro, None)
             opciones = self._leer_opciones(c, [b["id"] for b in busquedas], solo_recomendadas=True)
             recomendadas = {n: fs[0] for n, fs in opciones.items()}
-            return busquedas, self._leer_solicitudes(c, busquedas), recomendadas
+            observadas = self._leer_observadas(c, recomendadas.values())
+            return busquedas, self._leer_solicitudes(c, busquedas), recomendadas, observadas
 
-        busquedas, solicitudes, recomendadas = self._correr(tx)
+        busquedas, solicitudes, recomendadas, observadas = self._correr(tx)
         return _solicitudes.armar_filas(
-            busquedas, solicitudes, recomendadas, lambda m: self._momento(m, al)
+            busquedas, solicitudes, recomendadas, observadas, lambda m: self._momento(m, al)
         )
 
     def _detalles(
@@ -1548,23 +1664,21 @@ class ConsultasLecturaPostgres:
     ) -> tuple[DetalleSolicitud, ...]:
         def tx(
             c: Connection,
-        ) -> tuple[list[Fila], dict[int, list[Fila]], dict[UUID, Fila], dict[UUID, UUID]]:
+        ) -> tuple[list[Fila], dict[int, list[Fila]], dict[UUID, Fila], dict[UUID, Fila]]:
             busquedas = self._leer_busquedas(c, al, filtro, numero)
             opciones = self._leer_opciones(c, [b["id"] for b in busquedas])
             if maximo is not None and sum(len(o) for o in opciones.values()) > maximo:
                 raise DemasiadasFilas
-            productos = self._leer_productos(
-                c, _solicitudes.observaciones_de(o for fs in opciones.values() for o in fs)
-            )
-            return busquedas, opciones, self._leer_solicitudes(c, busquedas), productos
+            observadas = self._leer_observadas(c, (o for fs in opciones.values() for o in fs))
+            return busquedas, opciones, self._leer_solicitudes(c, busquedas), observadas
 
-        busquedas, opciones, solicitudes, productos = self._correr(tx)
+        busquedas, opciones, solicitudes, observadas = self._correr(tx)
         return tuple(
             _solicitudes.armar_detalle(
                 b,
                 solicitudes.get(b["client_request_id"]),
                 opciones.get(b["id"], ()),
-                productos,
+                observadas,
                 lambda m: self._momento(m, al),
             )
             for b in busquedas

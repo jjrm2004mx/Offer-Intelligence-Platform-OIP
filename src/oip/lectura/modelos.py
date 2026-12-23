@@ -21,6 +21,7 @@ __all__ = [
     "CapturasArticulo",
     "ComercioSinOpciones",
     "DescubiertoLeido",
+    "ConsultasDeHoy",
     "ComparableLeido",
     "DemandaLeida",
     "DetalleArticulo",
@@ -38,12 +39,14 @@ __all__ = [
     "FilaRechazo",
     "FilaRevision",
     "FilaSolicitud",
+    "Hoy",
     "IdentificadorLeido",
     "MsrpLeido",
     "ObservacionUsadaLeida",
     "OpcionLeida",
     "OportunidadLeida",
     "Pagina",
+    "PausaLeida",
     "PublicacionLeida",
     "PuntoAmazon",
     "PuntoPrecio",
@@ -140,6 +143,10 @@ class FilaEvaluacion:
     enlace_amazon: str | None = None
     # DEC-357: el código de barras (GTIN) del producto, para los enlaces de búsqueda.
     gtin: str | None = None
+    # DEC-360: el título de la oferta tal como lo publicó el comercio y la categoría del
+    # producto, para reconocerlo de un vistazo; no son columnas de CTR-10.
+    titulo: str | None = None
+    categoria: Codigo | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +170,9 @@ class FilaRevision:
     desde: Momento
     evaluada: Momento
     enlace_comercio: str | None
+    # DEC-360: como en ``FilaEvaluacion``.
+    titulo: str | None = None
+    categoria: Codigo | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,6 +251,13 @@ class DetalleEvaluacion:
     enlace_amazon: str | None = None
     # DEC-357: el código de barras (GTIN) del producto, para los enlaces de búsqueda.
     gtin: str | None = None
+    # DEC-360: como en ``FilaEvaluacion``, y el producto, para enlazar su ficha.
+    titulo: str | None = None
+    categoria: Codigo | None = None
+    id_producto: UUID | None = None
+    # DEC-362: el instante de sus datos, si es la misma oferta vuelta a calcular con otros valores
+    # de Configuración; ``None`` si es de una lectura nueva.
+    datos_de: Momento | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,6 +296,10 @@ class EvaluacionDeCarga:
     resultado: Codigo
     renglon: int | None
     evaluada: Momento
+    # DEC-360: qué se evaluó y cómo quedó, sin abrir cada una.
+    producto: str | None = None
+    nivel: Codigo | None = None
+    motivo_principal: Codigo | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,13 +312,69 @@ class DetalleCarga:
 
 @dataclass(frozen=True, slots=True)
 class Resumen:
-    """El embudo de la pantalla Oportunidades."""
+    """El embudo de la pantalla Oportunidades y, desde DEC-360, cuántas abiertas hay de cada
+    nivel (todos los niveles, también los que están en cero)."""
 
     cargados: int
     rechazados: int
     evaluadas: int
     abiertas: int
     ultimo_dato: Momento | None
+    por_nivel: tuple[tuple[Codigo, int], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class NoConvienen:
+    """Cuántas vigentes da ``FiltroEvaluaciones.no_convienen()`` a ``al`` y cuántas tienen cada
+    motivo, el más común primero (DEC-360). Una puede tener varios motivos; una sin ninguno se
+    cuenta por su resultado (``SIN_NIVEL``)."""
+
+    total: int
+    por_motivo: tuple[tuple[Codigo, int], ...]
+
+
+# --- Inicio (DEC-360) ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class PausaLeida:
+    """Un comercio en pausa a ``al`` (TAB-23): hasta cuándo, o ``None`` si espera a que Jesús lo
+    autorice."""
+
+    comercio: Codigo
+    hasta: Momento | None
+
+
+@dataclass(frozen=True, slots=True)
+class ConsultasDeHoy:
+    """Las consultas de hoy (día de PAR-01) a la fuente externa de un comercio y su tope diario
+    (PAR-17)."""
+
+    comercio: Codigo
+    usadas: int
+    tope: int
+
+
+@dataclass(frozen=True, slots=True)
+class Hoy:
+    """Lo que la pantalla Inicio resume a ``al`` (DEC-360). Todo sale de lo guardado: los
+    niveles y la ganancia son de las oportunidades abiertas (la vigente de cada publicación) y
+    ``ganancia_posible`` es la suma de la ganancia total de su canal elegido, sin volver a
+    calcular ninguna. ``None`` si ninguna abierta tiene ganancia. ``worker_activo`` dice si su
+    último latido aceptado está dentro de los minutos de silencio que permite PAR-17."""
+
+    abiertas: int
+    por_nivel: tuple[tuple[Codigo, int], ...]
+    ganancia_posible: Monto | None
+    en_revision: int
+    descubiertos_hoy: int
+    ultima_pagina: Momento | None
+    ultimo_dato: Momento | None
+    worker_visto: Momento | None
+    worker_activo: bool
+    consultas: tuple[ConsultasDeHoy, ...]
+    pausas: tuple[PausaLeida, ...]
+    configuracion: VersionConfiguracionLeida | None
 
 
 # --- Registros de Jesús (T53) ----------------------------------------------------------------
@@ -357,6 +434,9 @@ class OportunidadLeida:
     nivel: Codigo | None
     canal_elegido: Codigo | None
     ganancia: Monto | None
+    # DEC-360: como en ``FilaEvaluacion``.
+    titulo: str | None = None
+    categoria: Codigo | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -471,6 +551,8 @@ class FilaSolicitud:
     recomendada: str | None
     total: Monto | None
     terminada: Momento | None
+    # DEC-360: cómo llama el comercio al artículo de la recomendada.
+    titulo: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -549,6 +631,8 @@ class DetalleSolicitud:
     viaje: Monto | None
     entrega: Monto | None
     costos: Monto | None
+    # DEC-360: cómo llama el comercio al artículo de la primera opción.
+    titulo: str | None = None
 
     @property
     def recomendada(self) -> OpcionLeida | None:
@@ -598,6 +682,8 @@ class FilaArticulo:
     disponibilidad: Codigo | None
     ultima_evaluacion: EvaluacionDeArticulo | None
     visto: Momento
+    # DEC-360: el título de su última publicación vista.
+    titulo: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -648,6 +734,8 @@ class DetalleArticulo:
     visto: Momento
     publicaciones: tuple[PublicacionLeida, ...]
     evaluaciones: tuple[EvaluacionDeArticulo, ...]
+    # DEC-360: el título de su última publicación vista.
+    titulo: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

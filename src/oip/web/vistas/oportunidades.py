@@ -1,5 +1,5 @@
-"""Pantalla Oportunidades (CMP-38; design.md §10): vigentes, historial, solo referencia y los
-"ya no recomendados"."""
+"""Pantalla Oportunidades (CMP-38; design.md §10): vigentes, historial, las que no convienen y las
+"ya no recomendadas"."""
 
 from __future__ import annotations
 
@@ -20,18 +20,24 @@ from oip.lectura.filtros import (
     Orden,
 )
 from oip.lectura.filtros import Pagina as PedidoDePagina
+from oip.lectura.formato import Codigo
 from oip.web.api import _P_EVALUACIONES
 from oip.web.busqueda import buscar
 from oip.web.vistas._comun import (
     _consultas,
+    _de_enum,
+    _elegidos,
     _es_fragmento,
     _fecha_de_formulario,
     _Formulario,
+    _grupo_de_chips,
     _pantalla,
     _responder,
+    _titulos_de,
     _url,
     enlace_seguro,
 )
+from oip.web.vistas._motivos import EN_CONTRA, por_que_no
 
 router = APIRouter()
 
@@ -39,6 +45,8 @@ _RUTA_OPORTUNIDADES = "/oportunidades"
 _RUTA_API_EVALUACIONES = "/api/v1/evaluaciones"
 _P_PANTALLA = _P_EVALUACIONES - {"formato"}
 _VACIO_OTRA_PESTANA = "Sin resultados con estos filtros"
+# Parámetros que siempre van en la URL y no filtran la lista por omisión.
+_SIN_FILTRAR = frozenset({"vista", "orden", "limite", "resultado"})
 
 # Parámetro de la pantalla -> campo del filtro, de los que admiten varios valores.
 _MULTIPLES = (
@@ -108,37 +116,36 @@ def _leer_solicitud(solicitud: Request) -> _Solicitud:
     return _Solicitud(filtro, orden, pagina, al, pares)
 
 
-# Columnas de la pantalla (DEC-356): las de la maqueta aprobada más el viaje y el aviso
-# (CTR-19). El CSV sigue con todas las de CTR-10 (``COLUMNAS_EVALUACIONES``).
+# Columnas de la pantalla (DEC-356, DEC-360): lo que hace falta para decidir, en grupos. El
+# producto lleva su comercio; el precio, el de antes; la ganancia, su porcentaje; el total, las
+# unidades y el canal; el nivel, la calidad del precio; la confianza, la antigüedad del dato. El
+# CSV sigue con todas las de CTR-10 (``COLUMNAS_EVALUACIONES``).
 COLUMNAS_PANTALLA: tuple[tuple[str, str, bool], ...] = (
     ("producto", "Producto", False),
-    ("comercio", "Comercio · suc.", False),
     ("precio", "Precio", True),
     ("descuento_real", "Desc. real", True),
-    ("canal", "Canal", False),
-    ("margen_ajustado", "Margen aj.", True),
+    ("margen_ajustado", "Ganas por unidad", True),
+    ("ganancia_total", "En total", True),
     ("rendimiento", "Rinde/mes", True),
-    ("unidades", "U.", True),
     ("nivel", "Nivel", False),
-    ("calidad", "Calidad", False),
-    ("confianza", "Conf.", False),
-    ("observada", "Hace", False),
-    ("viaje", "Viaje", False),
-    ("aviso", "Aviso", False),
+    ("confianza", "Confianza", False),
+    ("viaje", "Viaje y aviso", False),
 )
 # Clave de orden -> columna de la pantalla que lleva ``aria-sort``.
 _COLUMNA_DE_ORDEN_PANTALLA = {
     "nivel": "nivel",
     "rendimiento": "rendimiento",
     "descuento": "descuento_real",
-    "observada": "observada",
+    "ganancia": "ganancia_total",
+    "margen_pct": "margen_ajustado",
+    "observada": "confianza",
 }
 
 
 @dataclass(frozen=True)
 class _FilaPantalla:
     """Una evaluación tal como la pinta Oportunidades: la fila y el canal del nivel (el del
-    aviso; sin aviso, el elegido), cuyas cifras van en Margen aj., Rinde/mes y U."""
+    aviso; sin aviso, el elegido), cuyas cifras van en Ganas por unidad, En total y Rinde/mes."""
 
     f: Any
     canal: Any
@@ -172,57 +179,70 @@ def _fila_pantalla(fila: Any) -> _FilaPantalla:
 def _tabla_evaluaciones(
     filas: tuple[Any, ...], orden: Orden, vacio: str, siguiente: str | None = None
 ) -> dict[str, Any]:
-    clave, descendente = orden.claves[0]
-    ordenada = _COLUMNA_DE_ORDEN_PANTALLA.get(clave)
-    sentido = "descending" if descendente else "ascending"
     return {
-        "titulos": [
-            {
-                "clave": c,
-                "encabezado": encabezado,
-                "num": num,
-                "aria_sort": sentido if c == ordenada else None,
-            }
-            for c, encabezado, num in COLUMNAS_PANTALLA
-        ],
+        "titulos": _titulos_de(COLUMNAS_PANTALLA, orden, _COLUMNA_DE_ORDEN_PANTALLA),
         "filas": [_fila_pantalla(f) for f in filas],
         "vacio": vacio,
         "siguiente": siguiente,
     }
 
 
-def _opciones(consultas: Any, filtro: FiltroEvaluaciones) -> list[dict[str, Any]]:
-    def grupo(parametro: str, titulo: str, opciones: Any, marcados: frozenset[str]) -> dict:
-        return {
-            "parametro": parametro,
-            "titulo": titulo,
-            "opciones": [
-                {"valor": valor, "texto": texto, "marcada": valor in marcados}
-                for valor, texto in opciones
-            ],
-        }
-
-    def de_enum(enum: Any) -> list[tuple[str, str]]:
-        return [(m.value, textos.etiqueta(m)) for m in enum]
-
+def _grupos(consultas: Any, filtro: FiltroEvaluaciones) -> list[dict[str, Any]]:
+    comercios = [(c.codigo, c.texto) for c in consultas.comercios()]
     return [
-        grupo("resultado", "Resultado", de_enum(Resultado), filtro.resultados),
-        grupo("nivel", "Nivel", de_enum(Nivel), filtro.niveles),
-        grupo("canal", "Canal elegido", de_enum(Canal), filtro.canales),
-        grupo(
-            "comercio",
-            "Comercio",
-            [(c.codigo, c.texto) for c in consultas.comercios()],
-            filtro.comercios,
-        ),
-        grupo("categoria", "Categoría", de_enum(Categoria), filtro.categorias),
-        grupo("calidad", "Calidad del precio", de_enum(CalidadPrecio), filtro.calidades),
-        grupo("confianza", "Confianza", de_enum(Confianza), filtro.confianzas),
-        grupo("motivo", "Motivo", de_enum(Motivo), filtro.motivos),
+        _grupo_de_chips("nivel", "Nivel", _de_enum(Nivel), filtro.niveles),
+        _grupo_de_chips("comercio", "Comercio", comercios, filtro.comercios),
+        _grupo_de_chips("categoria", "Categoría", _de_enum(Categoria), filtro.categorias),
+        _grupo_de_chips("canal", "Canal", _de_enum(Canal), filtro.canales),
+        _grupo_de_chips("calidad", "Calidad del precio", _de_enum(CalidadPrecio), filtro.calidades),
+        _grupo_de_chips("confianza", "Confianza", _de_enum(Confianza), filtro.confianzas),
+        _grupo_de_chips("motivo", "Motivo", _de_enum(Motivo), filtro.motivos),
+        {
+            **_grupo_de_chips("resultado", "Resultado", _de_enum(Resultado), filtro.resultados),
+            # Lo que se ve sin elegir nada: el botón no se pinta como filtro en uso.
+            "omision": Resultado.NIVEL_ASIGNADO.value,
+        },
     ]
 
 
-@router.get("/", include_in_schema=False)
+def _pestanas(pedido: _Solicitud, resumen: Any, no_convienen: int, al: str) -> list[dict[str, Any]]:
+    """Todas, cada nivel y No convienen. Las cuentas son de las vigentes: solo salen ahí y sin otro
+    filtro, que es cuando coinciden con lo que muestra cada pestaña."""
+    filtro, pares = pedido.filtro, pedido.pares
+    abiertas = filtro.resultados == FiltroEvaluaciones.oportunidades().resultados
+    base = {k: v for k, v in pares.items() if k not in ("nivel", "resultado")}
+    solo_abiertas = {**base, "resultado": [Resultado.NIVEL_ASIGNADO.value]}
+    cuenta = filtro.vista == "vigentes" and not base.keys() - {"vista", "orden", "limite"}
+
+    def pestana(texto: str, destino: dict[str, list[str]], activa: bool, n: int | None) -> dict:
+        return {
+            "texto": texto,
+            "href": _url(_RUTA_OPORTUNIDADES, destino, al=al),
+            "activa": activa,
+            "cuenta": n if cuenta else None,
+        }
+
+    por_nivel = resumen.por_nivel or tuple((Codigo.de(n), None) for n in Nivel)
+    return [
+        pestana("Todas", solo_abiertas, abiertas and not filtro.niveles, resumen.abiertas),
+        *(
+            pestana(
+                nivel.texto,
+                {**solo_abiertas, "nivel": [nivel.codigo]},
+                abiertas and filtro.niveles == {nivel.codigo},
+                n,
+            )
+            for nivel, n in por_nivel
+        ),
+        pestana(
+            "No convienen",
+            {**base, "resultado": EN_CONTRA},
+            bool(filtro.resultados) and filtro.resultados <= set(EN_CONTRA),
+            no_convienen,
+        ),
+    ]
+
+
 @router.get(_RUTA_OPORTUNIDADES, include_in_schema=False)
 @_pantalla
 def oportunidades(solicitud: Request) -> Response:
@@ -232,7 +252,6 @@ def oportunidades(solicitud: Request) -> Response:
     pagina = consultas.evaluaciones(filtro, orden, pedido.pagina, pedido.al)
     al = iso_utc(pagina.al)
     es_oportunidades = filtro.resultados == FiltroEvaluaciones.oportunidades().resultados
-    es_referencia = filtro.resultados == frozenset({Resultado.SOLO_REFERENCIA.value})
     vacio = textos.ESTADO_VACIO_OPORTUNIDADES if es_oportunidades else _VACIO_OTRA_PESTANA
     siguiente = (
         _url(_RUTA_OPORTUNIDADES, pares, al=al, despues_de=pagina.siguiente)
@@ -261,49 +280,51 @@ def oportunidades(solicitud: Request) -> Response:
         en_espera = consultas.viajes(pedido.al).en_espera
         no_entregados = consultas.avisos_no_entregados(pedido.al)
 
-    def enlace(**cambios: str) -> str:
-        return _url(_RUTA_OPORTUNIDADES, {**pares, **{k: [v] for k, v in cambios.items()}}, al=al)
-
-    pestanas = [
-        {
-            "texto": textos.TITULOS["oportunidades"],
-            "href": enlace(resultado=Resultado.NIVEL_ASIGNADO.value),
-            "activa": es_oportunidades,
-        },
-        {
-            "texto": "Solo referencia",
-            "href": enlace(resultado=Resultado.SOLO_REFERENCIA.value),
-            "activa": es_referencia,
-        },
-    ]
+    resumen = consultas.resumen(pedido.al)
+    no_convienen = consultas.no_convienen(pedido.al)
+    sin_abiertas = es_oportunidades and not (pares.keys() - _SIN_FILTRAR)
+    grupos = _grupos(consultas, filtro)
     vistas = [
         {
-            "texto": "Vigentes",
-            "href": enlace(vista="vigentes"),
-            "activa": filtro.vista == "vigentes",
-        },
-        {
-            "texto": "Historial",
-            "href": enlace(vista="historial"),
-            "activa": filtro.vista == "historial",
-        },
+            "texto": texto,
+            "href": _url(_RUTA_OPORTUNIDADES, {**pares, "vista": [vista]}, al=al),
+            "activa": filtro.vista == vista,
+        }
+        for vista, texto in (("vigentes", "Vigentes"), ("historial", "Historial"))
     ]
+    # La pestaña ya dice cuáles se ven: solo se listan los demás filtros en uso.
+    con_pestana = es_oportunidades or filtro.resultados == set(EN_CONTRA)
     contexto: dict[str, Any] = {
-        "pestanas": pestanas,
+        "fragmento": _es_fragmento(solicitud),
+        "ultimo_dato": resumen.ultimo_dato,
+        "pestanas": _pestanas(pedido, resumen, no_convienen.total, al),
         "vistas": vistas,
+        "elegidos": _elegidos(
+            _RUTA_OPORTUNIDADES,
+            pares,
+            [g for g in grupos if not (con_pestana and g["parametro"] == "resultado")],
+            (("desde", "Desde {}"), ("hasta", "Hasta {}")),
+            al=al,
+        ),
+        "limpiar": _url(_RUTA_OPORTUNIDADES, {"vista": pares["vista"]}, al=al),
+        "actualizar": _url(_RUTA_OPORTUNIDADES, pares),
         "exportar": _url(_RUTA_API_EVALUACIONES, pares, al=al, formato="csv"),
         "principal": principal,
         "ya_no": ya_no,
         # El bloque "Ya no recomendadas" sale aunque esté vacío, solo donde se consulta.
         "mostrar_ya_no": es_oportunidades and filtro.vista == "vigentes",
+        "sin_abiertas": sin_abiertas,
+        # Sin ninguna abierta, por qué no convienen las que hay.
+        "por_que_no": por_que_no(no_convienen)
+        if sin_abiertas and filtro.vista == "vigentes" and not pagina.filas
+        else None,
         "en_espera": en_espera,
         "no_entregados": no_entregados,
         "no_se_pudo_confirmar": textos.NO_SE_PUDO_CONFIRMAR,
     }
-    if _es_fragmento(solicitud):
+    if contexto["fragmento"]:
         respuesta = _responder(solicitud, "_resultados.html", **contexto)
     else:
-        resumen = consultas.resumen(pedido.al)
         respuesta = _responder(
             solicitud,
             "oportunidades.html",
@@ -311,7 +332,7 @@ def oportunidades(solicitud: Request) -> Response:
             al=al,
             resumen=resumen,
             vista=filtro.vista,
-            grupos=_opciones(consultas, filtro),
+            grupos=grupos,
             ordenes=[
                 {"valor": valor, "texto": texto, "elegida": valor == orden.texto}
                 for valor, texto in _ORDENES

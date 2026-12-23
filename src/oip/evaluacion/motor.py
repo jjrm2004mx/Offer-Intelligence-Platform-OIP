@@ -410,7 +410,7 @@ def _armar_registro(contexto: ContextoEvaluacion, avance: Avance) -> RegistroEva
     if avance.rechazada:
         return RegistroEvaluacion(
             id=contexto.id_evaluacion,
-            evaluado_en=contexto.instante,
+            evaluado_en=contexto.evaluado_en,
             # Una oferta rechazada no se guarda (TAB-10: offer_observation_id null).
             id_observacion_oferta=None,
             id_publicacion=oferta.id_publicacion,
@@ -445,7 +445,7 @@ def _armar_registro(contexto: ContextoEvaluacion, avance: Avance) -> RegistroEva
     asignado = decision.resultado is Resultado.NIVEL_ASIGNADO
     return RegistroEvaluacion(
         id=contexto.id_evaluacion,
-        evaluado_en=contexto.instante,
+        evaluado_en=contexto.evaluado_en,
         id_observacion_oferta=oferta.id,
         id_publicacion=oferta.id_publicacion,
         id_producto=oferta.id_producto,

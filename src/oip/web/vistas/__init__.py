@@ -1,6 +1,6 @@
-"""Pantallas del tablero (CMP-38; design.md §10): Oportunidades, Detalle "cómo se evaluó",
-Artículos, Viajes y Tiendas (T60), Descubiertos (T77), Solicitudes (T74), Revisión manual y
-Cargas.
+"""Pantallas del tablero (CMP-38; design.md §10): Inicio (DEC-360), Oportunidades, Detalle "cómo
+se evaluó", Artículos, Viajes y Tiendas (T60), Descubiertos (T77), Solicitudes (T74), Revisión
+manual, Cargas y Configuración (DEC-361).
 
 Cada pantalla vive en su módulo; aquí se juntan sus rutas en un solo ``router``.
 """
@@ -14,19 +14,22 @@ from oip.web.hoja_de_estilos import HOJA_DE_ESTILOS
 from oip.web.vistas import (
     articulos,
     cargas,
+    configuracion,
     descubiertos,
     detalle,
+    inicio,
     oportunidades,
     revision,
     solicitudes,
     viajes,
 )
-from oip.web.vistas._comun import _ENTORNO, clase_de, texto_de
+from oip.web.vistas._comun import _ENTORNO, avance, clase_de, icono_de, texto_de, tiempo_de
 
 __all__ = ["router"]
 
 router = APIRouter()
 for modulo in (
+    inicio,
     oportunidades,
     detalle,
     articulos,
@@ -35,6 +38,7 @@ for modulo in (
     solicitudes,
     revision,
     cargas,
+    configuracion,
 ):
     # Una a una (no ``include_router``): ``app.py`` las recorre como ``APIRoute``.
     for ruta in modulo.router.routes:
@@ -47,5 +51,11 @@ for modulo in (
 
 # Las plantillas usan estas funciones por nombre.
 _ENTORNO.globals.update(
-    t=texto_de, clase=clase_de, ausente=textos.AUSENTE, hoja_de_estilos=HOJA_DE_ESTILOS
+    t=texto_de,
+    clase=clase_de,
+    icono_de=icono_de,
+    avance=avance,
+    tiempo=tiempo_de,
+    ausente=textos.AUSENTE,
+    hoja_de_estilos=HOJA_DE_ESTILOS,
 )

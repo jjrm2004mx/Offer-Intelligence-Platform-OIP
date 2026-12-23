@@ -1,32 +1,41 @@
-<div class="vistas" role="group" aria-label="Resultados">
-<span class="data-xs">{{ cuantos }} de {{ total }} descubiertos</span>
-</div>
-{% if descubiertos %}
+{% from "_macros.html" import barra, elegidos as pinta_elegidos, encabezados, hace, icono, prenda, vacio, valor %}
+{% if fragmento %}
+{% include "_descubiertos_pestanas.html" %}
+{% endif %}
+{{ pinta_elegidos(elegidos, limpiar) }}
+{% if not filas %}
+{{ vacio("descubiertos", sin_descubiertos, "Prueba con otra pestaña o quita un filtro.", limpiar, "Ver todos") if total else vacio("descubiertos", sin_descubiertos, "Aparecen cuando la tarea de tu navegador lee las páginas de ofertas.") }}
+{% else %}
 <div class="tabla">
 <table id="tabla-descubiertos">
-<thead><tr>
-{% for c in columnas %}
-<th scope="col" class="th{% if c.numerica %} num{% endif %}" data-clave="{{ c.clave }}"{% if c.aria_sort %} aria-sort="{{ c.aria_sort }}"{% endif %}><a class="ordenar" href="{{ c.href }}" hx-get="{{ c.href }}" hx-target="#resultados" hx-push-url="true">{{ c.encabezado }}</a></th>
-{% endfor %}
-</tr></thead>
+{{ encabezados(titulos_de_tabla) }}
 <tbody>
-{% for d in descubiertos %}
+{% for r in filas %}
+{% set d = r.d %}
 <tr data-item="{{ d.item_id }}">
-<td data-encabezado="Comercio">{{ d.comercio.texto }} <span class="data-xs">{{ d.tienda }}</span></td>
-<td data-encabezado="Página">{{ d.categoria }}</td>
-<td data-encabezado="Categoría">{% if d.categoria_oip %}<span class="ins ins-marca">{{ d.categoria_oip.texto }}</span>{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
-<td data-encabezado="Producto"><a href="{{ d.url }}" rel="noopener noreferrer" target="_blank">{{ d.nombre }}</a>{% if d.modelo %} <span class="data-xs">{{ d.modelo }}</span>{% endif %}</td>
-<td data-encabezado="Antes" class="num">{% if d.precio_anterior %}<span class="tachado">{{ d.precio_anterior.texto }}</span>{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
-<td data-encabezado="Ahora" class="num data-strong">{{ d.precio_actual.texto }}</td>
-<td data-encabezado="Descuento anunciado" class="num">{% if d.descuento %}<span class="ins ins-marca">{{ d.descuento.texto }}</span>{% else %}<span class="ausente">{{ ausente }}</span>{% endif %}</td>
-<td data-encabezado="Seguimiento">{{ d.seguimiento.texto }}</td>
-<td data-encabezado="Última vez"><span class="relativo" title="{{ d.visto.texto }}">{{ d.visto.relativo }}</span></td>
-<td data-encabezado="Veces" class="num">{{ d.veces }}</td>
+<td data-encabezado="Producto" class="celda-producto">
+<div class="ficha">
+{{ prenda(d.categoria_oip) }}
+<div class="ficha-texto">
+{% if r.enlace %}<a class="producto recorte-2" href="{{ r.enlace }}" rel="noopener noreferrer" target="_blank" title="{{ d.nombre }}">{{ d.nombre }}</a>{% else %}<span class="producto recorte-2" title="{{ d.nombre }}">{{ d.nombre }}</span>{% endif %}
+<span class="ficha-datos ficha-enlaces"><span>{{ d.comercio.texto }} · Tienda {{ d.tienda }}</span>{% if d.modelo %}<span>{{ d.modelo }}</span>{% endif %}{% if r.buscar %}<a href="{{ r.buscar }}" rel="noopener noreferrer" target="_blank" title="Buscar en Google">Buscar ↗</a>{% endif %}</span>
+</div>
+</div>
+</td>
+<td data-encabezado="Precio" class="num en-cel-lado"><span class="fuerte">{{ d.precio_actual.texto }}</span>{% if d.precio_anterior %}<br><s class="antes">{{ d.precio_anterior.texto }}</s>{% endif %}</td>
+<td data-encabezado="Descuento" class="num">{% if d.descuento %}{{ barra(d.descuento) }}{% else %}{{ valor(none) }}{% endif %}</td>
+<td data-encabezado="Categoría">{{ valor(d.categoria_oip) }}<span class="bajo">{{ d.categoria }}</span></td>
+<td data-encabezado="Seguimiento">{% if r.ficha %}<a class="{{ clase(d.seguimiento) }}" href="{{ r.ficha }}" title="Ver el artículo">{{ r.en_que_va }}</a>{% else %}<span class="{{ clase(d.seguimiento) }}" title="{{ d.seguimiento.texto }}">{{ r.en_que_va }}</span>{% endif %}</td>
+<td data-encabezado="Visto" class="en-cel-lado-2">{{ hace(d.visto) }}<span class="bajo en-cel-no">{{ d.veces }} {{ "vez" if d.veces == 1 else "veces" }}</span></td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
+{% if ver_mas %}
+<div class="paginacion"><a class="boton" id="ver-mas" href="{{ ver_mas }}" hx-get="{{ ver_mas }}" hx-target="#resultados" hx-replace-url="true">Ver {{ faltan }} más{{ icono("abajo", "icono-chico") }}</a></div>
+<p class="data-xs pie-de-lista centrado">Se ven {{ filas | length }} de {{ t(cuantos) }} descubiertos</p>
 {% else %}
-<p class="vacio">{{ sin_descubiertos }}</p>
+<p class="data-xs pie-de-lista">{{ t(cuantos) }} de {{ t(total) }} descubiertos</p>
+{% endif %}
 {% endif %}

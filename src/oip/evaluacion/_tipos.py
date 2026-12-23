@@ -28,6 +28,7 @@ __all__ = [
     "DECIMAL_ANY",
     "campos_dataclass",
     "campos_modelo",
+    "campos_que_pueden_faltar",
     "elemento_de_tupla",
     "es_mapa",
     "es_union",
@@ -111,6 +112,20 @@ def campos_modelo(clase: type[BaseModel]) -> tuple[tuple[str, str, Any], ...]:
     return tuple(
         (nombre, info.alias or nombre, info.annotation)
         for nombre, info in clase.model_fields.items()
+    )
+
+
+@cache
+def campos_que_pueden_faltar(clase: type[BaseModel]) -> frozenset[str]:
+    """Nombres en el archivo de los campos que pueden faltar en un JSON guardado: los opcionales
+    de un modelo que lo declara (``LO_OPCIONAL_PUEDE_FALTAR``: la configuración, DEC-363). En los
+    demás, como la observación, ninguno (DEC-238)."""
+    if not getattr(clase, "LO_OPCIONAL_PUEDE_FALTAR", False):
+        return frozenset()
+    return frozenset(
+        info.alias or nombre
+        for nombre, info in clase.model_fields.items()
+        if not info.is_required()
     )
 
 

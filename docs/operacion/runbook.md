@@ -7,7 +7,7 @@ Jesús (Rocky Linux 10.2 + Podman rootless) con la parte B** del REQ-2026-0001 (
 servicio HTTP de la parte C (`oip-web`) se despliega en §1.12, el servicio de avisos por Telegram
 (`oip-avisos`) en §1.13, el bot (`oip-bot`) en §1.14 y la ingesta del Worker de la parte A
 (`oip-ingesta`) en §1.16. La búsqueda por artículo de la parte D (T76) no agrega servicios: §1.17. La ficha de Amazon por
-Keepa (T70), tampoco: §1.18.
+Keepa (T70), tampoco: §1.18. Los valores que se cambian en el tablero (T79) están en §1.19.
 
 Reglas que valen para todos los comandos de este documento:
 
@@ -39,7 +39,7 @@ Reglas que valen para todos los comandos de este documento:
 | `oip-migraciones` | `oip-migraciones.service` (`deploy/quadlet/oip-migraciones.container`), una sola ejecución | `localhost/oip-core:latest` | ninguno | `oip-core` | ninguno | `oip-db:5432` |
 | efímero (`podman run --rm`) | ninguna: `deploy/oip-contenedor.sh` | `localhost/oip-core:latest` | ninguno | `oip-core` | `config/` del clon → `/app/config` (solo lectura); `OIP_DATOS_DIR` → `/datos` (solo lectura) | `oip-db:5432` |
 | `oip-api`, `oip-dashboard`, `oip-backup` | — | — | — | — | — | **No desplegados** (parte C: el tablero y la API son `oip-web`, §1.12) |
-| `oip-web` | `oip-web.service` (`deploy/quadlet/oip-web.container`) | `localhost/oip-core:latest` | `127.0.0.1:8480` → `8000` (con la VPN, además la IP de `wg0`, §1.12) | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura) | `oip-db:5432` como `oip_lector` (§1.12) |
+| `oip-web` | `oip-web.service` (`deploy/quadlet/oip-web.container`) | `localhost/oip-core:latest` | `127.0.0.1:8480` → `8000` (con la VPN, además la IP de `wg0`, §1.12) | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura) | `oip-db:5432` como `oip_lector` (§1.12) y, solo para guardar la configuración, como `oip_config` (§1.19) |
 | `oip-avisos` | `oip-avisos.service` (`deploy/quadlet/oip-avisos.container`) | `localhost/oip-core:latest` | ninguno | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura, `:z`) | `oip-db:5432` como `oip_avisos`; fuera de la red, solo Telegram por TCP 443 (`deploy/oip-salida.sh`, §1.13) |
 | `oip-bot` | `oip-bot.service` (`deploy/quadlet/oip-bot.container`) | `localhost/oip-core:latest` | ninguno (sondeo largo, sin webhook) | `oip-core` | ninguno; `~/oip/config` → `/app/config` (solo lectura, `:z`) | `oip-db:5432` como `oip_avisos`; fuera de la red, solo Telegram por TCP 443 (`deploy/oip-salida.sh`, §1.14) |
 
@@ -51,6 +51,7 @@ Reglas que valen para todos los comandos de este documento:
 | Bases desechables | `oip_poc_migraciones` (PoC de las migraciones, §1.6), `oip_poc` (cargas sintéticas, §1.7), `oip_test` (pruebas de integración, §1.8), `oip_restaurada`, `oip_respaldo` y `oip_config_poc` (pruebas de §1.10) |
 | Secreto | `oip_db_password`, montado en `/run/secrets/oip_db_password` en `oip-db`, `oip-migraciones` y los contenedores efímeros |
 | Secretos de la parte C (§1.12) | `oip_lector_password`, `oip_web_usuarios` y `oip_api_tokens`, montados en `/run/secrets/` en `oip-web` (el primero también en el contenedor efímero que pone la contraseña de `oip_lector`) |
+| Secreto de Configuración (§1.19) | `oip_config_password`, montado en `/run/secrets/` en `oip-web` y en los contenedores efímeros de §1.19 |
 | Secretos de los avisos (§1.13) | `oip_avisos_password` y `oip_telegram_token`, montados en `/run/secrets/` en `oip-avisos`, en `oip-bot` (§1.14) y en los contenedores efímeros de §1.13 |
 | URL dentro de la red | `postgresql://oip@oip-db:5432/<base>` (sin contraseña: `OIP_DATABASE_URL`) |
 | URL desde el host | `postgresql+psycopg://oip@127.0.0.1:5432/<base>` (sin contraseña) |
@@ -197,7 +198,7 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
      migraciones se lanzan a mano, **después del respaldo** del paso 3.
 
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
-   (debe decir `0012_lector_solicitudes (head)` con las migraciones de hoy).
+   (debe decir `0013_configuracion (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
 
 Ninguna migración se edita ni se reemplaza por un `ALTER` manual (DEC-179). Desde el primer
@@ -231,7 +232,7 @@ cd ~/oip-pruebas
   $A current                                                      # 0001_esquema
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 0
   $A upgrade head
-  $A current                                                      # 0012_lector_solicitudes (head)
+  $A current                                                      # 0013_configuracion (head)
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 3
   podman exec oip-db dropdb -U oip oip_poc_migraciones
 )
@@ -488,7 +489,8 @@ extensión); cualquier otra saltada se anota en la evidencia con su motivo. Incl
   echo "prueba del respaldo: $?"   # 0
   ```
 
-- **Configuración (DEC-299).** `oip config cargar` es idempotente por `sha256` (DEC-288,
+- **Configuración (DEC-299).** Lo normal es volver desde el tablero: Configuración › Historial ›
+  "Volver a estos valores" (§1.19). Con un archivo: `oip config cargar` es idempotente por `sha256` (DEC-288,
   CTR-07): volver a cargar el YAML de una versión anterior devuelve la versión que ya estaba
   (`"created": false`, con su `loadedAt` de entonces) y **no la reactiva**, porque la activa es
   la de `loaded_at` más reciente (TAB-01) y `loaded_at` nunca se mueve. Para volver a una
@@ -572,6 +574,8 @@ no puede escribir, crear tablas temporales ni leer `client_request`, `store_visi
 base a `PUBLIC` (cierra el pendiente de seguridad del Inc. 1). Reglas de esta sección:
 
 - **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194).
+- Desde T79, `oip-web` abre otra conexión, como `oip_config`, solo para guardar la configuración que
+  se cambia en el tablero. Su secreto se crea **antes** del paso 4 (§1.19, paso 2).
 - **Nunca en todas las interfaces del host.** El Quadlet publica en `127.0.0.1:8480` (puerto del host; dentro del contenedor es el 8000); la VPN
   agrega solo la IP de `wg0` con un *drop-in* (DEC-339). `OIP_WEB_HOST` vale "todas las
   interfaces" solo **dentro del contenedor** (es su propia interfaz): lo que sale al host lo
@@ -585,7 +589,7 @@ construir, respaldo y su prueba, `systemctl --user restart oip-migraciones`). De
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
 mkdir -p ~/oip/config
 cp config/*.yaml ~/oip/config/
 ls -l ~/oip/config
@@ -871,7 +875,7 @@ su prueba, migración si hace falta) y se copia `config/` como en §1.12, paso 1
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
 cp config/*.yaml ~/oip/config/
 ```
 
@@ -994,8 +998,10 @@ except Exception as e:
 
 El `chat_id` (`alerts.telegram.chat_id`) y las sucursales (`stores`, PAR-03, con `garita_km`,
 `trip_km` y `trip_drive_hours`) van en `config/oip-config.yaml` **en un PR**, con un `version`
-nuevo, como cualquier cambio de configuración. Con `chat_id: 0`, `oip-avisos` no arranca
-(sale con 2 y lo dice en el journal). Con el PR fusionado se copia y se registra la versión:
+nuevo, como cualquier cambio de configuración. Las sucursales también se agregan en el tablero, en
+Configuración › Tiendas (§1.19). Con `chat_id: 0`, `oip-avisos` no arranca
+(sale con 2 y lo dice en el journal). Con el PR fusionado se copia y se registra la versión (si se
+niega porque el tablero tiene otros valores, §1.19, paso 6):
 
 ```bash
 cd ~/oip-pruebas
@@ -1179,7 +1185,7 @@ respaldo y su prueba, migración):
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
 file deploy/quadlet/oip-bot.container deploy/oip-salida.sh      # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
 ```
@@ -1259,7 +1265,7 @@ cola queda vacía mientras los comercios sigan con `active: false`.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
 podman exec oip-db psql -U oip -d oip -tAc \
   "SELECT rolcanlogin, rolconnlimit FROM pg_roles WHERE rolname = 'oip_ingesta'"   # f|3
 ```
@@ -1300,7 +1306,7 @@ carga sus observaciones con el cargador de la parte B y da una vuelta del planif
 cd ~/oip-pruebas
 ss -ltn | grep -c ':8481 '                                      # 0: libre
 podman ps --format '{{.Names}} {{.Ports}}' | grep -c 8481       # 0
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
 cp config/*.yaml ~/oip/config/
 file deploy/quadlet/oip-ingesta.container deploy/oip-salida.sh  # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
@@ -1434,7 +1440,7 @@ construir, migrar). La imagen nueva también lee la configuración "3": se insta
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0012_lector_solicitudes (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
 systemctl --user restart oip-ingesta oip-avisos oip-web
 systemctl --user is-active oip-ingesta oip-avisos oip-web      # active (tres veces)
 ~/oip/bin/oip-salida.sh mostrar oip-ingesta                    # la tabla inet oip_salida
@@ -1452,7 +1458,8 @@ git pull --ff-only
 
 Después se vuelven a arrancar los dos. El túnel SSH no se toca.
 
-**3. Configuración "4".** Con el PR de la configuración fusionado:
+**3. Configuración "4".** Con el PR de la configuración fusionado (si se niega porque el tablero
+tiene otros valores, §1.19, paso 6):
 
 ```bash
 cd ~/oip-pruebas
@@ -1512,7 +1519,8 @@ No agrega contenedores, puertos, secretos en Rocky ni migraciones: Keepa lo llam
 PC de Jesús, y su llave vive allá. **Ningún comando de esta sección consulta comercios ni Keepa.**
 
 **1. Instalar.** Primero la imagen (§1.5; sin migración nueva) y después la configuración: una
-imagen anterior no lee `acquisition.amazon.source`. Con Amazon en `active: false` nada cambia.
+imagen anterior no lee `acquisition.amazon.source`. Con Amazon en `active: false` nada cambia. Si
+`config cargar` se niega porque el tablero tiene otros valores, §1.19, paso 6.
 
 ```bash
 cd ~/oip-pruebas
@@ -1555,6 +1563,176 @@ deploy/oip-contenedor.sh oip keepa borrar                 # todo en 0
 
 Las evaluaciones se conservan (los términos dejan guardar los análisis como registro interno).
 `oip evaluacion recalcular` ya no coincide en las que usaron datos de Keepa.
+
+### 1.19 Configuración en el tablero (parte C; T79)
+
+Los valores de negocio (los mínimos de cada nivel, los descuentos, los costos, los viajes, los
+avisos…) se ven y se cambian en el tablero, en **Configuración** (DEC-361). No agrega contenedores
+ni puertos: guarda `oip-web`, con un rol nuevo, `oip_config` (MIG-0013). **Ningún comando de esta
+sección consulta comercios.**
+
+- **Manda la última versión guardada en la base**, venga del tablero o de un archivo (la de
+  `loaded_at` más reciente, TAB-01). `oip-web` la usa al instante; `oip-ingesta` y `oip-avisos`, en
+  su siguiente vuelta (60 s y 30 s), **sin reiniciarse**. Editar `~/oip/config/oip-config.yaml` y
+  reiniciar un servicio ya no cambia nada por sí solo: hay que cargarlo (paso 6).
+- **El archivo sigue haciendo falta**: cada servicio lo lee al arrancar y lo usa si la base todavía
+  no tiene ninguna versión. Lo que no está en Configuración (qué comercios se consultan y a qué
+  ritmo, el equipo autorizado, el chat de Telegram) se cambia ahí, en un PR, como siempre.
+- **Rol `oip_config`** (`CONNECTION LIMIT 2`): solo lee y agrega filas en `config_version` y
+  `config_change`. No puede modificar ni borrar una versión, ni ver las ofertas.
+- Al guardar un valor que mueve las ofertas, `oip-ingesta` las vuelve a calcular con los datos que
+  ya tienen (DEC-362); la pantalla enseña el avance.
+
+**1. Imagen y esquema.** Se sigue §1.5 tal cual (etiqueta de vuelta atrás, construir, respaldo y su
+prueba, migrar). **Se migra antes de reiniciar los servicios**: con el esquema anterior la pantalla
+Inicio de la imagen nueva falla. La imagen anterior sí trabaja con el esquema nuevo.
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
+```
+
+**2. `LOGIN` y contraseña de `oip_config`**, como `oip_avisos` en §1.13, paso 2: el secreto,
+aleatorio y por una tubería, y el verificador SCRAM calculado en el cliente. Imprime `listo` o el
+tipo de error:
+
+```bash
+cd ~/oip-pruebas
+openssl rand -base64 32 | tr -d '\n' | podman secret create oip_config_password -
+podman secret ls --filter name=oip_config_password   # solo nombre y fechas
+podman run --rm --network oip-core \
+  --secret oip_db_password,type=mount,target=/run/secrets/oip_db_password \
+  --secret oip_config_password,type=mount,target=/run/secrets/oip_config_password \
+  localhost/oip-core:latest python -c '
+import psycopg
+def leer(n):
+    with open("/run/secrets/" + n) as f:
+        return f.read().strip()
+try:
+    with psycopg.connect(host="oip-db", dbname="oip", user="oip", connect_timeout=10,
+                         password=leer("oip_db_password")) as c:
+        c.execute("SET log_statement = 'none'")
+        c.execute("SET log_min_error_statement = 'panic'")
+        v = c.pgconn.encrypt_password(leer("oip_config_password").encode(), b"oip_config",
+                                      b"scram-sha-256").decode()
+        psycopg.ClientCursor(c).execute("ALTER ROLE oip_config LOGIN PASSWORD %s", (v,))
+    print("listo")
+except Exception as e:
+    print(type(e).__name__)
+'
+```
+
+**3. Verificación del rol:** entra, cuenta las versiones y no puede cambiarlas, borrarlas ni leer
+las ofertas:
+
+```bash
+cd ~/oip-pruebas
+podman run --rm --network oip-core \
+  --secret oip_config_password,type=mount,target=/run/secrets/oip_config_password \
+  localhost/oip-core:latest python -c '
+import psycopg
+with open("/run/secrets/oip_config_password") as f:
+    p = f.read().strip()
+try:
+    with psycopg.connect(host="oip-db", dbname="oip", user="oip_config", password=p,
+                         connect_timeout=10, autocommit=True) as c:
+        print("limite:", c.execute("SELECT rolconnlimit FROM pg_roles"
+                                   " WHERE rolname = current_user").fetchone()[0])
+        print("config_version:", c.execute("SELECT count(*) FROM config_version").fetchone()[0])
+        for que, sql in (("cambiar", "UPDATE config_version SET version = version"),
+                         ("borrar", "DELETE FROM config_version"),
+                         ("ofertas", "SELECT count(*) FROM evaluation")):
+            try:
+                c.execute(sql)
+                print("ERROR: pudo", que)
+            except psycopg.Error as e:
+                print(que, "negado:", type(e).__name__)
+except Exception as e:
+    print(type(e).__name__)
+'
+```
+
+Se espera `limite: 2`, `config_version: <número>` y tres renglones `negado:
+InsufficientPrivilege`. Cualquier otra salida detiene la instalación.
+
+**4. Instalar.** El Quadlet nuevo monta el secreto del paso 2 (sin él, `oip-web` no arranca):
+
+```bash
+cd ~/oip-pruebas
+file deploy/quadlet/oip-web.container   # sin "with CRLF line terminators"
+cp deploy/quadlet/oip-web.container ~/.config/containers/systemd/
+systemctl --user daemon-reload
+systemctl --user restart oip-web oip-ingesta oip-avisos
+systemctl --user is-active oip-web oip-ingesta oip-avisos      # active (tres veces)
+~/oip/bin/oip-salida.sh mostrar oip-ingesta                    # la tabla inet oip_salida
+ss -ltnp | grep 8480                                           # solo 127.0.0.1:8480
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8480/entrar   # 200
+```
+
+**5. Comprobar en el tablero**, sin cambiar ningún valor: en Configuración › Qué comprar no sale el
+aviso "Aquí solo puedes ver los valores", y **Guardar** sin tocar nada responde "No había nada que
+guardar". Inicio abre y dice cuántas ofertas convienen. Abren también el Detalle de una oferta
+evaluada antes del 23 de diciembre y la versión más vieja de Configuración › Historial (DEC-363).
+
+**6. Cargar un archivo después de cambiar valores en el tablero.** `oip config cargar` no pisa en
+silencio lo que se cambió en el tablero: si el archivo trae otros valores, no carga nada, los
+enlista y sale con 1.
+
+```bash
+cd ~/oip-pruebas
+git pull --ff-only
+cp config/*.yaml ~/oip/config/
+deploy/oip-contenedor.sh oip config cargar /app/config/oip-config.yaml
+```
+
+- Sin cambios del tablero, o si el archivo ya trae esos valores: `"created": true`, como siempre.
+- Con choque, casi siempre se repite con `--conservar-tablero`: toma del archivo todo lo demás y
+  deja encima los valores del tablero, en otra versión (`…T<n>`) que queda activa.
+- `--descartar-tablero` usa solo el archivo: los valores del tablero se pierden. Se pueden volver a
+  poner desde Configuración › Historial.
+- Si los dos juntos no se pueden usar (por ejemplo, un nivel quedaría pidiendo más que el de
+  arriba), no carga nada y dice cuál valor no va.
+
+Para llevar al repo lo que se cambió en el tablero, `oip config exportar` imprime la versión activa
+en YAML (sin comentarios):
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh oip config exportar
+```
+
+**7. Evidencia de que no hay secretos** (como §1.12, paso 9): cada `grep` tiene que dar `0`:
+
+```bash
+cd ~/oip-pruebas
+grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' oip_config_password) \
+  <(podman inspect oip-web)                                             # 0
+grep -cF -f <(podman secret inspect --showsecret --format '{{.SecretData}}' oip_config_password) \
+  <(journalctl --user -q -u oip-web --no-pager)                         # 0
+```
+
+**8. Vuelta atrás.** Un valor se deshace en el tablero (Configuración › Historial). Para volver a la
+imagen anterior a T79 (§1.10) el esquema se puede quedar, pero esa imagen lee los valores **del
+archivo**: antes se guarda ahí la versión activa. Se copia con `cp`, no con `mv`, para que el
+archivo conserve su permiso y su etiqueta de SELinux:
+
+```bash
+cd ~/oip-pruebas
+( set -euo pipefail
+  f="$(mktemp -p "${XDG_RUNTIME_DIR:?}" oip-config.XXXXXX)"
+  trap 'rm -f "$f"' EXIT
+  deploy/oip-contenedor.sh oip config exportar > "$f"
+  test -s "$f"
+  cp ~/oip/config/oip-config.yaml ~/oip/respaldos/"oip-config-$(date +%Y%m%d-%H%M).yaml"
+  cp "$f" ~/oip/config/oip-config.yaml
+)
+echo "configuración al archivo: $?"   # 0
+```
+
+Después, la imagen y el Quadlet anteriores (sin el secreto) y reiniciar los tres servicios. Solo si
+hace falta bajar el esquema: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade
+0012_lector_solicitudes` (borra quién cambió qué y el avance del recálculo; las versiones guardadas
+se quedan). Para quitar el `LOGIN` del rol: `ALTER ROLE oip_config NOLOGIN` con el dueño.
 
 ## 2. Trampas conocidas
 

@@ -1,0 +1,17 @@
+{#- Lo que va dentro de ``#impacto``: qué se cambió y qué pasaría con las ofertas al guardar. -#}
+{% from "_macros.html" import icono %}
+{% from "_config_efecto.html" import cifras, movidas %}
+{% if errores or generales %}
+<p class="impacto-titulo es-peligro">{{ icono("alerta") }}{% if errores %}Corrige {{ errores | length }} {{ "valor" if errores | length == 1 else "valores" }} para guardar.{% else %}Así no se puede guardar.{% endif %}</p>
+<ul class="impacto-errores">
+{% for c in errores %}<li><a href="#{{ c.id }}">{{ c.rotulo }}</a>: {{ c.error }}</li>{% endfor %}
+{% for g in generales %}<li>{{ g }}</li>{% endfor %}
+</ul>
+{% elif cambios %}
+<p class="impacto-titulo con-cambios"><strong>{{ cambios | length }} {{ "cambio" if cambios | length == 1 else "cambios" }} sin guardar.</strong> {{ efecto.frases[0] if efecto.frases }}</p>
+{% for frase in efecto.frases[1:] %}<p class="impacto-frase">{{ frase }}</p>{% endfor %}
+{{ cifras(efecto) }}
+{{ movidas(efecto) }}
+{% else %}
+<p class="impacto-titulo">Cambia lo que quieras: aquí verás qué pasaría con tus ofertas antes de guardar.</p>
+{% endif %}

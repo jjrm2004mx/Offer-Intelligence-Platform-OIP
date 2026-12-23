@@ -55,6 +55,7 @@ __all__ = [
     "calcular_unidades",
     "castigo_por_baja",
     "costo_devoluciones",
+    "cumple_umbral",
     "dias_para_recuperar",
     "ganancia_total",
     "margen_ajustado",
@@ -203,6 +204,16 @@ def minimo_por_unidad(costo_compra: Decimal, parametros: MinimoPorUnidad) -> Dec
     return max(parametros.amount, costo * parametros.pct_of_purchase_cost / _CIEN)
 
 
+def cumple_umbral(
+    descuento_real: Decimal, margen_ajustado_pct: Decimal, umbral: UmbralNivel
+) -> tuple[bool, bool]:
+    """Si cumple el mínimo de descuento real y el de margen ajustado de un nivel (RN-009 §4.3)."""
+    return (
+        descuento_real >= umbral.min_real_discount_pct,
+        margen_ajustado_pct >= umbral.min_adjusted_margin_pct,
+    )
+
+
 def nivel_por_umbrales(
     descuento_real: Decimal,
     margen_ajustado_pct: Decimal,
@@ -212,8 +223,7 @@ def nivel_por_umbrales(
     real = exigir_decimal(descuento_real, "el descuento real")
     ajustado = exigir_decimal(margen_ajustado_pct, "el margen ajustado %")
     for nivel in Nivel:  # de mayor a menor
-        umbral = umbrales[nivel]
-        if real >= umbral.min_real_discount_pct and ajustado >= umbral.min_adjusted_margin_pct:
+        if all(cumple_umbral(real, ajustado, umbrales[nivel])):
             return nivel
     return None
 

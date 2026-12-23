@@ -18,7 +18,7 @@ MIGRACION = RAIZ / "migrations" / "versions" / "0006_rol_lector.py"
 
 #: Todas las interfaces, armado para no escribir el literal (ruff S104).
 _TODAS = ".".join(["0"] * 4)
-_SECRETOS = ("oip_lector_password", "oip_web_usuarios", "oip_api_tokens")
+_SECRETOS = ("oip_lector_password", "oip_config_password", "oip_web_usuarios", "oip_api_tokens")
 
 
 def _lineas(ruta: Path) -> list[str]:
@@ -49,7 +49,7 @@ def test_publica_solo_en_127_0_0_1():
     assert "{{.HostIp}}" not in QUADLET.read_text(encoding="utf-8")
 
 
-def test_monta_exactamente_los_tres_secretos_en_run_secrets():
+def test_monta_exactamente_sus_secretos_en_run_secrets():
     assert sorted(_valores("Secret")) == sorted(
         f"{nombre},type=mount,target=/run/secrets/{nombre}" for nombre in _SECRETOS
     )
@@ -60,13 +60,12 @@ def test_ninguna_linea_trae_algo_con_forma_de_secreto():
         assert not re.search(r"(?i)(password|token)\w*\s*=", linea), linea
         assert "scrypt$" not in linea and "sha256$" not in linea, linea
         assert not re.search(r"[A-Za-z0-9+/]{32,}={0,2}", linea.replace("sha256:", "")), linea
-    # La URL de la base va sin contraseña.
-    assert (
-        _valores("Environment").count(
-            "OIP_LECTURA_DATABASE_URL=postgresql://oip_lector@oip-db:5432/oip"
-        )
-        == 1
-    )
+    # Las URL de la base van sin contraseña: una para leer y otra para guardar la configuración.
+    urls = [v for v in _valores("Environment") if "postgresql" in v]
+    assert urls == [
+        "OIP_LECTURA_DATABASE_URL=postgresql://oip_lector@oip-db:5432/oip",
+        "OIP_CONFIG_DATABASE_URL=postgresql://oip_config@oip-db:5432/oip",
+    ]
 
 
 def test_arranque_red_y_reinicio():
@@ -100,6 +99,7 @@ def test_las_variables_de_ctr_13_tienen_su_valor_inicial():
         "OIP_WEB_HOST": _TODAS,
         "OIP_WEB_PUERTO": "8000",
         "OIP_LECTURA_DATABASE_URL": "postgresql://oip_lector@oip-db:5432/oip",
+        "OIP_CONFIG_DATABASE_URL": "postgresql://oip_config@oip-db:5432/oip",
         "OIP_CONFIG": "/app/config/oip-config.yaml",
         "OIP_WEB_LIMITE": "50",
         "OIP_WEB_LIMITE_MAX": "200",

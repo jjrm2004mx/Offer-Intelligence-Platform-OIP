@@ -1,5 +1,6 @@
-"""DEC-358: color de la interfaz, filtros plegables y listas a todo lo ancho; Descubiertos con
-lo más reciente arriba, orden por columna y filtros (categoría, página, comercio, seguimiento)."""
+"""DEC-358, con la forma de DEC-360: color de la interfaz, filtros en menús y listas a todo lo
+ancho; Descubiertos con lo más reciente arriba, orden por columna y filtros (categoría, página,
+comercio, seguimiento)."""
 
 from __future__ import annotations
 
@@ -75,9 +76,10 @@ def test_cada_encabezado_ordena_y_el_activo_invierte(cliente):
     encabezados = dict(
         re.findall(r'data-clave="([a-z]+)"[^>]*><a class="ordenar" href="([^"]+)"', html)
     )
+    # El comercio y el modelo van bajo el producto, el precio de antes bajo el actual, la página
+    # bajo la categoría y las veces bajo "Visto" (DEC-360).
     assert set(encabezados) == {
-        "comercio", "pagina", "categoria", "producto", "antes", "ahora", "descuento",
-        "seguimiento", "visto", "veces",
+        "producto", "ahora", "descuento", "categoria", "seguimiento", "visto",
     }  # fmt: skip
     # El activo pasa a menor primero; los demás conservan el filtro.
     assert encabezados["descuento"] == "/descubiertos?pagina=tool-deals&amp;orden=descuento"
@@ -108,23 +110,48 @@ def test_htmx_recibe_solo_la_tabla_y_un_orden_desconocido_es_400(cliente):
 
 
 @pytest.mark.scenario("C12")
-def test_filtros_plegables_en_articulos_y_descubiertos(cliente):
+def test_los_filtros_van_en_menus_que_no_estorban_a_la_lista(cliente):
     for ruta in ("/articulos", "/descubiertos"):
         html = cliente.get(ruta).text
-        assert '<details class="panel-filtros">' in html, ruta
         assert 'type="search" name="q"' in html, ruta
         assert 'class="contenedor contenedor-ancho"' in html, ruta
+        # Cada botón abre su menú, que está cerrado mientras no se pide.
+        botones = re.findall(r'popovertarget="(filtro-[a-z]+)"', html)
+        assert botones and all(f'<div class="menu" id="{b}" popover>' in html for b in botones)
+    # Lo elegido se ve arriba de la lista y se quita de uno en uno.
     filtrado = cliente.get("/descubiertos?categoria=tools&pagina=tool-deals").text
-    assert "2 activos" in filtrado
+    assert re.findall(r'<a class="elegido" href="([^"]+)"[^>]*>([^<]+)<', filtrado) == [
+        ("/descubiertos?pagina=tool-deals", "Herramientas"),
+        ("/descubiertos?categoria=tools", "tool-deals"),
+    ]
 
 
 def test_la_interfaz_tiene_color_de_marca_en_ambos_temas():
     css = (WEB / "estaticos" / "oip.css").read_text("utf-8")
-    claro, oscuro = re.findall(r":root\s*\{[^}]*\}", css)
-    for bloque in (claro, oscuro):
-        for token in ("--primary", "--marca-suave", "--encabezado", "--encabezado-texto"):
-            valor = re.search(rf"{token}:\s*hsl\(([0-9]+) ([0-9]+)%", bloque)
-            assert valor, token
-        # La marca ya no es gris: tiene matiz y saturación.
-        tono, saturacion = re.search(r"--primary:\s*hsl\(([0-9]+) ([0-9]+)%", bloque).groups()
-        assert int(saturacion) >= 50 and tono == "226"
+    (raiz,) = re.findall(r":root\s*\{[^}]*\}", css)
+    for token in ("--primary", "--marca-suave", "--encabezado", "--encabezado-texto"):
+        colores = re.search(rf"{token}:\s*light-dark\(hsl\(([^()]+)\), hsl\(([^()]+)\)\);", raiz)
+        assert colores, token
+    # La marca ya no es gris: tiene matiz y saturación, en claro y en oscuro.
+    primario = re.search(r"--primary:\s*light-dark\(hsl\(([^()]+)\), hsl\(([^()]+)\)\);", raiz)
+    for color in primario.groups():
+        tono, saturacion, _ = color.split()
+        assert tono == "226" and int(saturacion.rstrip("%")) >= 50
+
+
+@pytest.mark.scenario("C12")
+def test_ver_mas_alarga_la_misma_lista(cliente):
+    """DEC-360: la lista se pinta por partes; los demás siguen contados."""
+    html = cliente.get("/descubiertos?limite=2&orden=-descuento").text
+    assert _items(html) == ["100000001", "100000002"]
+    assert "Se ven 2 de 4 descubiertos" in html
+    assert "Ver 2 más" in html
+    enlace = re.search(r'id="ver-mas" href="([^"]+)"', html).group(1).replace("&amp;", "&")
+    mas = cliente.get(enlace).text
+    assert _items(mas) == ["100000001", "100000002", "100000004", "100000003"]
+    assert "ver-mas" not in mas and "4 de 4 descubiertos" in mas
+
+
+@pytest.mark.parametrize("limite", ["0", "-1", "x", "99999", "٥"])
+def test_un_limite_que_no_es_un_numero_es_400(cliente, limite):
+    assert cliente.get("/descubiertos", params={"limite": limite}).status_code == 400

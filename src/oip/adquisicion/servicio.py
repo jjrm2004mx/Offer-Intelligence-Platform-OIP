@@ -139,14 +139,25 @@ class ServicioAdquisicion:
     ) -> None:
         self._repo = repositorio
         self._cfg = _contenido(configuracion)
-        self._acq: Adquisicion = self._cfg.acquisition  # type: ignore[assignment]
-        self._zona = ZoneInfo(self._cfg.general.timezone)
         self._nuevo_id = nuevo_id
 
     def __repr__(self) -> str:
         return "ServicioAdquisicion()"
 
+    def usar_configuracion(self, configuracion: ConfiguracionVersionada | Configuracion) -> None:
+        """Los valores que valen desde la siguiente vuelta o petición (DEC-361). Si no traen
+        ``acquisition``, levanta y sigue con los que tenía."""
+        self._cfg = _contenido(configuracion)
+
     # --- Ayudas -------------------------------------------------------------------------
+
+    @property
+    def _acq(self) -> Adquisicion:
+        return self._cfg.acquisition  # type: ignore[return-value]  # la exige _contenido
+
+    @property
+    def _zona(self) -> ZoneInfo:
+        return ZoneInfo(self._cfg.general.timezone)
 
     def _silencio(self) -> dt.timedelta:
         return dt.timedelta(minutes=self._acq.worker_silence_minutes)

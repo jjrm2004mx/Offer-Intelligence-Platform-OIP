@@ -1,26 +1,22 @@
 {% extends "base.html" %}
-{% from "_macros.html" import chips %}
+{% from "_macros.html" import menu_filtro, menu_orden %}
 {% block titulo %}{{ titulos["revision_manual"] }}{% endblock %}
 {% block ancho %} contenedor-ancho{% endblock %}
 {% block contenido %}
 <div class="cabecera-pantalla">
+<div>
 <h1>{{ titulos["revision_manual"] }}</h1>
+<p class="subtitulo">Ofertas que podrían convenir, pero les falta un dato para recomendarlas. Resuélvelo o espera a que llegue.</p>
 </div>
-<form class="filtros" method="get" action="/revision-manual" hx-get="/revision-manual" hx-target="#resultados" hx-push-url="true">
+{% include "_acciones.html" %}
+</div>
+<form class="filtros" method="get" action="/revision-manual" hx-get="/revision-manual" hx-target="#resultados" hx-trigger="change, submit" hx-replace-url="true" hx-sync="this:replace" aria-label="Filtros">
 <input type="hidden" name="al" value="{{ al }}">
 {% for grupo in grupos %}
-{{ chips(grupo) }}
+{{ menu_filtro(grupo) }}
 {% endfor %}
-<div class="campos">
-<label class="campo">Orden
-<select name="orden">
-{% for o in ordenes %}
-<option value="{{ o.valor }}"{% if o.elegida %} selected{% endif %}>{{ o.texto }}</option>
-{% endfor %}
-</select>
-</label>
-<button class="boton-primario" type="submit">Aplicar</button>
-</div>
+{{ menu_orden(ordenes) }}
+<button class="boton-primario sin-scripts" type="submit">Aplicar</button>
 </form>
 <div id="resultados">
 {% include "_revision_resultados.html" %}

@@ -8,14 +8,32 @@ lectura: nada aquí escribe ni calcula; las cifras salen ya formateadas de la le
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Any
+
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from oip.lectura import textos
 from oip.web.api import _SOLO_AL
+from oip.web.barras import cascada_de_viaje
 from oip.web.vistas._comun import _consultas, _Formulario, _pantalla, _responder
 
 router = APIRouter()
+
+
+def _tiendas(consultas: Any, al: datetime) -> tuple[Any, ...]:
+    """Las tiendas; ninguna con la configuración del esquema "1", que no trae distancias ni
+    historial (CTR-16)."""
+    try:
+        return consultas.tiendas(al)
+    except ValueError:
+        return ()
+
+
+def _con_distancia(consultas: Any, al: datetime) -> bool:
+    """Si alguna tienda tiene su distancia: sin ninguna no se puede armar un viaje."""
+    return any(not t.sin_distancia for t in _tiendas(consultas, al))
 
 
 @router.get("/viajes", include_in_schema=False)
@@ -23,12 +41,14 @@ router = APIRouter()
 def viajes(solicitud: Request) -> Response:
     p = _Formulario(solicitud, _SOLO_AL)
     al = p.al(solicitud)
-    dato = _consultas(solicitud).viajes(al)
+    consultas = _consultas(solicitud)
+    dato = consultas.viajes(al)
     return _responder(
         solicitud,
         "viajes.html",
         activa="viajes",
-        viajes=dato.viajes,
+        viajes=[{"v": v, "barras": cascada_de_viaje(v)} for v in dato.viajes],
+        sin_distancias=not dato.viajes and not _con_distancia(consultas, al),
         en_espera=dato.en_espera,
         sin_viajes=textos.SIN_VIAJES,
         sin_esperas=textos.SIN_ESPERAS,
@@ -43,11 +63,7 @@ def tiendas(solicitud: Request) -> Response:
     al = p.al(solicitud)
     consultas = _consultas(solicitud)
     avisos = consultas.avisos_de_tienda(al)
-    try:
-        lista = consultas.tiendas(al)
-    except ValueError:
-        # Con la configuración del esquema "1" no hay distancias ni historial (CTR-16).
-        lista = ()
+    lista = _tiendas(consultas, al)
     return _responder(
         solicitud,
         "tiendas.html",

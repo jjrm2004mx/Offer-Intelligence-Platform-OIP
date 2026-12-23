@@ -162,6 +162,8 @@ def _oportunidad(fila: FilaEvaluacion) -> OportunidadLeida:
         nivel=fila.nivel,
         canal_elegido=fila.canal_elegido,
         ganancia=None if canal is None else canal.ganancia_total,
+        titulo=fila.titulo,
+        categoria=fila.categoria,
     )
 
 

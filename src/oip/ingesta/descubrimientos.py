@@ -33,6 +33,7 @@ from decimal import Decimal
 from typing import Any
 from urllib.parse import urlsplit
 
+from oip.adquisicion.filtro import cumple_filtro_previo
 from oip.adquisicion.servicio import url_del_comercio
 from oip.adquisicion.tipos import (
     EstadoPagina,
@@ -298,11 +299,5 @@ def leer_documento(datos: dict[str, Any], cfg: Configuracion, ahora: dt.datetime
 
 def pasa_filtro(documento: Documento, producto: Producto, cfg: Configuracion) -> bool:
     """El filtro previo (A7): ``category`` acordada y descuento anunciado ≥ el mínimo."""
-    acquisition = cfg.acquisition
-    if acquisition is None or documento.categoria_oip is None:
-        return False
-    descubrimiento = acquisition.discovery.get(documento.comercio)
-    if descubrimiento is None or documento.categoria_oip not in descubrimiento.categories:
-        return False
     anunciado = descuento_anunciado(producto.precio_anterior, producto.precio_actual)
-    return anunciado >= descubrimiento.prefilter_min_discount_pct
+    return cumple_filtro_previo(cfg, documento.comercio, documento.categoria_oip, anunciado)

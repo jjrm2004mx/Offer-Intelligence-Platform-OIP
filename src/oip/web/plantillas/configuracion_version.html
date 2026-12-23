@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icono, vacio %}
+{% from "_config_efecto.html" import cifras, movidas %}
+{% block titulo %}Volver a una versión · {{ titulos["configuracion"] }}{% endblock %}
+{% block contenido %}
+<a class="migas" href="/configuracion/historial">{{ icono("izquierda", "icono-chico") }}Historial de cambios</a>
+<div class="cabecera-pantalla">
+<div>
+<h1>Volver a los valores del {{ momento.texto }}</h1>
+<p class="subtitulo">Versión {{ destino.configuracion.version }}. Se guarda como una versión nueva: la de ahora también queda en el historial.</p>
+</div>
+</div>
+{% if not se_puede %}
+{{ vacio("candado", "Esos valores ya no se pueden usar", "No son compatibles con lo que ahora trae el archivo de configuración. Cambia a mano los que necesites.", "/configuracion", "Ir a Configuración") }}
+{% elif not cambios %}
+{{ vacio("bien", "Son los mismos valores que usas ahora" if not es_la_activa else "Es la versión que usas ahora", "No hay nada que cambiar.", "/configuracion/historial", "Ver el historial") }}
+{% else %}
+<section class="tarjeta grupo-ajustes" aria-labelledby="que-cambia">
+<h2 id="que-cambia">{{ cambios | length }} {{ "valor cambia" if cambios | length == 1 else "valores cambian" }}</h2>
+<div class="tabla-de-ajustes">
+<table class="simple ajustes-tabla">
+<thead><tr><th scope="col" class="th">Valor</th><th scope="col" class="th">Ahora</th><th scope="col" class="th">Quedaría</th></tr></thead>
+<tbody>
+{% for c in cambios %}<tr><th scope="row">{{ c.nombre }}</th><td data-encabezado="Ahora">{{ c.antes }}</td><td data-encabezado="Quedaría"><strong>{{ c.despues }}</strong></td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+<form class="guardar" method="post" action="/configuracion/regresar">
+<input type="hidden" name="version" value="{{ destino.id }}">
+<input type="hidden" name="base" value="{{ base }}">
+<div class="impacto">
+{% for frase in efecto.frases %}<p class="{{ "impacto-titulo" if loop.first else "impacto-frase" }}">{{ frase }}</p>{% endfor %}
+{{ cifras(efecto) }}
+{{ movidas(efecto) }}
+</div>
+<div class="guardar-acciones">
+<a class="boton boton-suave" href="/configuracion/historial">Cancelar</a>
+<button class="boton-primario"{% if not puede_guardar %} disabled{% endif %}>{{ icono("deshacer", "icono-chico") }}Volver a estos valores</button>
+</div>
+</form>
+{% endif %}
+{% endblock %}

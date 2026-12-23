@@ -5,7 +5,9 @@
 insumo para el diseño de la parte C del REQ-2026-0001, que es donde vive la API (§3.3 punto 7,
 DEC-218): "da lo mismo que el tablero, con los filtros del punto 5".
 **Estado:** BORRADOR · 2026-12-01 · issue #71. Para decidir el 7 de dic.
-([preguntas-para-jesus.md](preguntas-para-jesus.md)).
+([preguntas-para-jesus.md](preguntas-para-jesus.md)). Desde DEC-360, las filas y los detalles traen además
+`titulo` (como lo publica el comercio) y `categoria`. La API sigue siendo solo de lectura: los valores de
+Configuración se cambian desde el tablero, con sesión, nunca con un token (DEC-361).
 
 ---
 
@@ -192,7 +194,7 @@ no publica.
   "motivo_principal": null,
   "motivos": [],
   "marcas": [],
-  "en_una_frase": "Precio habitual $119.00 y hoy $22.00: 81.5 % abajo de verdad. En Amazon a $119.00 deja $61.44 netos por unidad.",
+  "en_una_frase": "Precio habitual $119.00 y hoy $22.00: 81.5 % abajo de verdad. En Amazon a $119.00 ganas $52.27 por unidad",
   "precio": {
     "oferta": {"valor": "22.00", "texto": "$22.00"},
     "antes": {"valor": "129.00", "texto": "$129.00"},

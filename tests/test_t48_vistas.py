@@ -1,4 +1,5 @@
-"""Pruebas de T48 (48.2) de req-2026-0001-c-tablero: la lista y la ficha de Artículos (CMP-38).
+"""Pruebas de T48 (48.2) de req-2026-0001-c-tablero, con la forma de DEC-360: la lista y la ficha
+de Artículos (CMP-38).
 
 Datos sintéticos de ``lectura_datos_articulos`` sobre el adaptador en memoria, con el armado de
 la app de ``test_t43_vistas`` (sesión por token) y un doble que cambia nombres para probar el
@@ -18,6 +19,8 @@ from fastapi.testclient import TestClient
 
 from lectura_datos import AL, REFERENCIA, SIERRA, SIN_CODIGO, TALADRO
 from lectura_datos_articulos import MINUSCULA
+from oip.lectura.columnas import COLUMNAS_ARTICULOS, encabezados_csv
+from pantalla import activa, exportar, menu
 from test_lectura_contrato import _articulos_de
 from test_t43_vistas import _app
 
@@ -75,14 +78,15 @@ def test_la_lista_muestra_los_articulos_visibles_a_al(cliente):
     r = cliente.get("/articulos", params={"al": AL_TEXTO})
     assert r.status_code == 200 and "<nav" in r.text
     assert _ids_html(r.text) == [str(i) for i in ORDEN_AL]
-    assert 'aria-current="page">Artículos</a>' in r.text
+    assert activa(r.text) == "Artículos"
     assert "MarcaT T-38A" in r.text and "lijadora sin marca" in r.text
+    # El nombre que le da el comercio va bajo la marca y el modelo.
+    assert "Sierra circular sintética" in r.text
 
 
 def test_la_navegacion_va_en_el_orden_del_mapa(cliente):
-    texto = cliente.get("/articulos").text
-    nav = re.search(r'<nav class="navegacion".*?</nav>', texto, re.S).group(0)
-    assert re.findall(r">([^<]+)</a>", nav) == [
+    assert [nombre for _, nombre in menu(cliente.get("/articulos").text)] == [
+        "Inicio",  # DEC-360
         "Oportunidades",
         "Artículos",
         "Viajes",
@@ -91,6 +95,7 @@ def test_la_navegacion_va_en_el_orden_del_mapa(cliente):
         "Solicitudes",  # T74 (parte D)
         "Revisión manual",
         "Cargas",
+        "Configuración",  # DEC-361
     ]
 
 
@@ -119,20 +124,27 @@ def test_los_campos_vacios_del_formulario_no_filtran(cliente):
     assert _ids_html(cliente.get("/articulos", params=vacio).text) == [str(i) for i in ORDEN_AL]
 
 
-def test_los_encabezados_html_son_los_del_csv(cliente):
+def test_la_pantalla_lleva_sus_columnas_y_el_csv_las_del_contrato(cliente):
     texto = cliente.get("/articulos", params={"al": AL_TEXTO}).text
     tabla = re.search(r'<table id="tabla-articulos">.*?</thead>', texto, re.S).group(0)
-    encabezados = [html.unescape(h) for h in re.findall(r'data-clave="[^"]+"[^>]*>([^<]+)', tabla)]
+    assert re.findall(r'data-clave="[^"]+"[^>]*>([^<]+)', tabla) == [
+        "Artículo",
+        "Más barato",
+        "Comercios",
+        "Disponibilidad",
+        "Última evaluación",
+        "Visto",
+    ]
     r = cliente.get("/api/v1/articulos", params={"al": AL_TEXTO, "formato": "csv"})
     primera = next(csv.reader(io.StringIO(r.text.lstrip("﻿"))))
-    assert encabezados == primera
+    assert primera == encabezados_csv(COLUMNAS_ARTICULOS)  # CTR-10, sin cambio (DEC-356)
 
 
 def test_exportar_csv_lleva_los_mismos_filtros_el_mismo_al_y_formato_csv(cliente):
     params = {"al": AL_TEXTO, "q": "marcat", "categoria": "tools", "con_oportunidad": "true"}
-    texto = cliente.get("/articulos", params=params).text
-    enlace = html.unescape(re.search(r'href="(/api/v1/articulos\?[^"]+)"', texto).group(1))
+    enlace, _ = exportar(cliente.get("/articulos", params=params).text)
     partes = urlsplit(enlace)
+    assert partes.path == "/api/v1/articulos"
     consulta = parse_qs(partes.query)
     assert consulta == {
         "q": ["marcat"],
@@ -163,7 +175,8 @@ def test_fragmento_restauracion_de_historial_y_vary(cliente):
     assert "<nav" in restaurar.text and 'class="filtros"' in restaurar.text
     completa = cliente.get("/articulos")
     assert 'id="resultados"' in completa.text and 'type="search" name="q"' in completa.text
-    assert 'hx-get="/articulos"' in completa.text and 'hx-push-url="true"' in completa.text
+    # Filtrar cambia la dirección sin llenar el historial del navegador.
+    assert 'hx-get="/articulos"' in completa.text and 'hx-replace-url="true"' in completa.text
     for r in (fragmento, restaurar, completa):
         assert r.headers["vary"] == "HX-Request, HX-History-Restore-Request"
 
@@ -205,25 +218,63 @@ def test_la_ficha_de_sierra_muestra_series_publicaciones_amazon_y_evaluaciones(c
     assert r.status_code == 200
     texto = r.text
     assert "<h1>MarcaT T-38A</h1>" in texto and "Herramientas" in texto
+    assert '<p class="subtitulo">Sierra circular sintética</p>' in texto
     assert "Marca y modelo" in texto and "marcat|t-38a" in texto
     assert "Precio por comercio (60 días)" in texto
-    assert '<svg viewBox="0 0 720 260" role="img" aria-labelledby="g-titulo g-desc"' in texto
+    assert 'role="group" aria-labelledby="g-titulo g-desc"' in texto
     assert 'class="serie serie-1"' in texto and 'class="serie serie-2"' in texto
-    assert 'class="liquidacion"' in texto  # el último precio de tienda-prueba-2
+    assert 'class="marca-punto liquidacion"' in texto  # el último precio de tienda-prueba-2
     assert "tienda-prueba-2 · tp2-cv" in texto
     # Las referencias de la última evaluación como líneas punteadas.
-    assert texto.count('<g class="referencia">') == 2  # $119.00 (dos) y $109.00
+    trazo = re.search(r'<svg class="grafica-trazo".*?<svg class="grafica-nombres"', texto, re.S)
+    assert trazo.group(0).count('<g class="referencia">') == 2  # $119.00 (dos) y $109.00
     assert "<summary>Ver los valores</summary>" in texto
     # Publicaciones, Amazon, venta local y evaluaciones.
     detalle = datos.consultas.articulo(SIERRA, AL)
     for p in detalle.publicaciones:
         assert p.precio.texto in texto
     assert "Existencia limitada" in texto and 'class="ins ins-aviso"' in texto
-    assert 'id="tabla-amazon"' in texto and "$115.00" in texto and "11000" in texto
+    assert 'id="tabla-amazon"' in texto and "$115.00" in texto and "11,000" in texto
     assert "$1,500.00" in texto and "$86.71" in texto and "MSRP (fabricante)" in texto
     for e in detalle.evaluaciones:
         assert f'href="/evaluaciones/{e.id}"' in texto
-    assert 'aria-current="page">Artículos</a>' in texto
+    assert activa(texto) == "Artículos"
+
+
+def test_la_ficha_abre_con_lo_que_decide_una_compra(cliente):
+    texto = _ficha(cliente).text
+    cifras = re.search(r'<dl class="heroe-cifras">.*?</dl>', texto, re.S).group(0)
+    assert re.findall(r'<dt>([^<]+)</dt><dd><span class="cifra-valor[^"]*">([^<]+)<', cifras) == [
+        ("Más barato hoy", "$27.00"),
+        ("Precio habitual", "$119.00"),
+        ("Mercado hoy", "$119.00"),
+        ("Mínimo en Amazon", "$109.00"),
+    ]
+    assert "tienda-prueba-2 · tp2-cv" in cifras  # dónde está más barato
+    assert '<span class="ins nivel-2 ins-grande">Muy recomendable</span>' in cifras
+
+
+def test_cada_punto_de_la_grafica_se_puede_senalar_y_enfocar(cliente):
+    """El globo sale al pasar el ratón y con el teclado; los mismos valores van en la tabla."""
+    texto = _ficha(cliente).text
+    puntos = re.findall(
+        r'<svg class="punto[^"]*" [^>]*tabindex="0" role="img" aria-label="([^"]+)"', texto
+    )
+    assert len(puntos) == 5
+    assert "tienda-prueba-2 · tp2-cv: $27.00 · 18 nov 2026, 08:00 (liquidación)" in puntos
+    assert texto.count('<circle class="toque" r="14"/>') == 5  # se toca fácil: 28 px
+    valores = re.search(r'<table id="tabla-valores-grafica">.*?</table>', texto, re.S).group(0)
+    assert valores.count("<tr>") == 1 + 5 + 2  # encabezado, puntos y referencias
+
+
+def test_la_disponibilidad_va_en_una_franja_por_publicacion_con_su_texto(cliente):
+    texto = _ficha(cliente).text
+    franjas = re.findall(r'<svg class="banda" role="img" aria-label="([^"]+)"', texto)
+    assert len(franjas) == 3
+    assert franjas[2] == (
+        "tienda-prueba-2 · tp2-cv: Agotado desde 17 nov 2026, 03:00; "
+        "Existencia limitada desde 18 nov 2026, 08:00"
+    )
 
 
 def test_el_orden_de_los_bloques_es_el_del_mapa(cliente):
@@ -273,7 +324,8 @@ def test_un_rango_corto_sin_puntos_dice_sin_precios(hacer, datos):
             return ()
 
     texto = _ficha(hacer(SinPrecios())).text
-    assert "Sin precios en este rango" in texto and "<svg" not in texto
+    assert "Sin precios en este rango" in texto and '<figure class="grafica-marco">' not in texto
+    assert '<svg class="banda"' not in texto
     assert texto.count("Sin datos en este rango") == 2  # disponibilidad y Amazon
 
 
@@ -334,7 +386,11 @@ def test_un_nombre_o_una_etiqueta_con_script_sale_escapado(hacer, datos):
     assert f"<h1>{ESCAPADO}</h1>" in ficha
     desc = re.search(r'<desc id="g-desc">(.*?)</desc>', ficha, re.S).group(1)
     assert f"tienda-prueba · {ESCAPADO}" in desc
-    assert re.search(rf'class="etiqueta-serie"[^>]*>tienda-prueba · {re.escape(ESCAPADO)}<', ficha)
+    assert re.search(
+        rf'class="etiqueta-serie"[^>]*><tspan class="cifra">[^<]+</tspan> tienda-prueba · '
+        rf"{re.escape(ESCAPADO)}<",
+        ficha,
+    )
     valores = re.search(r'<table id="tabla-valores-grafica">.*?</table>', ficha, re.S).group(0)
     assert f"tienda-prueba · {ESCAPADO}" in valores
     lista = cliente.get("/articulos").text
@@ -343,9 +399,9 @@ def test_un_nombre_o_una_etiqueta_con_script_sale_escapado(hacer, datos):
 
 def test_un_enlace_que_no_es_http_no_se_pinta_como_enlace(hacer, datos):
     ficha = _ficha(hacer(_Malicioso(datos.consultas))).text
-    assert "javascript:" not in ficha and "Ver en el comercio</a>" not in ficha
+    assert "javascript:" not in ficha and "Ver en el comercio" not in ficha
     buena = _ficha(hacer(datos.consultas)).text
-    assert 'rel="noopener noreferrer" target="_blank">Ver en el comercio</a>' in buena
+    assert 'rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>' in buena
 
 
 def test_sin_sesion_la_lista_y_la_ficha_redirigen_a_entrar(hacer, datos):
@@ -357,7 +413,9 @@ def test_sin_sesion_la_lista_y_la_ficha_redirigen_a_entrar(hacer, datos):
 
 def test_la_ficha_no_lleva_script_ni_estilos_en_linea_ni_colores(cliente):
     texto = _ficha(cliente).text
-    svg = re.search(r"<svg.*?</svg>", texto, re.S).group(0)
-    assert not re.search(r"\s(fill|stroke|style|on[a-z]+)\s*=", svg)
-    assert "<script" not in svg
+    dibujos = re.search(r"<figure.*?</figure>", texto, re.S).group(0) + "".join(
+        re.findall(r'<svg class="banda".*?</svg>', texto, re.S)
+    )
+    assert not re.search(r"\s(fill|stroke|style|on[a-z]+)\s*=", dibujos)
+    assert "<script" not in dibujos
     assert texto.count("<script") == 1  # solo htmx.min.js
