@@ -12,6 +12,8 @@
   tablero, no carga nada, los enlista en la salida de errores y sale con 1 (DEC-361):
   ``--conservar-tablero`` lo carga y deja esos valores encima; ``--descartar-tablero`` usa solo
   el archivo.
+- ``oip config exportar [--instante ISO]``: imprime en YAML la configuración activa, con lo que
+  se cambió en el tablero (DEC-361). Sin ninguna, sale con 1.
 - ``oip cargar <archivo> [--instante ISO]``: carga un archivo JSON Lines o CSV (CMP-08) con
   la configuración activa a ese instante, evalúa al final cada observación nueva de un origen
   de compra (CMP-21, T21) e imprime el reporte de carga (CTR-05) en JSON.
@@ -132,6 +134,7 @@ from oip.configuracion import (
     ConfiguracionVersionada,
     ErrorConfiguracion,
     cargar_configuracion,
+    texto_de_configuracion,
 )
 from oip.entradas.cargador import ErrorDeArchivo, cargar_archivo, dia_de_carga
 from oip.persistencia.ensamblador import ErrorEnsamblador, recalcular
@@ -422,6 +425,8 @@ def _analizador() -> argparse.ArgumentParser:
         const="descartar",
         help="usar solo los valores del archivo",
     )
+    config_exportar = acciones.add_parser("exportar", help="imprimir en YAML la versión activa")
+    config_exportar.add_argument("--instante", type=_instante, default=None)
 
     cargar = comandos.add_parser("cargar", help="cargar un archivo .jsonl o .csv")
     cargar.add_argument("archivo", type=Path)
@@ -965,6 +970,8 @@ def main(
         if argumentos.comando == "evaluacion":
             return _recalcular(argumentos.id, repositorio(), salida)
         instante = argumentos.instante if argumentos.instante is not None else reloj()
+        if argumentos.comando == "config" and argumentos.accion == "exportar":
+            return _config_exportar(repositorio(), instante, salida, errores)
         if argumentos.comando == "config":
             fijado = argumentos.instante is not None
             return _config_cargar(
@@ -1382,6 +1389,19 @@ def _config_cargar(
             file=errores,
         )
         return 1
+    return 0
+
+
+def _config_exportar(
+    repo: Repositorio, instante: dt.datetime, salida: TextIO, errores: TextIO
+) -> int:
+    activa = repo.version_configuracion_activa(instante)
+    if activa is None:
+        print("oip: no hay configuración activa a ese instante", file=errores)
+        return 1
+    guardada = activa.cargada_en.astimezone(dt.UTC).isoformat()
+    print(f"# Versión {activa.configuracion.version}, activa desde {guardada}.", file=salida)
+    print(texto_de_configuracion(activa.configuracion.contenido), end="", file=salida)
     return 0
 
 

@@ -68,6 +68,7 @@ __all__ = [
     "cargar_configuracion_texto",
     "configuracion_de_datos",
     "datos_de_configuracion",
+    "texto_de_configuracion",
 ]
 
 #: ``schemaVersion`` que entiende este módulo: "1" (parte B), "2" (parte C: viajes, avisos y
@@ -1482,6 +1483,28 @@ def datos_de_configuracion(configuracion: Configuracion) -> dict[str, Any]:
         raise TypeError("configuracion: se esperaba una Configuracion")
     datos: dict[str, Any] = _plano(configuracion)
     return datos
+
+
+class _EscritorYaml(yaml.SafeDumper):
+    """``SafeDumper`` que escribe un ``Decimal`` como el número que se lee en el archivo."""
+
+
+def _numero_en_yaml(escritor: yaml.SafeDumper, valor: Decimal) -> yaml.ScalarNode:
+    texto = format(valor, "f")
+    tipo = "float" if "." in texto else "int"
+    return escritor.represent_scalar(f"tag:yaml.org,2002:{tipo}", texto)
+
+
+_EscritorYaml.add_representer(Decimal, _numero_en_yaml)
+
+
+def texto_de_configuracion(configuracion: Configuracion) -> str:
+    """El YAML de una configuración, sin comentarios: leerlo con ``cargar_configuracion_texto``
+    da el mismo contenido. Sirve para llevar al archivo lo que se cambió en el tablero (DEC-361).
+    """
+    datos = datos_de_configuracion(configuracion)
+    # _EscritorYaml es un SafeDumper: solo escribe tipos simples.
+    return yaml.dump(datos, Dumper=_EscritorYaml, allow_unicode=True, sort_keys=False)
 
 
 def cargar_configuracion(ruta: str | Path) -> ConfiguracionVersionada:

@@ -11,7 +11,7 @@ import datetime as dt
 import io
 import json
 import logging
-from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -29,7 +29,12 @@ from oip.configurable.servicio import (
     VersionDesconocida,
 )
 from oip.configurable.vigente import ConfiguracionVigente
-from oip.configuracion import ErrorConfiguracion
+from oip.configuracion import (
+    ErrorConfiguracion,
+    cargar_configuracion,
+    cargar_configuracion_texto,
+    texto_de_configuracion,
+)
 from oip.persistencia.configurable import (
     ORIGEN_TABLERO,
     Avance,
@@ -40,6 +45,7 @@ from oip.persistencia.configurable import (
 )
 from oip.persistencia.repositorios import ErrorDeIntegridad, RepositorioMemoria
 
+RAIZ = Path(__file__).resolve().parent.parent
 MIN = dt.timedelta(minutes=1)
 COMPRAR_YA = "levels.thresholds.COMPRAR_YA.min_real_discount_pct"
 MUY = "levels.thresholds.MUY_RECOMENDABLE.min_real_discount_pct"
@@ -520,28 +526,20 @@ def test_si_no_se_pueden_juntar_no_se_carga_nada(t):
 
 @pytest.fixture
 def cli(t, monkeypatch, tmp_path):
-    """``oip config cargar`` sobre el repositorio de ``t`` y un archivo de verdad."""
-    import yaml
-
+    """``oip config …`` sobre el repositorio de ``t``; ``cargar``, con un archivo de verdad."""
     from oip import cli as modulo
-    from oip.configuracion import datos_de_configuracion
 
     monkeypatch.setattr(modulo, "_cambios_sobre", lambda repo: t.cambios)
 
-    def plano(valor):
-        if isinstance(valor, dict):
-            return {k: plano(v) for k, v in valor.items()}
-        if isinstance(valor, list):
-            return [plano(v) for v in valor]
-        return float(valor) if isinstance(valor, Decimal) else valor
-
     def correr(configuracion, *opciones: str, al: dt.datetime = AL + MIN):
-        ruta = tmp_path / "oip-config.yaml"
-        datos = plano(datos_de_configuracion(configuracion.contenido))
-        ruta.write_text(yaml.safe_dump(datos), "utf-8")
+        orden = ["config", "exportar"]
+        if configuracion is not None:
+            ruta = tmp_path / "oip-config.yaml"
+            ruta.write_text(texto_de_configuracion(configuracion.contenido), "utf-8")
+            orden = ["config", "cargar", str(ruta)]
         salida, errores = io.StringIO(), io.StringIO()
         codigo = main(
-            ["config", "cargar", str(ruta), *opciones],
+            [*orden, *opciones],
             repositorio=lambda: t.repo,
             reloj=lambda: al,
             salida=salida,
@@ -590,6 +588,29 @@ def test_config_cargar_sin_cambios_del_tablero_sigue_igual(t, cli):
     assert json.loads(salida)["version"] == "2026-12-19.1"
     # Las dos opciones a la vez no se aceptan.
     assert cli(_archivo(), "--conservar-tablero", "--descartar-tablero")[0] == 2
+
+
+def test_config_exportar_lleva_al_archivo_lo_que_se_cambio_en_el_tablero(t, cli):
+    t.guardar("compra", AL, levels__min_per_unit__amount="25.50")
+    codigo, texto, errores = cli(None)
+    assert codigo == 0 and errores == ""
+    assert texto.startswith("# Versión 2026-12-18.T2, activa desde 2026-12-18T17:00:00+00:00.\n")
+    exportada = cargar_configuracion_texto(texto).contenido
+    assert exportada == t.cambios.activa(AL + MIN).configuracion.contenido
+    # Con otro version, ese archivo entra sin chocar con el tablero.
+    nuevo = cargar_configuracion_texto(texto.replace("2026-12-18.T2", "2026-12-19.1"))
+    assert cli(nuevo)[0] == 0
+    # Antes de la primera versión no hay nada que exportar.
+    codigo, texto, errores = cli(None, "--instante", "2020-01-01T00:00:00+00:00")
+    assert (codigo, texto) == (1, "") and "no hay configuración activa" in errores
+
+
+@pytest.mark.parametrize(
+    "ruta", ["config/oip-config.yaml", "tests/fixtures/config/base.yaml"], ids=["rocky", "base"]
+)
+def test_el_yaml_exportado_tiene_los_mismos_valores(ruta):
+    original = cargar_configuracion(RAIZ / ruta).contenido
+    assert cargar_configuracion_texto(texto_de_configuracion(original)).contenido == original
 
 
 def test_un_cambio_sin_base_no_se_inventa(t):
