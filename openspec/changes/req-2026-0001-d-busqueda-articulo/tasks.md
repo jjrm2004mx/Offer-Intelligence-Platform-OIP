@@ -80,6 +80,37 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - [x] 76.1 Runbook y actualización de los servicios
 - [x] 76.2 Recorrido real con evidencia en el PR
 
+## 80. T80 — Nueva búsqueda desde el tablero (DEC-364)
+
+- **Objetivo:** que Jesús pida la búsqueda de un cliente en Solicitudes, sin archivos ni comandos.
+- **Capacidad:** `busqueda-por-articulo`. **Escenarios:** ninguno nuevo del REQ; D7 y D8 siguen en verde.
+- **Construye (design.md §12):** CMP-98 a CMP-100, CTR-37, MIG-0014, runbook §1.20.
+- **Comportamientos esperados:**
+  - "Nueva búsqueda" sale en Solicitudes y en Inicio; el formulario sirve en el teléfono y sin scripts.
+  - Antes de buscar se ve qué comercios se consultan hoy y cuántas consultas gasta y quedan.
+  - Un dato que no sirve sale en su campo, con lo escrito intacto; un correo o un teléfono en el alias se rechaza.
+  - Guardar lleva al detalle, que se actualiza hasta que hay resultado; varios clics dejan una sola búsqueda.
+  - Un token de la API o un formulario de otro sitio no guardan; el rol no puede leer el alias ni el código postal.
+- **Pruebas que escribe:** `tests/test_t80_nueva_busqueda.py`.
+- **Depende de:** T74, T79.
+
+- [x] 80.1 Revisar lo escrito y decir qué comercios se consultan hoy
+- [x] 80.2 MIG-0014 y `RepositorioAltas`, probados en memoria y en PostgreSQL con el rol `oip_config`
+- [x] 80.3 Pantalla, vista previa y botones
+- [ ] 80.4 Instalar en Rocky (runbook §1.20) y ver una búsqueda real
+
+## 82. T82 — Buscar por nombre y elegir el artículo (DEC-366)
+
+- **Objetivo:** atender a un cliente que pide algo por su nombre, sin que Jesús conozca el modelo.
+- **Capacidad:** `opciones-por-articulo`. **Escenarios:** ninguno nuevo del REQ; D1 a D8 siguen en verde.
+- **Construye (design.md §13):** resultado `POR_ELEGIR`, "¿Cuál es?" en el detalle y el texto del 🔎.
+- **Pruebas que escribe:** `tests/test_t80_nueva_busqueda.py`.
+- **Depende de:** T75, T80.
+
+- [x] 82.1 Conservar lo que dio el buscador cuando nada coincide, sin recomendarlo
+- [x] 82.2 Elegir en el detalle y buscar el modelo exacto sin gastar otra consulta
+- [ ] 82.3 Ver una búsqueda real por nombre (después de instalar, runbook §1.20)
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

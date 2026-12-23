@@ -152,8 +152,8 @@ client_search:                      # PAR-18 [RN-011 v2]
 | Tema | Medida |
 |---|---|
 | Quién consulta | Solo el Worker; el servicio de búsqueda solo crea trabajos. `scripts/check-egress.sh` sin cambios |
-| Datos del cliente | Solo alias (ya en B); no sale en logs, excepciones, avisos ni en el CSV de la API pública; en el tablero sí (es para Jesús) |
-| Tablero | Mismo acceso de C (DEC-346); la API sigue de solo lectura |
+| Datos del cliente | Solo alias (ya en B); no sale en logs, excepciones, avisos ni en el CSV de la API pública; en el tablero sí (es para Jesús). Al escribirlo ahí se rechazan correos y teléfonos (§12) |
+| Tablero | Mismo acceso de C (DEC-346); la API sigue de solo lectura. Pedir una búsqueda exige sesión de usuario y usa el rol `oip_config` (§12) |
 
 ### 10. Estrategia de pruebas
 
@@ -177,6 +177,28 @@ client_search:                      # PAR-18 [RN-011 v2]
 | ADR-023 | Consulta responsable | Respeta (prioridad sin límites distintos) |
 | ADR-027 | Contratos versionados | **Toca:** CTR-24 sube a v1.1 compatible (`query`, `stores`) |
 | ADR-028 | Migraciones | Respeta (MIG-0011 con bajada y prueba) |
+
+### 12. Pedir la búsqueda desde el tablero (T80; DEC-364)
+
+| ID | Módulo | Hace | No hace |
+|---|---|---|---|
+| CMP-98 | `oip/busqueda/alta.py` | Pasa lo escrito a `client_request` con `leer_captura`, con un mensaje por campo, y dice qué pasaría hoy con cada comercio usando `planear`. Puro | Reloj, I/O |
+| CMP-99 | `oip/persistencia/busqueda/alta.py` | `RepositorioAltas` (CTR-37) en memoria y PostgreSQL: `load_run`, `client_request` y `client_search` en una transacción | Leer el alias o el código postal |
+| CMP-100 | `oip/web/vistas/solicitudes.py` y plantillas | `GET` y `POST /solicitudes/nueva`, y `POST /solicitudes/nueva/vista-previa` | Consultar comercios |
+
+- **CTR-37:** guarda una solicitud y devuelve el número de su búsqueda. La identidad es la huella de la captura (la misma del cargador), con candado por huella: varios clics a la vez dejan una sola búsqueda.
+- **MIG-0014** `0014_solicitud_en_tablero`: permisos del rol `oip_config` y el resultado `POR_ELEGIR` de TAB-30 (§13), sin tablas, secretos ni roles nuevos.
+- **Respuestas:** 303 al detalle; 422 con lo escrito y el error en su campo; 409 si hoy ningún comercio se puede consultar; 403 con un token o desde otro sitio; 503 si la configuración no trae la parte D.
+- **Después de guardar** no hay camino nuevo: `oip-ingesta` planea la búsqueda como cualquier otra. El detalle avisa si el Worker no ha dado señales.
+
+### 13. Buscar por nombre y elegir (T82; DEC-366)
+
+1. El texto va tal cual en `query` del `REQUEST`. El Worker entrega las candidatas del buscador, coincidan o no (CTR-24 sin cambios).
+2. `DatoBusqueda.pedido` dice con qué texto salió cada una. `armar_opciones`, si ningún producto es ese modelo, las deja en "otras" sin artículo (`item` nulo, motivo `SOLO_POR_NOMBRE`), y el resultado es `POR_ELEGIR`.
+3. `DetalleSolicitud.por_elegir` junta una por producto y `POST /solicitudes/{n}/elegir` guarda la solicitud del modelo exacto con CTR-37.
+4. La búsqueda nueva usa lo ya consultado (menos de 1 h, en línea y en cada tienda del pedido). `ya_consultado` deja 5 minutos de margen para que siga vigente cuando `oip-ingesta` la planee.
+
+**Límite:** un comercio cuyo buscador no da modelo ni código de barras no permite elegir. Las candidatas quedan como publicaciones, igual que en T75, y el seguimiento diario las puede consultar.
 
 ## Risks / Trade-offs
 

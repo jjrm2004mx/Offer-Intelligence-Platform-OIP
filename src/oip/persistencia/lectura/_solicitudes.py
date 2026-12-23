@@ -3,8 +3,8 @@ solo lugar.
 
 Las dos implementaciones de ``ConsultasLectura`` leen las filas de TAB-30 ``client_search``
 iniciadas a ``al`` o antes, las de TAB-31 ``client_search_option`` de esas búsquedas, la
-solicitud de la parte B (``client_request``, con el alias: el tablero es para Jesús) y el
-producto y el título de cada observación (``price_observation``), y las arman aquí. Nada se
+solicitud de la parte B (``client_request``, con el alias: el tablero es para Jesús) y, de cada
+observación, su título y su producto (marca, modelo y código de barras), y las arman aquí. Nada se
 calcula: los montos y porcentajes son los guardados por el servicio de búsqueda (T73).
 
 Orden de la lista: de la búsqueda más nueva (número mayor) a la más vieja; el tope se queda con
@@ -152,7 +152,7 @@ def _opcion(
     f: Fila, cantidad: int | None, observadas: Mapping[UUID, Fila], momento: _Momento
 ) -> OpcionLeida:
     observaciones = tuple(UUID(str(i)) for i in f["observation_ids"])
-    articulo = next((observadas[o]["product_id"] for o in observaciones if o in observadas), None)
+    observada: Fila = next((observadas[o] for o in observaciones if o in observadas), {})
     motivo = None
     if f["reason"] is not None:
         motivo = MotivoOpcion(f["reason"]).texto(f["available_quantity"])
@@ -185,7 +185,11 @@ def _opcion(
         viaje=_monto(f["trip_cost"]),
         entrega=_monto(f["delivery_cost"]),
         observaciones=observaciones,
-        articulo=articulo,
+        articulo=observada.get("product_id"),
+        titulo=observada.get("title"),
+        marca=observada.get("brand"),
+        modelo=observada.get("model"),
+        gtin=observada.get("gtin"),
     )
 
 
@@ -259,5 +263,6 @@ def armar_detalle(
         viaje=viaje,
         entrega=entrega,
         costos=costos,
-        titulo=_titulo(ordenadas, observadas),
+        # Por elegir todavía no hay un artículo: el título sería el de uno cualquiera (DEC-366).
+        titulo=None if busqueda["outcome"] == "POR_ELEGIR" else _titulo(ordenadas, observadas),
     )

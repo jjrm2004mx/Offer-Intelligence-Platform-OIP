@@ -7,7 +7,8 @@ Jesús (Rocky Linux 10.2 + Podman rootless) con la parte B** del REQ-2026-0001 (
 servicio HTTP de la parte C (`oip-web`) se despliega en §1.12, el servicio de avisos por Telegram
 (`oip-avisos`) en §1.13, el bot (`oip-bot`) en §1.14 y la ingesta del Worker de la parte A
 (`oip-ingesta`) en §1.16. La búsqueda por artículo de la parte D (T76) no agrega servicios: §1.17. La ficha de Amazon por
-Keepa (T70), tampoco: §1.18. Los valores que se cambian en el tablero (T79) están en §1.19.
+Keepa (T70), tampoco: §1.18. Los valores que se cambian en el tablero (T79) están en §1.19 y
+las búsquedas de clientes que se piden ahí (T80), en §1.20.
 
 Reglas que valen para todos los comandos de este documento:
 
@@ -198,7 +199,7 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
      migraciones se lanzan a mano, **después del respaldo** del paso 3.
 
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
-   (debe decir `0013_configuracion (head)` con las migraciones de hoy).
+   (debe decir `0014_solicitud_en_tablero (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
 
 Ninguna migración se edita ni se reemplaza por un `ALTER` manual (DEC-179). Desde el primer
@@ -232,7 +233,7 @@ cd ~/oip-pruebas
   $A current                                                      # 0001_esquema
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 0
   $A upgrade head
-  $A current                                                      # 0013_configuracion (head)
+  $A current                                                      # 0014_solicitud_en_tablero (head)
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 3
   podman exec oip-db dropdb -U oip oip_poc_migraciones
 )
@@ -574,8 +575,8 @@ no puede escribir, crear tablas temporales ni leer `client_request`, `store_visi
 base a `PUBLIC` (cierra el pendiente de seguridad del Inc. 1). Reglas de esta sección:
 
 - **Ningún comando consulta comercios** (DEC-041, DEC-122, DEC-194).
-- Desde T79, `oip-web` abre otra conexión, como `oip_config`, solo para guardar la configuración que
-  se cambia en el tablero. Su secreto se crea **antes** del paso 4 (§1.19, paso 2).
+- Desde T79, `oip-web` abre otra conexión, como `oip_config`, solo para guardar lo que se
+  escribe en el tablero: la configuración y, desde T80, las búsquedas de clientes. Su secreto se crea **antes** del paso 4 (§1.19, paso 2).
 - **Nunca en todas las interfaces del host.** El Quadlet publica en `127.0.0.1:8480` (puerto del host; dentro del contenedor es el 8000); la VPN
   agrega solo la IP de `wg0` con un *drop-in* (DEC-339). `OIP_WEB_HOST` vale "todas las
   interfaces" solo **dentro del contenedor** (es su propia interfaz): lo que sale al host lo
@@ -589,7 +590,7 @@ construir, respaldo y su prueba, `systemctl --user restart oip-migraciones`). De
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
 mkdir -p ~/oip/config
 cp config/*.yaml ~/oip/config/
 ls -l ~/oip/config
@@ -875,7 +876,7 @@ su prueba, migración si hace falta) y se copia `config/` como en §1.12, paso 1
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
 cp config/*.yaml ~/oip/config/
 ```
 
@@ -1185,7 +1186,7 @@ respaldo y su prueba, migración):
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
 file deploy/quadlet/oip-bot.container deploy/oip-salida.sh      # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
 ```
@@ -1265,7 +1266,7 @@ cola queda vacía mientras los comercios sigan con `active: false`.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
 podman exec oip-db psql -U oip -d oip -tAc \
   "SELECT rolcanlogin, rolconnlimit FROM pg_roles WHERE rolname = 'oip_ingesta'"   # f|3
 ```
@@ -1306,7 +1307,7 @@ carga sus observaciones con el cargador de la parte B y da una vuelta del planif
 cd ~/oip-pruebas
 ss -ltn | grep -c ':8481 '                                      # 0: libre
 podman ps --format '{{.Names}} {{.Ports}}' | grep -c 8481       # 0
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
 cp config/*.yaml ~/oip/config/
 file deploy/quadlet/oip-ingesta.container deploy/oip-salida.sh  # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
@@ -1440,7 +1441,7 @@ construir, migrar). La imagen nueva también lee la configuración "3": se insta
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
 systemctl --user restart oip-ingesta oip-avisos oip-web
 systemctl --user is-active oip-ingesta oip-avisos oip-web      # active (tres veces)
 ~/oip/bin/oip-salida.sh mostrar oip-ingesta                    # la tabla inet oip_salida
@@ -1489,7 +1490,8 @@ podman exec oip-db psql -U oip -d oip -At \
 ```
 
 En la vuelta siguiente (60 s) aparece la búsqueda; el detalle se ve en Solicitudes del tablero y
-el 🔎 llega por Telegram. Para repetirla:
+el 🔎 llega por Telegram. Desde T80 lo normal es pedirla
+en el tablero, con **Nueva búsqueda** (§1.20). Para repetirla por comando:
 `podman exec oip-ingesta oip solicitud buscar <client_request_id>`.
 
 **5. Tope de SerpApi.** Los `TRACK` y los `REQUEST` gastan juntos `daily_cap` (el día cambia a
@@ -1579,7 +1581,8 @@ sección consulta comercios.**
   no tiene ninguna versión. Lo que no está en Configuración (qué comercios se consultan y a qué
   ritmo, el equipo autorizado, el chat de Telegram) se cambia ahí, en un PR, como siempre.
 - **Rol `oip_config`** (`CONNECTION LIMIT 2`): solo lee y agrega filas en `config_version` y
-  `config_change`. No puede modificar ni borrar una versión, ni ver las ofertas.
+  `config_change`. No puede modificar ni borrar una versión, ni ver las ofertas. Desde MIG-0014
+  también agrega búsquedas de clientes (§1.20).
 - Al guardar un valor que mueve las ofertas, `oip-ingesta` las vuelve a calcular con los datos que
   ya tienen (DEC-362); la pantalla enseña el avance.
 
@@ -1589,7 +1592,7 @@ Inicio de la imagen nueva falla. La imagen anterior sí trabaja con el esquema n
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0013_configuracion (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
 ```
 
 **2. `LOGIN` y contraseña de `oip_config`**, como `oip_avisos` en §1.13, paso 2: el secreto,
@@ -1733,6 +1736,45 @@ Después, la imagen y el Quadlet anteriores (sin el secreto) y reiniciar los tre
 hace falta bajar el esquema: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade
 0012_lector_solicitudes` (borra quién cambió qué y el avance del recálculo; las versiones guardadas
 se quedan). Para quitar el `LOGIN` del rol: `ALTER ROLE oip_config NOLOGIN` con el dueño.
+
+### 1.20 Nueva búsqueda desde el tablero (parte D; T80)
+
+En Solicitudes, **Nueva búsqueda** guarda la solicitud de un cliente y `oip-ingesta` la busca en su
+siguiente vuelta (60 s). No agrega contenedores, puertos, roles ni secretos: usa el rol
+`oip_config`, que ya tiene que estar instalado (§1.19). **Ningún comando de esta sección consulta
+comercios**; pedir una búsqueda en la pantalla sí gasta consultas del Worker.
+
+**1. Imagen y esquema.** Se sigue §1.5 (etiqueta de vuelta atrás, construir, respaldo y su prueba,
+migrar). **Se migra antes de reiniciar**: sin MIG-0014 el botón no puede guardar.
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
+```
+
+**2. Reiniciar los tres servicios** (los tres leen el resultado nuevo, "elige el artículo") y
+comprobar:
+
+```bash
+cd ~/oip-pruebas
+systemctl --user restart oip-web oip-ingesta oip-avisos
+~/oip/bin/oip-salida.sh mostrar oip-ingesta                             # la tabla inet oip_salida
+systemctl --user is-active oip-web oip-ingesta oip-avisos               # active (tres veces)
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8480/entrar   # 200
+```
+
+**3. Comprobar en el tablero.** Solicitudes › Nueva búsqueda abre el formulario y, al escribir un
+modelo, dice qué comercios se consultan hoy y cuántas consultas quedan. Hasta ahí no se guarda ni se
+gasta nada. La primera búsqueda real la pide Jesús.
+
+**4. Vuelta atrás.** La imagen anterior no entiende una búsqueda "elige el artículo": primero se baja
+el esquema **con la imagen nueva** y después se vuelve a la anterior (§1.10) y se reinician los tres.
+Las solicitudes guardadas se quedan; las que estaban por elegir pasan a "sin opciones disponibles":
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade 0013_configuracion
+```
 
 ## 2. Trampas conocidas
 

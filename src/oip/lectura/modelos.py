@@ -591,6 +591,20 @@ class OpcionLeida:
     entrega: Monto | None
     observaciones: tuple[UUID, ...]
     articulo: UUID | None
+    # DEC-366: qué artículo es, para elegirlo cuando no es el que se escribió.
+    titulo: str | None = None
+    marca: str | None = None
+    modelo: str | None = None
+    gtin: str | None = None
+
+    @property
+    def se_puede_elegir(self) -> bool:
+        """Lo dio el buscador, no es lo que se escribió y se puede pedir exacto."""
+        return (
+            self.item is None
+            and self.articulo is not None
+            and (self.modelo is not None or self.gtin is not None)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -637,6 +651,15 @@ class DetalleSolicitud:
     @property
     def recomendada(self) -> OpcionLeida | None:
         return self.disponibles[0] if self.disponibles else None
+
+    @property
+    def por_elegir(self) -> tuple[OpcionLeida, ...]:
+        """Una opción por cada artículo que Jesús puede elegir: la más barata (DEC-366)."""
+        unicas: dict[UUID | None, OpcionLeida] = {}
+        for o in self.otras:
+            if o.se_puede_elegir:
+                unicas.setdefault(o.articulo, o)
+        return tuple(unicas.values())
 
     @property
     def opciones(self) -> tuple[OpcionLeida, ...]:

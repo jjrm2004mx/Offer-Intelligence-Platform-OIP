@@ -38,7 +38,8 @@ Reglas de este servicio (precisiones de T73 para G4):
   servicio externo, las tiendas son las de su ``store_codes`` (T75).
 - **Datos de la lista:** las observaciones de los modelos de la solicitud (por GTIN o modelo
   normalizado) con ``extractedAt`` desde ``started_at − 60 min``, más todo lo que entregaron los
-  trabajos de la búsqueda (las candidatas del buscador, aunque solo coincidan por nombre).
+  trabajos de la búsqueda (las candidatas del buscador, aunque solo coincidan por nombre). Si
+  ninguna es lo que se escribió, Jesús elige cuál es en el tablero (DEC-366).
 - **Estado de un comercio consultado** al armar: con un trabajo abierto, "sin respuesta todavía"
   (solo en una ``PARCIAL``); con todos ``FALLIDO``, "sin resultado (error de consulta)"; si no,
   "sin resultado" cuando no dejó opciones.
@@ -325,9 +326,12 @@ class ServicioBusqueda:
                     salida[r.id] = oferta_completa(self._b, r)  # type: ignore[arg-type]
         return list(salida.values())
 
-    def _de_los_trabajos(self, trabajos: Sequence[Trabajo]) -> list[ObservacionRegistrada]:
-        """Lo que entregaron los trabajos de la búsqueda (sus recibos con carga, TAB-25)."""
-        salida: list[ObservacionRegistrada] = []
+    def _de_los_trabajos(
+        self, trabajos: Sequence[Trabajo]
+    ) -> list[tuple[ObservacionRegistrada, str | None]]:
+        """Lo que entregaron los trabajos de la búsqueda (sus recibos con carga, TAB-25), cada
+        una con el texto que se le pidió al comercio."""
+        salida: list[tuple[ObservacionRegistrada, str | None]] = []
         for t in trabajos:
             for recibo in self._a.recibos(t.id):  # type: ignore[attr-defined]
                 if recibo.carga is None:
@@ -337,7 +341,7 @@ class ServicioBusqueda:
                     continue
                 r = self._b.leer_observacion(id_)  # type: ignore[attr-defined]
                 if r is not None and not r.observacion.es_ficha_amazon:
-                    salida.append(oferta_completa(self._b, r))  # type: ignore[arg-type]
+                    salida.append((oferta_completa(self._b, r), t.consulta))  # type: ignore[arg-type]
         return salida
 
     # --- El ciclo -----------------------------------------------------------------------
@@ -406,13 +410,16 @@ class ServicioBusqueda:
         desde = busqueda.iniciada_en - dt.timedelta(minutes=_busqueda(self._cfg).max_age_minutes)
         datos: dict[UUID | None, ObservacionRegistrada] = {}
         articulos = self._de_los_articulos(guardada.solicitud, desde, ahora)
-        for r in (*articulos, *self._de_los_trabajos(trabajos)):
+        entregadas = self._de_los_trabajos(trabajos)
+        for r in (*articulos, *(r for r, _ in entregadas)):
             datos.setdefault(r.id, r)
+        pedidos = {r.id: consulta for r, consulta in entregadas}
         entrada = [
             DatoBusqueda(
                 observacion=r.observacion,
                 referencia=None if r.id is None else str(r.id),
                 producto=None if r.id_producto is None else str(r.id_producto),
+                pedido=pedidos.get(r.id),
             )
             for r in sorted(datos.values(), key=lambda r: (r.observacion.extracted_at, str(r.id)))
         ]

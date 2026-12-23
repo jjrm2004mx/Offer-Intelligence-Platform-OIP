@@ -3842,6 +3842,75 @@ table.ajustes-tabla td {
   }
 }
 
+/* Nueva búsqueda: dónde se busca y cuántas consultas gasta. */
+.por-elegir {
+  margin: 0.75rem 0;
+}
+
+.por-elegir > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.por-elegir-texto {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.por-elegir-texto > p {
+  margin: 0 0 0.25rem;
+}
+
+.nueva-busqueda {
+  max-width: 56rem;
+}
+
+.nueva-busqueda .ajuste > input[type="text"] {
+  width: 100%;
+}
+
+.nueva-busqueda .impacto {
+  flex: 1 1 18rem;
+}
+
+.nueva-busqueda .guardar-acciones {
+  flex: 0 1 auto;
+}
+
+.cupo {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.cupo p {
+  margin: 0;
+}
+
+.cupo .icono {
+  flex: none;
+  align-self: center;
+  color: var(--primary);
+}
+
+.cupo.es-peligro .icono {
+  color: var(--danger);
+}
+
+.ajuste-nota,
+.opcional {
+  color: var(--text-secondary);
+}
+
+.opcional {
+  font-weight: 400;
+}
+
 /* "Listo", con lo que cambió y Deshacer. */
 :is(.mensaje, .en-uso) + .con-indice,
 .mensaje + .mensaje {

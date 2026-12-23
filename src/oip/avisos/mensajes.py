@@ -481,6 +481,8 @@ def mensaje_busqueda_lista(
         lineas.append(escape(texto[:1].upper() + texto[1:]))
         if texto == "sin opciones disponibles":
             lineas.append("Repetir la búsqueda más tarde")
+        elif texto == "elige el artículo":
+            lineas.append("Hay artículos parecidos: ábrela y di cuál es")
     else:
         for nombre in ("total", "ahorro", "viaje", "entrega"):
             valor = getattr(r, nombre)

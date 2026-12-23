@@ -61,6 +61,8 @@ def test_0011_crea_las_mismas_tablas_e_indices_que_el_modelo(sql_0011):
         _, esperado = tm._cuerpo(
             str(CreateTable(tablas.metadata.tables[nombre]).compile(dialect=DIALECTO))
         )
+        # MIG-0014 agregó POR_ELEGIR (DEC-366); la copia de 0011 queda como estaba.
+        esperado = frozenset(x.replace("'POR_ELEGIR', ", "") for x in esperado)
         assert generadas[nombre] == esperado, nombre
     generados = {s for s in tm._sentencias(sql_0011) if s.startswith("CREATE ") and "INDEX" in s}
     assert generados == {
@@ -74,7 +76,7 @@ def test_0011_crea_las_mismas_tablas_e_indices_que_el_modelo(sql_0011):
 def test_0011_la_copia_congelada_coincide_con_los_catalogos():
     m = _migracion()
     assert m.ESTADOS == tuple(c.value for c in tablas.EstadoBusqueda)
-    assert m.RESULTADOS == tuple(c.value for c in Resultado)
+    assert {*m.RESULTADOS, "POR_ELEGIR"} == {c.value for c in Resultado}  # MIG-0014
     assert m.MODALIDADES == tuple(c.value for c in Modalidad)
     assert m.GRUPOS == tuple(c.value for c in tablas.GrupoGuardado)
     assert m.CONDICIONES == tuple(c.value for c in Condicion)

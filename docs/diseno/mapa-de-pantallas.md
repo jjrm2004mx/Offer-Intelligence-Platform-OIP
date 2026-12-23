@@ -30,7 +30,7 @@ teléfono) y el `design.md` del cambio `req-2026-0001-c-tablero` (§17).
 | | **Viajes** | `/viajes` | ¿A qué tienda conviene ir y cuánto deja el viaje? |
 | | **Tiendas** | `/tiendas` | ¿Qué tan confiable es lo que dice cada tienda? |
 | Buscar | **Descubiertos** | `/descubiertos` | ¿Qué descuentos encontró la búsqueda y cuáles faltan por evaluar? |
-| | **Solicitudes** y su detalle | `/solicitudes`, `/solicitudes/{id}` | ¿Qué le puedo ofrecer a cada cliente? |
+| | **Solicitudes**, su detalle y **Nueva búsqueda** | `/solicitudes`, `/solicitudes/{id}`, `/solicitudes/nueva` | ¿Qué le puedo ofrecer a cada cliente? ¿Qué me pidió y dónde se va a buscar? |
 | Controlar | **Revisión manual** | `/revision-manual` | ¿Qué falta para decidir y qué hago yo? |
 | | **Cargas** y su detalle | `/cargas`, `/cargas/{id}` | ¿Entraron los datos? ¿Qué se rechazó y por qué? |
 | | **Configuración** y su historial | `/configuracion`, `/configuracion/{seccion}`, `/configuracion/historial` | ¿Con qué valores decide el sistema y qué pasa si los cambio? |

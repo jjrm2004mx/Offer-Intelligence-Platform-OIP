@@ -122,18 +122,19 @@
 </div>
 </section>
 
-{% if solicitudes %}
 <section class="bloque" aria-labelledby="clientes">
 <div class="bloque-titulo"><h2 id="clientes">Búsquedas de clientes</h2><a href="/solicitudes">Ver todas{{ icono("derecha", "icono-chico") }}</a></div>
 <div class="tarjeta">
+{% if solicitudes %}
 <ul class="renglones">
 {% for s in solicitudes %}
 <li><a class="renglon" href="/solicitudes/{{ s.numero }}">{{ icono("solicitudes") }}<span class="renglon-texto"><strong class="recorte">{{ s.articulos | join(", ") }}</strong><span class="data-xs">{{ s.alias }} · {{ s.fecha.relativo }}</span></span>{% if s.total %}<span class="renglon-dato">{{ s.total.texto }}</span>{% else %}{{ insignia(s.estado) }}{% endif %}</a></li>
 {% endfor %}
 </ul>
+{% endif %}
+<a class="renglon" href="/solicitudes/nueva">{{ icono("mas") }}<span class="renglon-texto"><strong>Nueva búsqueda</strong><span class="data-xs">Escribe lo que busca un cliente.</span></span></a>
 </div>
 </section>
-{% endif %}
 
 <section class="bloque" aria-labelledby="estado">
 <div class="bloque-titulo"><h2 id="estado">Cómo va OIP</h2></div>

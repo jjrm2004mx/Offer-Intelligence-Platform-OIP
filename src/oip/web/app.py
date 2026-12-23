@@ -24,6 +24,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from oip.configurable.servicio import Configurador
 from oip.lectura.filtros import FiltroInvalido
 from oip.lectura.puerto import DemasiadasFilas
+from oip.persistencia.busqueda.alta import RepositorioAltas
 from oip.web.acceso import exigir_acceso, montar_rutas_de_acceso
 from oip.web.ajustes import AjustesWeb
 from oip.web.api import ErrorApi, detalle_de_filtro, router
@@ -192,6 +193,7 @@ def crear_app(
     dominio_amazon: str | None = None,
     configurador: Configurador | None = None,
     al_dia: Callable[[datetime], object] | None = None,
+    altas: RepositorioAltas | None = None,
 ) -> FastAPI:
     """Arma la aplicación. Las dependencias se guardan en ``app.state`` para las rutas.
 
@@ -200,7 +202,8 @@ def crear_app(
     (el comercio con ``amazon_listing``): con él las pantallas arman "Buscar en Amazon" (DEC-357);
     sin él, esas búsquedas no salen. ``configurador`` es lo que usan las pantallas de Configuración
     (DEC-361) y ``al_dia`` revisa, antes de cada solicitud, si la base tiene otra versión activa
-    (``ConfiguracionVigente``)."""
+    (``ConfiguracionVigente``). ``altas`` guarda las búsquedas de clientes que se piden en la
+    pantalla Solicitudes (DEC-364); sin él, solo se ven."""
     app = FastAPI(
         docs_url=None,
         redoc_url=None,
@@ -216,6 +219,7 @@ def crear_app(
     app.state.dominio_amazon = dominio_amazon
     app.state.configurador = configurador
     app.state.al_dia = al_dia
+    app.state.altas = altas
     app.add_middleware(_CabecerasDeSeguridad)
     app.add_exception_handler(ErrorHttp, _http)
     app.add_exception_handler(RequestValidationError, _validacion)

@@ -25,8 +25,9 @@
   salida de errores.
 - ``oip web``: arranca el servicio web (CMP-41) con los ajustes de CTR-13 leídos del entorno; si
   falta o es inválida una variable, dice su nombre (sin valor) y sale con 1. Todo es de solo
-  lectura menos Configuración, que guarda con ``OIP_CONFIG_DATABASE_URL`` y el secreto
-  ``oip_config_password`` (rol ``oip_config``, DEC-361); sin esa variable, también solo se lee.
+  lectura menos Configuración (DEC-361) y las búsquedas de clientes (DEC-364), que guardan con
+  ``OIP_CONFIG_DATABASE_URL`` y el secreto ``oip_config_password`` (rol ``oip_config``); sin esa
+  variable, también solo se leen.
   Lee los secretos ``oip_web_usuarios`` y ``oip_api_tokens`` de ``/run/secrets``; si uno está
   vacío, ilegible o mal formado, sale con 1 con un mensaje sin su contenido (T41). Conecta las
   consultas de lectura (T42): carga la configuración de ``OIP_CONFIG`` (inválida o ilegible: sale
@@ -526,6 +527,7 @@ def _web(
 ) -> int:
     from oip.configurable.servicio import Configurador
     from oip.configurable.vigente import ConfiguracionVigente
+    from oip.persistencia.busqueda.alta import RepositorioAltasPostgres
     from oip.persistencia.configurable import (
         VARIABLE_URL_CONFIG,
         RepositorioCambiosPostgres,
@@ -558,7 +560,8 @@ def _web(
         return 1
     try:
         motor = crear_motor_lectura(entorno, archivo_secreto=secretos / "oip_lector_password")
-        # Sin la conexión de oip_config el tablero funciona igual: Configuración solo se lee.
+        # Sin la conexión de oip_config el tablero funciona igual, pero solo se lee: ni
+        # Configuración ni las búsquedas de clientes se pueden guardar.
         escritor = (
             crear_motor_config(entorno, archivo_secreto=secretos / "oip_config_password")
             if (entorno.get(VARIABLE_URL_CONFIG) or "").strip()
@@ -583,6 +586,7 @@ def _web(
                 dominio_amazon=dominio_amazon(config.contenido.retailers.values()),
                 configurador=Configurador(cambios, al_guardar=vigente.usar),
                 al_dia=vigente.al_dia,
+                altas=RepositorioAltasPostgres(escritor),
             ),
             ajustes.host,
             ajustes.puerto,

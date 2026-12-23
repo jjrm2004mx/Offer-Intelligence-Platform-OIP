@@ -1,0 +1,5 @@
+{% from "_solicitud_campos.html" import barra, estado %}
+{{ barra(cupo) }}
+{% for nombre in ("articulo-1", "articulo-2", "articulo-3", "cliente", "cantidad", "estado", "modalidad", "cp") %}
+{{ estado(nombre, errores, notas, true) }}
+{% endfor %}

@@ -7,7 +7,7 @@ De la solicitud de un cliente a los datos de la búsqueda, en la parte D de REQ-
 ## ADDED Requirements
 
 ### Requirement: Búsqueda por cada solicitud capturada
-Cada `client_request` que entra por el cargador de la parte B SHALL crear una búsqueda con los 1 a 3 modelos o códigos, la cantidad, los estados aceptados (por defecto solo nuevo, de la configuración; RN-011 v2 §4.3; DEC-241, DEC-246) y la modalidad. Cada texto MUST tomarse como GTIN si tiene 8, 12, 13 o 14 dígitos con dígito verificador válido y, si no, como modelo (RN-013 v1; DEC-351 punto 5). Jesús MAY repetir una búsqueda con el CLI; la repetición MUST crear una búsqueda nueva ligada a la misma solicitud. El cliente MUST identificarse solo por su alias, y el alias MUST NOT salir en logs ni en avisos (REQ §10; R-20).
+Cada `client_request` que entra por el cargador de la parte B o por el tablero (DEC-364) SHALL crear una búsqueda con los 1 a 3 modelos o códigos, la cantidad, los estados aceptados (por defecto solo nuevo, de la configuración; RN-011 v2 §4.3; DEC-241, DEC-246) y la modalidad. Cada texto MUST tomarse como GTIN si tiene 8, 12, 13 o 14 dígitos con dígito verificador válido y, si no, como modelo (RN-013 v1; DEC-351 punto 5). Jesús MAY repetir una búsqueda con el CLI o desde el tablero; la repetición MUST crear una búsqueda nueva ligada a la misma solicitud. El cliente MUST identificarse solo por su alias, y el alias MUST NOT salir en logs ni en avisos (REQ §10; R-20).
 
 #### Scenario: D8 (a) — Sin resultados
 - **GIVEN** una solicitud cuyo modelo no tiene ningún comercio
