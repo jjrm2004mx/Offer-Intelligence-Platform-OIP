@@ -139,7 +139,7 @@ Nada va en mayúsculas sostenidas: los encabezados se escriben normal ("Ganas po
 | Contenedor | 78rem en pantallas de lectura y 120rem en listas (DEC-358) |
 | Separación de bloques | 32 px entre bloques, 16 px entre tarjetas |
 | Tarjeta | Relleno de 20 px, borde de 1 px, `--radius` y `--sombra-tarjeta` |
-| Alto de lo que se toca | 40 px en la computadora (32 px en botones chicos) y **44 px con el dedo** (`pointer: coarse`) |
+| Alto de lo que se toca | 40 px en la computadora (32 px en botones chicos) y **44 px con el dedo** (`pointer: coarse`). Un enlace de texto chico (tienda, Amazon, Buscar) no cambia de tamaño: crece su área, hacia abajo si arriba tiene el nombre, que abre otra cosa |
 | Cortes | 640 (dos columnas) · 768 (menú fijo) · 900 y 1,100 (columnas de contenido) · 1,100 (tablas) · 1,280 (menú con nombres) · 1,440 (más aire a los lados y entre columnas). Por debajo de 1,100 px **las tablas se vuelven tarjetas** (§8): sus columnas ya no caben sin encimarse |
 | Laptop | De 1,280 px de ancho por 720 de alto se ven al menos cinco ofertas en Oportunidades: pestañas, vista, filtros y orden caben en dos renglones y cada oferta, en uno de 84 px |
 
@@ -259,6 +259,7 @@ Los dos ejes se ven **a la vez**, sin mezclarse (DEC-131): el nivel usa la escal
   3. Lo largo, como el motivo o qué hacer, a lo ancho (`en-cel-fila`); lo secundario, al pie (`en-cel-pie`).
   4. Una celda vacía o que repite otra no sale (`en-cel-no`).
 - **Filtros y pestañas:** en un renglón que se desliza con el dedo. La pestaña elegida va primero, para que siempre se vea.
+- **Renglón que abre algo:** se toca en cualquier parte, no solo en su nombre.
 - **Configuración:** el nombre y su valor en el mismo renglón; en las tablas, una tarjeta por nivel, tienda o rango, con sus campos alineados. La barra de guardar queda pegada abajo, al alcance del pulgar.
 - **Listas largas:** de 50 en 50, con "Ver 50 más".
 - **Toque:** áreas de al menos **44 × 44 px** y nada que dependa de pasar el ratón.

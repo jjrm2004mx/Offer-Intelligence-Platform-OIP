@@ -38,7 +38,7 @@
 <thead><tr><th scope="col" class="th">Oferta</th><th scope="col" class="th">Tienda</th><th scope="col" class="th">Confianza</th><th scope="col" class="th">Espera hasta</th></tr></thead>
 <tbody>
 {% for e in en_espera %}
-<tr>
+<tr class="abre">
 <td data-encabezado="Oferta">{{ oportunidad(e.oportunidad) }}</td>
 <td data-encabezado="Tienda">{{ e.tienda }}</td>
 <td data-encabezado="Confianza"><div class="insignias">{{ insignia(e.confianza) }}{% if e.sin_confirmar %}<span class="ins ins-aviso">{{ no_se_pudo_confirmar }}</span>{% endif %}</div></td>

@@ -19,7 +19,7 @@
 <a class="marca" href="/"><img src="/estaticos/marca.svg" alt="" width="32" height="32"><span>OIP</span></a>
 <button class="boton-menu" type="button" popovertarget="menu-lateral"><i class="icono i-menu" aria-hidden="true"></i>Menú</button>
 </header>
-<div class="lateral" id="menu-lateral" popover>
+<aside class="lateral" id="menu-lateral" aria-label="Menú" popover>
 <a class="marca" href="/" title="{{ titulos["inicio"] }}"><img src="/estaticos/marca.svg" alt="" width="32" height="32"><span>OIP<small>Ofertas para revender</small></span></a>
 <nav class="navegacion" aria-label="Principal">
 {{ enlace_menu("inicio", "/", "inicio") }}
@@ -37,14 +37,14 @@
 {{ enlace_menu("configuracion", "/configuracion", "configuracion") }}
 </nav>
 <div class="lateral-pie">
-<form class="tema" method="post" action="/tema" role="group" aria-label="Tema">
+<form class="tema" method="post" action="/tema" aria-label="Tema">
 <button name="tema" value="claro" aria-pressed="{{ "true" if tema == "claro" else "false" }}" title="Tema claro"><i class="icono i-sol" aria-hidden="true"></i><span class="solo-lectores">Tema claro</span></button>
 <button name="tema" value="oscuro" aria-pressed="{{ "true" if tema == "oscuro" else "false" }}" title="Tema oscuro"><i class="icono i-luna" aria-hidden="true"></i><span class="solo-lectores">Tema oscuro</span></button>
 <button name="tema" value="sistema" aria-pressed="{{ "false" if tema else "true" }}" title="Como el sistema"><i class="icono i-monitor" aria-hidden="true"></i><span class="solo-lectores">Como el sistema</span></button>
 </form>
 <form class="salir" method="post" action="/salir"><button type="submit" title="Salir"><i class="icono i-salir" aria-hidden="true"></i>Salir</button></form>
 </div>
-</div>
+</aside>
 <div class="lienzo">
 {% if aviso %}
 <div class="aviso" role="status"><div class="contenedor">{{ aviso }}</div></div>
