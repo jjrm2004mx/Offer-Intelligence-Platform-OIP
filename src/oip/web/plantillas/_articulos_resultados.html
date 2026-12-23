@@ -23,11 +23,11 @@
 </div>
 </div>
 </td>
-<td data-encabezado="Más barato" class="num"><span class="fuerte">{{ valor(f.precio_mas_bajo) }}</span>{% if f.comercio_mas_bajo %}<span class="bajo">{{ f.comercio_mas_bajo.texto }}</span>{% endif %}</td>
+<td data-encabezado="Más barato" class="num en-cel-lado"><span class="fuerte">{{ valor(f.precio_mas_bajo) }}</span>{% if f.comercio_mas_bajo %}<span class="bajo">{{ f.comercio_mas_bajo.texto }}</span>{% endif %}</td>
 <td data-encabezado="Comercios" class="num">{{ f.comercios }}</td>
 <td data-encabezado="Disponibilidad">{% if f.disponibilidad %}{{ insignia(f.disponibilidad) }}{% else %}{{ valor(none) }}{% endif %}</td>
 <td data-encabezado="Última evaluación">{% if f.ultima_evaluacion %}{% set e = f.ultima_evaluacion %}<div class="insignias">{{ insignia(e.nivel or e.resultado) }}</div>{% if not e.nivel and e.motivo_principal %}<span class="bajo">{{ e.motivo_principal.texto }}</span>{% endif %}{% else %}{{ valor(none) }}{% endif %}</td>
-<td data-encabezado="Visto">{{ hace(f.visto) }}</td>
+<td data-encabezado="Visto" class="en-cel-lado-2">{{ hace(f.visto) }}</td>
 </tr>
 {% endfor %}
 </tbody>

@@ -15,7 +15,8 @@
 <div class="tarjeta en-uso">
 {{ icono("historial") }}
 <div>
-<p><strong>{{ titulo_de_cambio }}</strong> {{ hace(guardada) }}{% if cambio and cambio.nota %} · {{ cambio.nota }}{% endif %}</p>
+<p><strong>{{ titulo_de_cambio }}</strong> {{ hace(guardada) }}</p>
+{% if cambio and cambio.nota %}<p class="historia-nota">{{ cambio.nota }}</p>{% endif %}
 <p class="data-xs">Versión en uso: {{ version }}</p>
 </div>
 <a class="boton boton-mini" href="/configuracion/historial">Ver historial</a>

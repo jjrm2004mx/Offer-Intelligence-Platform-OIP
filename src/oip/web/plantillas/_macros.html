@@ -142,6 +142,11 @@
 {% endif %}
 {%- endmacro %}
 
+{#- Un botón de la cabecera. En el celular queda solo su icono; el texto sigue para lectores. -#}
+{% macro accion(href, nombre, texto) -%}
+<a class="boton boton-mini" href="{{ href }}" title="{{ texto }}">{{ icono(nombre, "icono-chico") }}<span class="boton-texto">{{ texto }}</span></a>
+{%- endmacro %}
+
 {% macro exportar_csv(href, texto="Exportar CSV") -%}
-<a class="boton boton-mini" href="{{ href }}">{{ icono("descargar", "icono-chico") }}{{ texto }}</a>
+{{ accion(href, "descargar", texto) }}
 {%- endmacro %}

@@ -16,7 +16,7 @@
 {%- endmacro %}
 {% macro opciones(id_tabla, lista, con_motivo) %}
 <div class="tabla">
-<table id="{{ id_tabla }}">
+<table id="{{ id_tabla }}" class="cel-2">
 <thead>
 <tr>
 <th scope="col" class="th">Comercio</th>
@@ -39,10 +39,10 @@
 </td>
 <td data-encabezado="Precio" class="num">{{ o.precio.texto }}<span class="bajo">{% if o.envio.valor %}envío {{ o.envio.texto }}{% else %}sin costo de envío{% endif %}</span></td>
 <td data-encabezado="Piezas" class="num">{{ o.piezas }}{% if o.disponibles is not none %}<span class="bajo">hay {{ o.disponibles }}</span>{% endif %}</td>
-<td data-encabezado="Total" class="num"><span class="fuerte">{{ o.total.texto }}</span><span class="bajo">impuesto {{ o.impuesto.texto }}</span></td>
+<td data-encabezado="Total" class="num en-cel-lado"><span class="fuerte">{{ o.total.texto }}</span><span class="bajo">impuesto {{ o.impuesto.texto }}</span></td>
 <td data-encabezado="Disponibilidad">{{ insignia(o.disponibilidad) }}<span class="bajo linea-de-puntos">{% if o.confianza %}<span class="punto">confianza {{ o.confianza.texto | lower }}</span>{% endif %}{{ hace(o.consultada, "punto") }}</span></td>
 <td data-encabezado="Calidad del precio">{% if o.calidad %}{{ insignia(o.calidad) }}{% else %}{{ valor(none) }}{% endif %}</td>
-{% if con_motivo %}<td data-encabezado="Por qué no se recomienda" class="celda-motivo">{{ valor(o.motivo) }}</td>{% endif %}
+{% if con_motivo %}<td data-encabezado="Por qué no se recomienda" class="celda-motivo en-cel-fila"><span class="motivo">{{ valor(o.motivo) }}</span></td>{% endif %}
 </tr>
 {% endfor %}
 </tbody>

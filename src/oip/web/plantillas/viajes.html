@@ -64,7 +64,7 @@
 {% for e in en_espera %}
 <tr>
 <td data-encabezado="Oferta" class="celda-producto">{{ oportunidad(e.oportunidad) }}</td>
-<td data-encabezado="Ganancia" class="num fuerte">{{ valor(e.oportunidad.ganancia) }}</td>
+<td data-encabezado="Ganancia" class="num fuerte en-cel-lado">{{ valor(e.oportunidad.ganancia) }}</td>
 <td data-encabezado="Tienda">{{ e.tienda }}</td>
 <td data-encabezado="Confianza"><div class="insignias">{{ insignia(e.confianza) }}{% if e.sin_confirmar %}<span class="ins ins-aviso">{{ no_se_pudo_confirmar }}</span>{% endif %}</div></td>
 <td data-encabezado="Espera hasta">{{ e.espera_hasta.texto }}{% if e.desde %}<span class="bajo">desde {{ e.desde.texto }}</span>{% endif %}</td>

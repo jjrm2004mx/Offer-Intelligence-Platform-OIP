@@ -4,7 +4,8 @@ vio en las páginas de ofertas, con el descuento anunciado y en qué va su segui
 La lectura entrega la lista completa (hasta ``MAX_DESCUBIERTOS``, lo último visto primero); aquí
 solo se filtra, se cuenta y se ordena lo que ya viene armado: ningún monto ni porcentaje se
 calcula. Por omisión, lo visto más recientemente va arriba. Las columnas se ordenan con su
-encabezado y los demás datos, desde el menú "Orden".
+encabezado y los demás datos, desde el menú "Orden". Se pintan de ``limite`` en ``limite``: "Ver
+más" alarga la misma lista.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ _RUTA = "/descubiertos"
 _SIN_CATEGORIA = "ninguna"
 _MULTIPLES = ("categoria", "pagina", "comercio")
 _FILTROS = ("q", *_MULTIPLES, "seguimiento")
-_P_PANTALLA = _SOLO_AL | frozenset({*_FILTROS, "orden"})
+_P_PANTALLA = _SOLO_AL | frozenset({*_FILTROS, "orden", "limite"})
 _ORDEN_POR_OMISION = "-visto"
 _VACIO_CON_FILTROS = "Sin descubiertos con estos filtros"
 
@@ -117,6 +118,14 @@ def _leer_orden(crudo: str | None) -> tuple[str, bool]:
     if clave not in _POR_CLAVE:
         raise FiltroInvalido("orden", "no es una columna de la lista")
     return clave, descendente
+
+
+def _leer_limite(crudo: str | None, paso: int) -> int:
+    if crudo is None:
+        return paso
+    if not (crudo.isascii() and crudo.isdigit() and len(crudo) <= 4) or int(crudo) < 1:
+        raise FiltroInvalido("limite", "debe ser un entero entre 1 y 9999")
+    return int(crudo)
 
 
 def ordenar(
@@ -224,6 +233,8 @@ def descubiertos(solicitud: Request) -> Response:
     crudo_orden = p.uno("orden")
     clave, descendente = _leer_orden(crudo_orden)
     orden = f"-{clave}" if descendente else clave
+    paso = int(solicitud.app.state.ajustes.limite)
+    limite = _leer_limite(p.uno("limite"), paso)
 
     todas = _consultas(solicitud).descubiertos(al)
     filas = ordenar(filtrar(todas, elegidos), clave, descendente)
@@ -273,13 +284,17 @@ def descubiertos(solicitud: Request) -> Response:
                 if d.modelo and d.seguimiento.codigo == "CON_OBSERVACION"
                 else None,
             }
-            for d in filas
+            for d in filas[:limite]
         ],
         "titulos_de_tabla": _encabezados(pares, extra, clave, descendente),
         "pestanas": _pestanas(todas, elegidos, pares, extra),
         "elegidos": _elegidos(_RUTA, pares, grupos, (("q", "“{}”"),), **extra),
         "limpiar": _RUTA,
         "cuantos": len(filas),
+        "ver_mas": _url(_RUTA, pares, **extra, limite=str(limite + paso))
+        if len(filas) > limite
+        else None,
+        "faltan": min(paso, len(filas) - limite),
         "total": len(todas),
         "sin_descubiertos": textos.SIN_DESCUBIERTOS if not todas else _VACIO_CON_FILTROS,
     }

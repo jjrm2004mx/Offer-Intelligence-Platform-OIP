@@ -7,7 +7,7 @@
 {{ vacio("filtro", vacio_texto ~ " con estos filtros", "Quita alguno para ver el resto.", limpiar, "Ver todo") if elegidos else vacio("revision", vacio_texto, "Ninguna oferta está esperando un dato tuyo. Las que ya se pueden decidir están en Oportunidades.", "/oportunidades", "Ver oportunidades") }}
 {% else %}
 <div class="tabla">
-<table id="tabla-revision">
+<table id="tabla-revision" class="cel-2">
 {{ encabezados(titulos_de_tabla) }}
 <tbody>
 {% for r in filas %}
@@ -24,11 +24,11 @@
 </div>
 </div>
 </td>
-<td data-encabezado="Precio" class="num">{{ valor(f.precio) }}</td>
-<td data-encabezado="Por qué está aquí" class="celda-por-que"><span class="fuerte">{{ valor(f.motivo_principal) }}</span>{% for m in r.otros_motivos %}<span class="bajo">y {{ m.texto | lower }}</span>{% endfor %}{% if f.que_la_resolveria %}<span class="que-hacer">{{ icono("idea", "icono-chico") }}{{ f.que_la_resolveria }}</span>{% endif %}</td>
+<td data-encabezado="Precio" class="num en-cel-lado">{{ valor(f.precio) }}</td>
+<td data-encabezado="Por qué está aquí" class="celda-por-que en-cel-fila"><span class="fuerte">{{ valor(f.motivo_principal) }}</span>{% for m in r.otros_motivos %}<span class="bajo">y {{ m.texto | lower }}</span>{% endfor %}{% if f.que_la_resolveria %}<span class="que-hacer">{{ icono("idea", "icono-chico") }}{{ f.que_la_resolveria }}</span>{% endif %}</td>
 <td data-encabezado="Si se resuelve">{% if f.nivel_calculado %}<div class="insignias">{{ insignia(f.nivel_calculado) }}</div>{% else %}<span class="data-xs">{{ "Por calcular" if r.por_calcular else "Sin nivel" }}</span>{% endif %}</td>
 <td data-encabezado="Ganaría por unidad" class="num">{% for cifra, donde in r.ganancias %}{% if loop.first %}<span class="fuerte">{{ cifra }}</span><span class="bajo">{{ donde }}</span>{% else %}<span class="bajo">{{ cifra }} {{ donde }}</span>{% endif %}{% else %}{{ valor(none) }}{% endfor %}</td>
-<td data-encabezado="Desde">{{ hace(f.desde) }}</td>
+<td data-encabezado="Desde" class="en-cel-lado-2">{{ hace(f.desde) }}</td>
 </tr>
 {% endfor %}
 </tbody>

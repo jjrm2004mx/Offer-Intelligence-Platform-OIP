@@ -8,8 +8,9 @@ _ENLACE_MENU = re.compile(
     r'<i class="icono i-[a-z]+" aria-hidden="true"></i>([^<]+)</a>'
 )
 _EXPORTAR = re.compile(
-    r'<a class="boton boton-mini" href="([^"]+)">'
-    r'<i class="icono i-descargar icono-chico" aria-hidden="true"></i>(Exportar [^<]+)</a>'
+    r'<a class="boton boton-mini" href="([^"]+)" title="Exportar [^"]+">'
+    r'<i class="icono i-descargar icono-chico" aria-hidden="true"></i>'
+    r'<span class="boton-texto">(Exportar [^<]+)</span></a>'
 )
 
 

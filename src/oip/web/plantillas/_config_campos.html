@@ -117,7 +117,7 @@ id="{{ c.id }}" name="{{ c.nombre }}"{% if en_tabla %} aria-label="{{ c.rotulo }
 <tr{% if r.nuevo %} class="es-nuevo"{% endif %}>
 <th scope="row">
 {% if r.nuevo %}
-<label class="solo-lectores" for="{{ r.nuevo.id }}">{{ p.de.encabezado }}</label>
+<label class="solo-lectores en-cel-nombre" for="{{ r.nuevo.id }}">{{ p.de.encabezado }}</label>
 <input type="text" value="{{ r.nuevo.texto }}" placeholder="Agregar" maxlength="60" autocapitalize="none" spellcheck="false" {{ _atributos(r.nuevo, false, ayuda) }}>
 {{ estado(r.nuevo) }}
 {% else %}{{ r.clave }}{% endif %}

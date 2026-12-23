@@ -27,13 +27,13 @@
 <h2 id="lista-tiendas">Tus tiendas{% if tiendas %}<span class="cuenta">{{ tiendas | length }}</span>{% endif %}</h2>
 {% if tiendas %}
 <div class="tabla">
-<table id="tabla-tiendas">
+<table id="tabla-tiendas" class="cel-2">
 <thead><tr><th scope="col" class="th">Tienda</th><th scope="col" class="th">Zona</th><th scope="col" class="th">Precio al llegar</th><th scope="col" class="th">Confianza con su historial</th><th scope="col" class="th num">Visitas</th><th scope="col" class="th">Última visita</th></tr></thead>
 <tbody>
 {% for x in tiendas %}
 <tr>
 <td data-encabezado="Tienda"><span class="fuerte">{{ x.codigo }}</span>{% if x.comercio %}<span class="bajo">{{ x.comercio.texto }}</span>{% endif %}</td>
-<td data-encabezado="Zona">{% if x.sin_distancia %}<a class="ins ins-aviso" href="/configuracion/tiendas">Sin distancia</a>{% else %}{{ valor(x.zona) }}{% endif %}</td>
+<td data-encabezado="Zona" class="en-cel-lado">{% if x.sin_distancia %}<a class="ins ins-aviso" href="/configuracion/tiendas">Sin distancia</a>{% else %}{{ valor(x.zona) }}{% endif %}</td>
 <td data-encabezado="Precio al llegar">{% if x.precios_distintos %}<span class="ins ins-aviso">Precios distintos</span>{% elif x.visitas %}Coincide{% else %}{{ valor(none) }}{% endif %}</td>
 <td data-encabezado="Confianza con su historial">{{ insignia(x.confianza_ajustada) }}</td>
 <td data-encabezado="Visitas" class="num">{{ x.visitas }}</td>

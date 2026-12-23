@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import barra, hace, icono, insignia, oportunidad, prenda, valor %}
+{% from "_macros.html" import accion, barra, hace, icono, insignia, oportunidad, prenda, valor %}
 {% block titulo %}{{ titulos["inicio"] }}{% endblock %}
 {% block contenido %}
 <div class="cabecera-pantalla">
@@ -9,7 +9,7 @@
 </div>
 <div class="cabecera-acciones">
 {% if hoy.ultimo_dato %}<span class="al-dia">{{ icono("reloj", "icono-chico") }}Precios al día {{ hace(hoy.ultimo_dato) }}</span>{% endif %}
-<a class="boton boton-mini" href="/">{{ icono("actualizar", "icono-chico") }}Actualizar</a>
+{{ accion("/", "actualizar", "Actualizar") }}
 </div>
 </div>
 

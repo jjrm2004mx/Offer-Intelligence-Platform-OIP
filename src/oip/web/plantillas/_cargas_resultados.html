@@ -25,8 +25,8 @@
 <td data-encabezado="Cargados" class="num fuerte">{{ t(c.cargados) }}</td>
 <td data-encabezado="Rechazados" class="num">{% if c.rechazados %}<span class="ins ins-aviso">{{ t(c.rechazados) }}</span>{% else %}<span class="ausente">0</span>{% endif %}</td>
 <td data-encabezado="Duplicados" class="num">{% if c.duplicados %}{{ t(c.duplicados) }}{% else %}<span class="ausente">0</span>{% endif %}</td>
-<td data-encabezado="Configuración">{{ valor(c.version_configuracion) }}</td>
-<td data-encabezado="Cuándo">{{ hace(c.inicio) }}{% if not r.duracion %}<span class="bajo">sin terminar</span>{% elif c.duracion_segundos %}<span class="bajo">tardó {{ r.duracion }}</span>{% endif %}</td>
+<td data-encabezado="Configuración" class="en-cel-no">{{ valor(c.version_configuracion) }}</td>
+<td data-encabezado="Cuándo" class="en-cel-lado">{{ hace(c.inicio) }}{% if not r.duracion %}<span class="bajo">sin terminar</span>{% elif c.duracion_segundos %}<span class="bajo">tardó {{ r.duracion }}</span>{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>

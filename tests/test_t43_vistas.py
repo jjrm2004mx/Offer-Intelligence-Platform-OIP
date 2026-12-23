@@ -394,7 +394,7 @@ def test_el_al_va_en_el_campo_oculto_en_siguiente_y_en_las_pestanas(hacer):
     assert 'rel="next"' in texto and f'hx-get="{html.escape(siguiente)}"' in texto
     # "Actualizar" es el único que no lo lleva: pide lo de este momento (DEC-360).
     actualizar = re.search(
-        r'<a class="boton boton-mini" href="([^"]*)">[^<]*<i[^>]*i-actualizar', texto
+        r'<a class="boton boton-mini" href="([^"]*)"[^>]*>[^<]*<i[^>]*i-actualizar', texto
     )
     assert actualizar and "al=" not in html.unescape(actualizar.group(1))
     enlaces_de_vista = [
@@ -449,7 +449,7 @@ def test_un_dato_ausente_se_pinta_con_raya_larga(hacer):
     cliente = hacer(Doble([_fila(precio=None)], [_detalle(precio=None, observada=None)]))
     lista = cliente.get("/oportunidades").text
     assert re.search(
-        r'data-encabezado="Precio" class="num">\s*<span class="ausente">—</span>', lista
+        r'data-encabezado="Precio" class="num[^"]*">\s*<span class="ausente">—</span>', lista
     )
     detalle = cliente.get(f"/evaluaciones/{ID_A}").text
     assert "<dt>Precio de oferta</dt><dd>—</dd>" in detalle

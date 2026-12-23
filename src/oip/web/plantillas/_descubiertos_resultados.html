@@ -1,4 +1,4 @@
-{% from "_macros.html" import barra, elegidos as pinta_elegidos, encabezados, hace, prenda, vacio, valor %}
+{% from "_macros.html" import barra, elegidos as pinta_elegidos, encabezados, hace, icono, prenda, vacio, valor %}
 {% if fragmento %}
 {% include "_descubiertos_pestanas.html" %}
 {% endif %}
@@ -22,15 +22,20 @@
 </div>
 </div>
 </td>
-<td data-encabezado="Precio" class="num"><span class="fuerte">{{ d.precio_actual.texto }}</span>{% if d.precio_anterior %}<br><s class="antes">{{ d.precio_anterior.texto }}</s>{% endif %}</td>
-<td data-encabezado="Descuento anunciado" class="num">{% if d.descuento %}{{ barra(d.descuento) }}{% else %}{{ valor(none) }}{% endif %}</td>
+<td data-encabezado="Precio" class="num en-cel-lado"><span class="fuerte">{{ d.precio_actual.texto }}</span>{% if d.precio_anterior %}<br><s class="antes">{{ d.precio_anterior.texto }}</s>{% endif %}</td>
+<td data-encabezado="Descuento" class="num">{% if d.descuento %}{{ barra(d.descuento) }}{% else %}{{ valor(none) }}{% endif %}</td>
 <td data-encabezado="Categoría">{{ valor(d.categoria_oip) }}<span class="bajo">{{ d.categoria }}</span></td>
 <td data-encabezado="Seguimiento">{% if r.ficha %}<a class="{{ clase(d.seguimiento) }}" href="{{ r.ficha }}" title="Ver el artículo">{{ r.en_que_va }}</a>{% else %}<span class="{{ clase(d.seguimiento) }}" title="{{ d.seguimiento.texto }}">{{ r.en_que_va }}</span>{% endif %}</td>
-<td data-encabezado="Visto">{{ hace(d.visto) }}<span class="bajo">{{ d.veces }} {{ "vez" if d.veces == 1 else "veces" }}</span></td>
+<td data-encabezado="Visto" class="en-cel-lado-2">{{ hace(d.visto) }}<span class="bajo en-cel-no">{{ d.veces }} {{ "vez" if d.veces == 1 else "veces" }}</span></td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
+{% if ver_mas %}
+<div class="paginacion"><a class="boton" id="ver-mas" href="{{ ver_mas }}" hx-get="{{ ver_mas }}" hx-target="#resultados" hx-replace-url="true">Ver {{ faltan }} más{{ icono("abajo", "icono-chico") }}</a></div>
+<p class="data-xs pie-de-lista centrado">Se ven {{ filas | length }} de {{ t(cuantos) }} descubiertos</p>
+{% else %}
 <p class="data-xs pie-de-lista">{{ t(cuantos) }} de {{ t(total) }} descubiertos</p>
+{% endif %}
 {% endif %}

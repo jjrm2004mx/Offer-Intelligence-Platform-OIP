@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icono %}
+{% from "_macros.html" import accion, icono %}
 {% from "_config_campos.html" import ajuste, coleccion, tabla with context %}
 {% block titulo %}{{ s.titulo }} · {{ titulos["configuracion"] }}{% endblock %}
 {% block contenido %}
@@ -9,7 +9,7 @@
 <h1>{{ s.titulo }}</h1>
 <p class="subtitulo">{{ s.resumen }}</p>
 </div>
-<div class="cabecera-acciones"><a class="boton boton-mini" href="/configuracion/historial">{{ icono("historial", "icono-chico") }}Historial</a></div>
+<div class="cabecera-acciones">{{ accion("/configuracion/historial", "historial", "Historial") }}</div>
 </div>
 {% if movida %}
 <div class="mensaje mensaje-aviso" role="alert">{{ icono("atencion") }}<p><strong>Alguien guardó otros valores mientras editabas.</strong> Tus cambios siguen aquí, sobre los valores nuevos. Revísalos y vuelve a guardar.</p></div>

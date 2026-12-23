@@ -321,7 +321,7 @@ def test_la_pantalla_tiendas_pide_registrar_la_distancia(hacer, lectura):
     # Lo que falta se registra ahí mismo: el aviso lleva a las tiendas de Configuración.
     assert "Registra la distancia de tp-nueva" in sin_distancia
     assert 'href="/configuracion/tiendas"' in sin_distancia
-    tabla = re.search(r'<table id="tabla-tiendas">.*?</table>', texto, re.S).group(0)
+    tabla = re.search(r'<table id="tabla-tiendas".*?</table>', texto, re.S).group(0)
     fila_c9 = _fila_de(tabla, f">{datos.TIENDA_C9}<")
     assert "Zona 1" in fila_c9 and "Media" in fila_c9
     fila_c14 = _fila_de(tabla, f">{datos.TIENDA_C14}<")

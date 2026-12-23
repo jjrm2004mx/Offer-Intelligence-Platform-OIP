@@ -137,3 +137,21 @@ def test_la_interfaz_tiene_color_de_marca_en_ambos_temas():
     for color in primario.groups():
         tono, saturacion, _ = color.split()
         assert tono == "226" and int(saturacion.rstrip("%")) >= 50
+
+
+@pytest.mark.scenario("C12")
+def test_ver_mas_alarga_la_misma_lista(cliente):
+    """DEC-360: la lista se pinta por partes; los demás siguen contados."""
+    html = cliente.get("/descubiertos?limite=2&orden=-descuento").text
+    assert _items(html) == ["100000001", "100000002"]
+    assert "Se ven 2 de 4 descubiertos" in html
+    assert "Ver 2 más" in html
+    enlace = re.search(r'id="ver-mas" href="([^"]+)"', html).group(1).replace("&amp;", "&")
+    mas = cliente.get(enlace).text
+    assert _items(mas) == ["100000001", "100000002", "100000004", "100000003"]
+    assert "ver-mas" not in mas and "4 de 4 descubiertos" in mas
+
+
+@pytest.mark.parametrize("limite", ["0", "-1", "x", "99999", "٥"])
+def test_un_limite_que_no_es_un_numero_es_400(cliente, limite):
+    assert cliente.get("/descubiertos", params={"limite": limite}).status_code == 400

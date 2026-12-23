@@ -26,8 +26,8 @@
 <td data-encabezado="Cliente">{{ s.alias }}</td>
 <td data-encabezado="Estado">{{ insignia(s.estado) }}{% if s.resultado %}<span class="bajo">{{ s.resultado.texto }}</span>{% endif %}</td>
 <td data-encabezado="Recomendada">{{ valor(s.recomendada) }}</td>
-<td data-encabezado="Total" class="num fuerte">{{ valor(s.total) }}</td>
-<td data-encabezado="Pedida">{{ hace(s.fecha) }}</td>
+<td data-encabezado="Total" class="num fuerte en-cel-lado">{{ valor(s.total) }}</td>
+<td data-encabezado="Pedida" class="en-cel-lado-2">{{ hace(s.fecha) }}</td>
 </tr>
 {% endfor %}
 </tbody>

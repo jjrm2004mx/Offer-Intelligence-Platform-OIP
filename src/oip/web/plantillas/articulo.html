@@ -11,8 +11,8 @@
 {% for e in lista %}
 <tr class="abre">
 <td data-encabezado="Resultado"><a class="producto" href="/evaluaciones/{{ e.id }}">{{ e.resultado.texto }}</a> {{ insignia(e.nivel) }}</td>
-<td data-encabezado="Motivo principal"{% if not e.motivo_principal %} class="vacia-en-celular"{% endif %}>{{ valor(e.motivo_principal) }}</td>
-<td data-encabezado="Evaluada">{{ e.evaluada.texto }}<span class="bajo">{{ hace(e.evaluada) }}</span></td>
+<td data-encabezado="Motivo principal" class="{{ "en-cel-pie" if e.motivo_principal else "en-cel-no" }}">{{ valor(e.motivo_principal) }}</td>
+<td data-encabezado="Evaluada" class="en-cel-lado">{{ e.evaluada.texto }}<span class="bajo">{{ hace(e.evaluada) }}</span></td>
 </tr>
 {% endfor %}
 </tbody>
@@ -91,7 +91,7 @@
 <h2 id="publicaciones">Dónde está publicado</h2>
 {% if publicaciones %}
 <div class="tabla">
-<table id="tabla-publicaciones">
+<table id="tabla-publicaciones" class="cel-2">
 <thead>
 <tr><th scope="col" class="th">Publicación</th><th scope="col" class="th num">Precio</th><th scope="col" class="th num">Envío</th><th scope="col" class="th">Disponibilidad</th><th scope="col" class="th">Vende</th><th scope="col" class="th">Evaluación</th><th scope="col" class="th">Visto</th></tr>
 </thead>
@@ -100,8 +100,8 @@
 {% set p = fila.p %}
 <tr>
 <td data-encabezado="Publicación"><span class="fuerte">{{ fila.etiqueta }}</span>{% if fila.enlace %}<span class="bajo"><a href="{{ fila.enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a></span>{% endif %}</td>
-<td data-encabezado="Precio" class="num"><span class="fuerte">{{ p.precio.texto }}</span>{% if p.antes %}<br><s class="antes">{{ p.antes.texto }}</s>{% endif %}{% if p.liquidacion %}<span class="bajo">en liquidación</span>{% endif %}</td>
-<td data-encabezado="Envío" class="num{% if not p.envio %} vacia-en-celular{% endif %}">{{ valor(p.envio) }}</td>
+<td data-encabezado="Precio" class="num en-cel-lado"><span class="fuerte">{{ p.precio.texto }}</span>{% if p.antes %}<br><s class="antes">{{ p.antes.texto }}</s>{% endif %}{% if p.liquidacion %}<span class="bajo">en liquidación</span>{% endif %}</td>
+<td data-encabezado="Envío" class="num{% if not p.envio %} en-cel-no{% endif %}">{{ valor(p.envio) }}</td>
 <td data-encabezado="Disponibilidad">
 {% if p.disponibilidad %}
 {% set d = p.disponibilidad %}
@@ -110,7 +110,7 @@
 </td>
 <td data-encabezado="Vende">{{ legible("vendedor", p.vendedor) }}{% if p.condicion %}<span class="bajo">{{ legible("condicion", p.condicion) }}</span>{% endif %}</td>
 <td data-encabezado="Evaluación">{% if p.ultima_evaluacion %}{% set e = p.ultima_evaluacion %}<a href="/evaluaciones/{{ e.id }}">{{ e.resultado.texto }}{% if e.nivel %} · {{ e.nivel.texto }}{% endif %}</a>{% else %}{{ valor(none) }}{% endif %}</td>
-<td data-encabezado="Visto">{{ hace(p.observada) }}</td>
+<td data-encabezado="Visto" class="en-cel-lado-2">{{ hace(p.observada) }}</td>
 </tr>
 {% endfor %}
 </tbody>

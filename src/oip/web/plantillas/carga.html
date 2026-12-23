@@ -30,14 +30,14 @@
 {{ pestanas_de(pestanas, "Rechazos por motivo") }}
 </div>
 <div class="tabla">
-<table id="tabla-rechazos">
+<table id="tabla-rechazos" class="cel-2">
 <thead><tr><th scope="col" class="th">Motivo</th><th scope="col" class="th num">Renglón</th><th scope="col" class="th">Qué significa</th><th scope="col" class="th">Tipo de registro</th></tr></thead>
 <tbody>
 {% for r in rechazos %}
 <tr>
 <td data-encabezado="Motivo"><span class="fuerte">{{ r.motivo.texto }}</span>{% if r.campo %}<span class="bajo">Campo: {{ r.campo }}</span>{% endif %}</td>
 <td data-encabezado="Renglón" class="num">{{ r.renglon }}</td>
-<td data-encabezado="Qué significa">{{ r.que_significa }}</td>
+<td data-encabezado="Qué significa" class="en-cel-fila">{{ r.que_significa }}</td>
 <td data-encabezado="Tipo de registro">{{ valor(r.tipo) }}</td>
 </tr>
 {% endfor %}
@@ -53,7 +53,7 @@
 <h2 id="evaluaciones-de-la-carga">Evaluaciones de esta carga{% if evaluaciones %}<span class="cuenta">{{ t(evaluaciones | length) }}</span>{% endif %}</h2>
 {% if evaluaciones %}
 <div class="tabla">
-<table id="tabla-evaluaciones-de-la-carga">
+<table id="tabla-evaluaciones-de-la-carga" class="cel-2">
 <thead><tr><th scope="col" class="th">Producto</th><th scope="col" class="th">Resultado</th><th scope="col" class="th num">Renglón</th><th scope="col" class="th">Evaluada</th></tr></thead>
 <tbody>
 {% for e in evaluaciones %}
@@ -61,7 +61,7 @@
 <td data-encabezado="Producto"><a class="producto" href="/evaluaciones/{{ e.id }}" title="Ver cómo se evaluó">{{ e.producto or "Renglón que no se pudo leer" }}</a></td>
 <td data-encabezado="Resultado">{{ insignia(e.nivel or e.resultado) }}{% if e.motivo_principal %}<span class="bajo">{{ e.motivo_principal.texto }}</span>{% endif %}</td>
 <td data-encabezado="Renglón" class="num">{{ valor(e.renglon) }}</td>
-<td data-encabezado="Evaluada">{{ hace(e.evaluada) }}</td>
+<td data-encabezado="Evaluada" class="en-cel-lado">{{ hace(e.evaluada) }}</td>
 </tr>
 {% endfor %}
 </tbody>
