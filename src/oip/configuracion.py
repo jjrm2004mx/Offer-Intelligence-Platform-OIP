@@ -37,7 +37,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from enum import StrEnum
+from enum import Enum, StrEnum
 from functools import cache
 from importlib import resources
 from pathlib import Path
@@ -66,6 +66,8 @@ __all__ = [
     "ErrorConfiguracion",
     "cargar_configuracion",
     "cargar_configuracion_texto",
+    "configuracion_de_datos",
+    "datos_de_configuracion",
 ]
 
 #: ``schemaVersion`` que entiende este módulo: "1" (parte B), "2" (parte C: viajes, avisos y
@@ -1431,6 +1433,15 @@ def cargar_configuracion_texto(texto: str, origen: str = "<texto>") -> Configura
         raise ErrorConfiguracion([f"el archivo no es YAML válido: {error}"]) from None
     if not isinstance(datos, dict):
         raise ErrorConfiguracion(["el archivo debe ser un mapa de secciones"])
+    return configuracion_de_datos(datos, origen)
+
+
+def configuracion_de_datos(datos: Mapping[str, Any], origen: str) -> ConfiguracionVersionada:
+    """Valida el mapa de secciones ya leído y devuelve la configuración con su huella. Es el
+    mismo camino del archivo; lo usa también el tablero al guardar un cambio (DEC-361).
+
+    Levanta ``ErrorConfiguracion`` si no cumple el esquema.
+    """
     try:
         contenido = Configuracion.model_validate(datos)
     except ValidationError as error:
@@ -1442,6 +1453,35 @@ def cargar_configuracion_texto(texto: str, origen: str = "<texto>") -> Configura
         contenido=contenido,
         origen=origen,
     )
+
+
+def _plano(valor: Any) -> Any:
+    """``valor`` como lo trae el YAML: mapas con claves de texto, listas y catálogos en texto. De
+    una sección salen solo los parámetros escritos, con el nombre que tienen en el archivo."""
+    if isinstance(valor, _Seccion):
+        campos = type(valor).model_fields
+        return {
+            campo.alias or nombre: _plano(getattr(valor, nombre))
+            for nombre, campo in campos.items()
+            if nombre in valor.model_fields_set
+        }
+    if isinstance(valor, Enum):
+        return valor.value
+    if isinstance(valor, Mapping):
+        return {_plano(k): _plano(v) for k, v in valor.items()}
+    if isinstance(valor, list | tuple):
+        return [_plano(v) for v in valor]
+    return valor
+
+
+def datos_de_configuracion(configuracion: Configuracion) -> dict[str, Any]:
+    """El mapa de secciones de una configuración válida, editable y listo para
+    ``configuracion_de_datos``. Trae solo los parámetros escritos: uno opcional ausente sigue
+    ausente (DEC-234 punto 7)."""
+    if not isinstance(configuracion, Configuracion):
+        raise TypeError("configuracion: se esperaba una Configuracion")
+    datos: dict[str, Any] = _plano(configuracion)
+    return datos
 
 
 def cargar_configuracion(ruta: str | Path) -> ConfiguracionVersionada:

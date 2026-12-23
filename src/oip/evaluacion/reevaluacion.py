@@ -18,6 +18,10 @@
   exacta del ``input_snapshot`` de la evaluación anterior (DEC-265), y las referencias de
   ahora; guarda el id de la evaluación anterior y las referencias que cambiaron (REQ §7).
   La anterior se conserva.
+- **Con otra configuración** (``con_otra_configuracion``; DEC-362): cuando Jesús cambia un
+  valor en el tablero, la evaluación vigente se vuelve a calcular con **sus mismos datos** y
+  los valores nuevos: lo que cambia es solo efecto del cambio, no del paso del tiempo. Si el
+  resultado y los números quedan iguales, no hay evaluación nueva.
 - **Ya no recomendado** (``ya_no_recomendado``; DEC-204, DEC-224 c): la anterior tenía nivel
   del aviso **con aviso** (un nivel cuyo tipo de aviso en PAR-13 no es solo tablero:
   Recomendable o más en la configuración base) y la nueva lo pierde (ya no es
@@ -32,11 +36,12 @@ nada (los montos los calcula el motor, CMP-17). Los mensajes de error no llevan 
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 from collections.abc import Sequence
 from uuid import UUID
 
 from oip.catalogos import ReferenciaPrecio, Resultado
-from oip.configuracion import TipoAviso
+from oip.configuracion import ConfiguracionVersionada, TipoAviso
 from oip.evaluacion import motor, referencias
 from oip.evaluacion.contexto import (
     ContextoEvaluacion,
@@ -46,6 +51,7 @@ from oip.evaluacion.contexto import (
 )
 
 __all__ = [
+    "con_otra_configuracion",
     "oportunidades_a_reevaluar",
     "reevaluar",
     "referencias_cambiadas",
@@ -183,4 +189,64 @@ def reevaluar(
         contexto, id_evaluacion_anterior=anterior.id, referencias_cambiadas=cambiadas
     )
     registro = motor.evaluar(entrada)
+    return dataclasses.replace(registro, ya_no_recomendado=ya_no_recomendado(anterior, registro))
+
+
+# --- Con otra configuración (DEC-362) -------------------------------------------------------
+
+#: Lo que cambia siempre en una evaluación nueva aunque dé lo mismo: sus ids, su fecha y su
+#: configuración.
+_DE_CADA_EVALUACION = frozenset(
+    {
+        "id",
+        "evaluado_en",
+        "id_version_configuracion",
+        "versiones_rn",
+        "entrada",
+        "id_evaluacion_anterior",
+        "referencias_cambiadas",
+        "ya_no_recomendado",
+        "id_carga",
+    }
+)
+
+
+def _mismo_resultado(a: RegistroEvaluacion, b: RegistroEvaluacion) -> bool:
+    return all(
+        getattr(a, campo.name) == getattr(b, campo.name)
+        for campo in dataclasses.fields(RegistroEvaluacion)
+        if campo.name not in _DE_CADA_EVALUACION
+    )
+
+
+def con_otra_configuracion(
+    anterior: RegistroEvaluacion,
+    configuracion: ConfiguracionVersionada,
+    id_version: int,
+    *,
+    id_evaluacion: UUID,
+    ahora: dt.datetime,
+) -> RegistroEvaluacion | None:
+    """``anterior`` vuelta a calcular con ``configuracion`` y sus mismos datos (DEC-362), o
+    ``None`` si el resultado y los números quedan iguales. ``ahora`` es cuándo se calcula y debe
+    ser posterior a la anterior; ``id_evaluacion``, el id de la nueva."""
+    _exigir_registro(anterior, "anterior")
+    _exigir_uuid(id_evaluacion, "id_evaluacion")
+    if id_evaluacion == anterior.id:
+        raise ValueError("id_evaluacion: la evaluación nueva lleva un id nuevo")
+    if ahora <= anterior.evaluado_en:
+        raise ValueError("ahora: debe ser posterior a la evaluación anterior")
+    entrada = dataclasses.replace(
+        anterior.entrada,
+        id_evaluacion=id_evaluacion,
+        configuracion=configuracion,
+        id_version_configuracion=id_version,
+        id_evaluacion_anterior=anterior.id,
+        referencias_cambiadas=(),
+        id_carga=None,
+        recalculado_en=ahora,
+    )
+    registro = motor.evaluar(entrada)
+    if _mismo_resultado(anterior, registro):
+        return None
     return dataclasses.replace(registro, ya_no_recomendado=ya_no_recomendado(anterior, registro))

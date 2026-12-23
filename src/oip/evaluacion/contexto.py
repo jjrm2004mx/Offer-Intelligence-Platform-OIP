@@ -224,11 +224,15 @@ class ContextoEvaluacion(_Dominio):
     #: compra no aplica) y los días de venta de cada venta local de la categoría.
     producto_vendido: bool = False
     dias_ventas_locales: tuple[int, ...] = ()
+    #: Cuándo se volvió a calcular la evaluación anterior con otra configuración (DEC-362). Los
+    #: datos y el ``instante`` contra el que se mide su antigüedad son los de esa evaluación:
+    #: solo cambian los valores. ``None`` en las demás evaluaciones.
+    recalculado_en: dt.datetime | None = None
 
-    #: Campos agregados por T52: un JSON sin ellos se lee con su valor por defecto y, mientras
-    #: estén vacíos, no se escriben (la entrada canónica anterior no cambia byte a byte).
+    #: Campos agregados por T52 y DEC-362: un JSON sin ellos se lee con su valor por defecto y,
+    #: mientras estén vacíos, no se escriben (la entrada canónica anterior no cambia byte a byte).
     CAMPOS_AGREGADOS: ClassVar[frozenset[str]] = frozenset(
-        {"producto_vendido", "dias_ventas_locales"}
+        {"producto_vendido", "dias_ventas_locales", "recalculado_en"}
     )
     CAMPOS_OMITIDOS_SI_VACIOS: ClassVar[frozenset[str]] = CAMPOS_AGREGADOS
 
@@ -239,6 +243,19 @@ class ContextoEvaluacion(_Dominio):
                 if None in (registrada.id, registrada.id_publicacion, registrada.id_producto):
                     raise ValueError(f"{nombre}[{i}]: una observación guardada lleva sus ids")
         _sin_repetidos(self.referencias_cambiadas, "referencias_cambiadas")
+        if self.recalculado_en is not None:
+            if self.id_evaluacion_anterior is None or self.referencias_cambiadas:
+                raise ValueError(
+                    "recalculado_en: va con la evaluación anterior y sin referencias cambiadas"
+                )
+            if self.recalculado_en <= self.instante:
+                raise ValueError("recalculado_en: debe ser posterior al instante (DEC-362)")
+
+    @property
+    def evaluado_en(self) -> dt.datetime:
+        """Cuándo se evaluó (TAB-10 ``evaluated_at``): el ``instante`` o, si solo cambió la
+        configuración, cuándo se volvió a calcular (DEC-362)."""
+        return self.recalculado_en or self.instante
 
     @property
     def versiones_rn(self) -> Mapping[str, int]:
@@ -473,7 +490,7 @@ def _igual_a_la_entrada(registro: RegistroEvaluacion) -> None:
     entrada = registro.entrada
     pares = (
         ("id", registro.id, entrada.id_evaluacion),
-        ("evaluado_en", registro.evaluado_en, entrada.instante),
+        ("evaluado_en", registro.evaluado_en, entrada.evaluado_en),
         ("versiones_rn", dict(registro.versiones_rn), dict(entrada.versiones_rn)),
         (
             "id_evaluacion_anterior",
