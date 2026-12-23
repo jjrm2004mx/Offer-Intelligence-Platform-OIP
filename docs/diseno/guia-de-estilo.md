@@ -150,7 +150,7 @@ Nada va en mayúsculas sostenidas: los encabezados se escriben normal ("Ganas po
 | Componente | Forma | Reglas |
 |---|---|---|
 | **Menú lateral** | Tres grupos con nombre: **Decidir** (Oportunidades, Artículos, Viajes, Tiendas), **Buscar** (Descubiertos, Solicitudes) y **Controlar** (Revisión manual, Cargas, Configuración), con Inicio arriba. Ícono y nombre; la pantalla activa lleva fondo, texto claro y una marca a la izquierda. Al pie, el tema y Salir | Un solo menú en todas las pantallas. En el riel, el nombre queda para lectores de pantalla y como `title` |
-| **Botón** | Rectángulo de `--radius-chico`, con ícono a la izquierda si ayuda. `boton-primario` relleno; el normal con borde; `boton-suave` sin borde; `boton-peligro` en rojo | **Un solo primario por pantalla**: la acción que decide |
+| **Botón** | Rectángulo de `--radius-chico`, con ícono a la izquierda si ayuda. `boton-primario` relleno; el normal con borde; `boton-suave` sin borde | **Un solo primario por pantalla**: la acción que decide |
 | **Tarjeta** | `surface`, borde de 1 px, `--radius` y sombra suave | Agrupa una sola idea |
 | **Ficha de producto** | Ícono de su categoría en un cuadro índigo, marca y modelo en negritas, título del comercio en un renglón y sus datos debajo | La misma en todas las listas: así se reconoce un artículo en cualquier pantalla |
 | **Campo** | Etiqueta, control y unidad **dentro** del campo (`%`, `$`, `km`, `h`), con la cifra a la derecha | 16 px en el teléfono, para que no haga zoom al tocarlo |
@@ -258,7 +258,7 @@ Los dos ejes se ven **a la vez**, sin mezclarse (DEC-131): el nivel usa la escal
   2. En medio, los datos que deciden, con su etiqueta y de tres en tres (de dos en dos con `cel-2`).
   3. Lo largo, como el motivo o qué hacer, a lo ancho (`en-cel-fila`); lo secundario, al pie (`en-cel-pie`).
   4. Una celda vacía o que repite otra no sale (`en-cel-no`).
-- **Filtros y pestañas:** en un renglón que se desliza con el dedo.
+- **Filtros y pestañas:** en un renglón que se desliza con el dedo. La pestaña elegida va primero, para que siempre se vea.
 - **Configuración:** el nombre y su valor en el mismo renglón; en las tablas, una tarjeta por nivel, tienda o rango, con sus campos alineados. La barra de guardar queda pegada abajo, al alcance del pulgar.
 - **Listas largas:** de 50 en 50, con "Ver 50 más".
 - **Toque:** áreas de al menos **44 × 44 px** y nada que dependa de pasar el ratón.

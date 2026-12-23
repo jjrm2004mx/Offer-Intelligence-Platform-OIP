@@ -236,12 +236,6 @@ figure {
   vertical-align: -0.1em;
 }
 
-.icono-grande {
-  width: 1.5rem;
-  height: 1.5rem;
-  mask-position: calc(var(--n) * -1.5rem) 0;
-}
-
 @media (forced-colors: active) {
   .icono {
     background: CanvasText;
@@ -361,10 +355,6 @@ s.antes {
 /* Listas (Oportunidades, Artículos, Descubiertos, ...): usan todo el ancho (DEC-358). */
 .contenedor.contenedor-ancho {
   max-width: 120rem;
-}
-
-.contenedor.contenedor-angosto {
-  max-width: 62rem;
 }
 
 .barra-superior {
@@ -832,16 +822,6 @@ button:hover {
   min-height: 32px;
   padding: 0 0.625rem;
   font-size: 0.8125rem;
-}
-
-.boton-peligro {
-  color: var(--danger);
-}
-
-.boton-peligro:hover {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-  color: var(--danger);
 }
 
 button:disabled {
@@ -1326,10 +1306,6 @@ a.cifra[aria-current="true"] {
   font-variant-numeric: tabular-nums;
 }
 
-.cifra-cero .cifra-valor {
-  color: var(--text-tertiary);
-}
-
 /* --- Embudo: de lo cargado a lo abierto, en un renglón -------------------------------------- */
 .embudo {
   display: flex;
@@ -1672,13 +1648,6 @@ a.cifra[aria-current="true"] {
   justify-content: space-between;
   gap: 0.5rem 1rem;
   margin-bottom: 0.75rem;
-}
-
-.barra-izquierda {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.875rem;
 }
 
 .cuantos {
@@ -4348,6 +4317,12 @@ table.ajustes-tabla td {
 
   #pestanas a {
     white-space: nowrap;
+  }
+
+  /* Lo elegido va primero: en un renglón que se desliza, al final no se vería. */
+  .pestanas a[aria-current="page"],
+  .vistas:has(> a:not(:first-child)[aria-current="page"]) {
+    order: -1;
   }
 
   .filtros .buscador {
