@@ -30,6 +30,8 @@ from typing import Any
 
 from oip.catalogos import Categoria, Condicion, DemandaLocal, Nivel, Zona
 from oip.configuracion import (
+    Adquisicion,
+    BusquedaCliente,
     ComisionConUmbral,
     ComisionFija,
     ComisionPorTramos,
@@ -1665,9 +1667,7 @@ def _avisos(c: Configuracion) -> Seccion:
 # --- 10. Búsqueda automática -----------------------------------------------------------------
 
 
-def _busqueda(c: Configuracion) -> Seccion:
-    a = c.acquisition
-    assert a is not None  # noqa: S101 - lo revisa ``secciones``
+def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
     grupos: list[Grupo] = []
     for codigo, d in a.discovery.items():
         comercio = textos.comercio(codigo)
@@ -1808,9 +1808,7 @@ def _busqueda(c: Configuracion) -> Seccion:
 # --- 11. Búsquedas de clientes ---------------------------------------------------------------
 
 
-def _clientes(c: Configuracion) -> Seccion:
-    s = c.client_search
-    assert s is not None  # noqa: S101 - lo revisa ``secciones``
+def _clientes(s: BusquedaCliente) -> Seccion:
     postales = Coleccion(
         _ruta("client_search.tax_by_postal_code"),
         "Código postal",
@@ -2037,9 +2035,9 @@ def secciones(configuracion: Configuracion) -> tuple[Seccion, ...]:
     if c.alerts is not None:
         lista.append(_avisos(c))
     if c.acquisition is not None:
-        lista.append(_busqueda(c))
+        lista.append(_busqueda(c, c.acquisition))
     if c.client_search is not None:
-        lista.append(_clientes(c))
+        lista.append(_clientes(c.client_search))
     lista.append(_listas(c))
     return tuple(lista)
 
