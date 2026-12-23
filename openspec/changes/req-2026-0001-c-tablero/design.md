@@ -24,8 +24,8 @@ Convención de identificadores (sigue la de la parte B, sin repetir números): `
 - Despliegue con un contenedor más (`oip-web`), un rol de base de datos de solo lectura y su runbook, sin tocar el motor.
 
 **Non-Goals** (de diseño; el alcance funcional está en `proposal.md`)
-- **Ninguna escritura desde la web:** ni seguimiento, ni capturas, ni notas (DEC-200). La única petición que no es `GET` es entrar y salir.
-- **El motor no cambia:** `oip.evaluacion` no se toca. Si una pantalla necesita un dato que el motor no guarda, se muestra `—` o se lista en Pendientes.
+- **Ninguna escritura desde la web:** ni seguimiento, ni capturas, ni notas (DEC-200). La única petición que no es `GET` es entrar y salir. *Precisión de DEC-361:* desde T79 se guardan los valores de Configuración (§17); lo demás sigue sin escribirse desde la web.
+- **El motor no cambia:** `oip.evaluacion` no se toca (T79 agrega solo `con_otra_configuracion`, que repite el cálculo con otros valores; §17). Si una pantalla necesita un dato que el motor no guarda, se muestra `—` o se lista en Pendientes.
 - Sin avisos de Telegram, viajes, llamada, re-consulta ni registros de Jesús: son del segundo cambio (`req-2026-0001-c-avisos-viajes`).
 - Sin "en espera", "aviso no entregado" ni "ya no disponible": el tablero deja su lugar y los muestra el cambio que produce su dato.
 - Sin React, sin Node ni paso de compilación de JavaScript (DEC-337).
@@ -166,7 +166,7 @@ sequenceDiagram
 ### 5. Acceso a datos
 
 - **SQLAlchemy 2 Core** sobre psycopg 3, como B (sin ORM). Cada método de CMP-32 abre una conexión, ejecuta `SET TRANSACTION READ ONLY` y cierra; sin estado entre peticiones.
-- **Rol propio de solo lectura** `oip_lector` (CTR-15, MIG-0006): la web **nunca** se conecta como el dueño `oip`. Dos capas: solo rutas `GET` en la app y un rol que no puede escribir (`default_transaction_read_only = on`, sin `INSERT`, `UPDATE`, `DELETE`, `CREATE` ni `TEMPORARY`).
+- **Rol propio de solo lectura** `oip_lector` (CTR-15, MIG-0006): la web **nunca** se conecta como el dueño `oip`. Dos capas: solo rutas `GET` en la app y un rol que no puede escribir (`default_transaction_read_only = on`, sin `INSERT`, `UPDATE`, `DELETE`, `CREATE` ni `TEMPORARY`). *Precisión de DEC-361:* Configuración guarda con **otra** conexión, la del rol `oip_config` (MIG-0013, §17); todo lo que se lee sigue con `oip_lector`.
 - **Conexión:** `OIP_LECTURA_DATABASE_URL` (sin contraseña, misma regla que `OIP_DATABASE_URL` de B) y la contraseña del secreto montado en `/run/secrets/oip_lector_password`. Se reutiliza `conexion.url_de_conexion(variable=..., archivo_secreto=...)`: si su firma actual no acepta otra variable o archivo, la tarea la **extiende con parámetros opcionales** sin cambiar su comportamiento por omisión. Los errores se traducen con `traducir_error` (sin SQL, URL ni valores, DEC-181).
 - **Una sola definición de "vigente"** (CMP-25): `RepositorioPostgres.oportunidades_abiertas` pasa a usar `consulta_vigentes(instante, resultados={NIVEL_ASIGNADO}, id_producto=...)` y `RepositorioMemoria.oportunidades_abiertas`, `vigentes_en_memoria(...)`. Las pruebas de T27 de la parte B siguen pasando sin cambios, y una prueba nueva compara `consulta_vigentes(ahora, resultados={NIVEL_ASIGNADO})` con la vista TAB-12 en PostgreSQL.
 - **El adaptador de memoria** (CMP-33) lee los datos de un `RepositorioMemoria` por sus atributos internos o por un método de solo lectura que la tarea agrega a `RepositorioMemoria` si hace falta (sin cambiar el `Protocol` `Repositorio`).
@@ -186,7 +186,7 @@ sequenceDiagram
 
 ### 7. Configuración
 
-- **Sin secciones nuevas en la configuración versionada.** La zona de las fechas en pantalla es `general.timezone` (PAR-01) y los comercios válidos para el filtro, PAR-02, de la configuración **activa** al arrancar (`OIP_CONFIG`). Las evaluaciones se muestran con lo que guardaron (sus etiquetas no dependen de la configuración).
+- **Sin secciones nuevas en la configuración versionada.** La zona de las fechas en pantalla es `general.timezone` (PAR-01) y los comercios válidos para el filtro, PAR-02, de la configuración **activa** al arrancar (`OIP_CONFIG`); desde T79, de la versión activa de la base, al día sin reiniciar (DEC-361, §17). Las evaluaciones se muestran con lo que guardaron (sus etiquetas no dependen de la configuración).
 - **Los parámetros técnicos del servicio** (CTR-13) no son parámetros del REQ §6: van en el Quadlet `deploy/quadlet/oip-web.container`, versionado en el repo, y no en `config/oip-config.yaml`, para que cambiar un límite de página no cree una versión de configuración ni entre en el `input_snapshot` de cada evaluación (RNF-8).
 
 ### 8. Dinero
@@ -209,11 +209,13 @@ Las pantallas, sus campos, filtros, acciones y bocetos son los de `docs/diseno/m
 | Pantalla | Ruta HTML | Del mapa | Notas |
 |---|---|---|---|
 | Entrar | `/entrar` | — | Usuario y contraseña; mensaje genérico de error ("Usuario o contraseña incorrectos") |
-| Oportunidades | `/` y `/oportunidades` | §2 | Embudo; pestañas **Oportunidades** y **Solo referencia**; vistas **Vigentes** e **Historial**; bloque **Ya no recomendadas**; chips de filtro; orden; **Exportar CSV** con los mismos filtros y el mismo `al`. Lugar reservado (oculto) para "en espera", "aviso no entregado" y "ya no disponible" |
+| Inicio (T79) | `/` | §17 | Lo más importante del día: ganancia posible, las mejores, lo que toca revisar, clientes, viaje, descuentos por evaluar y estado del Worker |
+| Oportunidades | `/oportunidades` (y `/` hasta T79) | §2 | Embudo; pestañas **Oportunidades** y **Solo referencia**; vistas **Vigentes** e **Historial**; bloque **Ya no recomendadas**; chips de filtro; orden; **Exportar CSV** con los mismos filtros y el mismo `al`. Lugar reservado (oculto) para "en espera", "aviso no entregado" y "ya no disponible" |
 | Detalle | `/evaluaciones/{id}` | §3 | Veredicto, en una frase, motivos y marcas, eje 1, **los dos canales lado a lado** (RN-018) con el elegido marcado solo en `NIVEL_ASIGNADO` y `SIN_NIVEL` (DEC-306), y por separado el canal de mejor ganancia y el de mejor nivel cuando difieren (S-33); desglose (DEC-340, T46); datos usados; historia; "Descargar entrada (JSON)" |
 | Revisión manual | `/revision-manual` | §5 | Nivel calculado de cada canal (S-30), motivo, "qué la resolvería" (texto de CMP-29), desde cuándo |
 | Cargas | `/cargas` y `/cargas/{id}` | §6 | Conteos, rechazos por motivo y por renglón con "qué significa", evaluaciones de la carga |
 | Artículos | `/articulos` y `/articulos/{id}` | §4 | Último hito (DEC-341): lista, ficha, gráfica SVG del servidor (CMP-39), publicaciones, disponibilidad, Amazon, venta local y evaluaciones del artículo |
+| Configuración (T79) | `/configuracion`, `/configuracion/{seccion}` y `/configuracion/historial` | §17 | Los valores de las reglas: qué hace cada uno, qué pasaría al cambiarlo, guardar, deshacer y volver |
 
 **HTMX:** se usa solo para filtrar, ordenar y paginar sin recargar la página: el formulario de filtros es un `GET` normal (funciona sin JavaScript) con `hx-get`, `hx-target` al contenedor de resultados y `hx-push-url="true"`; si llega la cabecera `HX-Request`, la vista devuelve solo el fragmento. Configuración por `<meta name="htmx-config">` con `{"allowEval": false, "includeIndicatorStyles": false, "selfRequestsOnly": true}` para cumplir la CSP sin `unsafe-inline` ni `unsafe-eval`. Sin atributos `hx-on`.
 
@@ -289,7 +291,7 @@ Todo este cambio es **cambio de seguridad** (primera superficie de red): lleva r
 | Red | `oip-web` publica `127.0.0.1:8480` en el Quadlet del repo (puerto del host; el 8000 del servidor lo usa otro servicio, T45; dentro del contenedor, 8000); la dirección de la VPN se agrega en el servidor con un *drop-in* (`oip-web.container.d/vpn.conf`), nunca `0.0.0.0`; la única puerta a la red es el puerto UDP de WireGuard (DEC-178, DEC-339). Desde internet no hay respuesta (C13 a) |
 | Autenticación | CTR-12; toda ruta salvo `/entrar` y `/estaticos` |
 | Base | Rol `oip_lector` (CTR-15); `REVOKE ... FROM PUBLIC` (cierra el pendiente de la nota del Inc. 1) |
-| Escritura | Solo `GET` (más `POST /entrar` y `/salir`, que no escriben en la base) y rol de solo lectura |
+| Escritura | Solo `GET` (más `POST /entrar`, `/salir` y `/tema`, que no escriben en la base) y rol de solo lectura. *Precisión de DEC-361:* los `POST` de Configuración guardan con el rol `oip_config`, que solo inserta en `config_version` y `config_change` (§17). La API sigue solo con `GET` |
 | HTML | Escape automático de Jinja2 (los títulos y enlaces vienen de los comercios: no son confiables); enlaces solo `http`/`https` con `rel="noopener noreferrer"` y `target="_blank"` |
 | Cabeceras | `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Cache-Control: no-store` en respuestas con datos, `X-Robots-Tag: noindex` |
 | CSV | Celdas de texto que empiezan con `=`, `+`, `-`, `@`, tabulador o retorno llevan un apóstrofo delante; las cifras se escriben como números |
@@ -297,6 +299,85 @@ Todo este cambio es **cambio de seguridad** (primera superficie de red): lleva r
 | Salud | `HealthCmd` del Quadlet abre un socket TCP a `127.0.0.1:8000` con Python (sin cliente HTTP, sin ruta abierta) |
 | Comercios | Sin clientes HTTP; ningún dominio de comercio en `src/` (Python, plantillas, CSS ni JS) |
 | Datos personales | R-20: el rol no lee `client_request`; un particular solo con su publicación |
+
+### 17. Rediseño y Configuración (T79; DEC-360 a DEC-362)
+
+El tablero de T36 a T48 enseñaba los datos; este paso lo convierte en la herramienta con la que Jesús decide y calibra. Son tres cosas que se apoyan: pantallas nuevas (DEC-360), los valores de las reglas a la vista y editables (DEC-361) y las ofertas al día con esos valores (DEC-362). **El motor no cambia sus reglas:** `oip.evaluacion` gana `con_otra_configuracion`, que repite el cálculo con otros valores; el campo `recalculado_en` de la entrada, que solo se escribe en esas evaluaciones (CTR-06 de la parte B), y un nombre propio (`cumple_umbral`) para la comparación de siempre.
+
+**Componentes:**
+
+| ID | Componente (ruta) | Hace | No hace |
+|---|---|---|---|
+| CMP-85 | `oip/web/vistas/inicio.py` | Pantalla Inicio (`/`): junta lo que ya muestran las demás, con lo más urgente primero | Calcular montos o reglas |
+| CMP-86 | `oip/web/barras.py` | Geometría de la cascada de la ganancia, la del viaje y la escalera de precios, a partir de cifras guardadas | HTML; montos nuevos |
+| CMP-87 | `oip/lectura/requisitos.py` | "Qué pide cada nivel": los mínimos de la configuración **con la que se evaluó** y si la oferta los cumple, con la comparación del motor | Volver a asignar el nivel |
+| CMP-88 | `oip/configurable/catalogo.py` | Qué parámetros se cambian desde el tablero: nombre, qué cambia si se mueve, unidad y límites, en 12 secciones | Guardar; HTML |
+| CMP-89 | `oip/configurable/edicion.py` | Del formulario a una `ConfiguracionVersionada`: valida cada campo, los niveles en orden y el esquema del archivo | Repetir lo escrito en un error |
+| CMP-90 | `oip/configurable/cambios.py` | Qué cambió entre dos versiones, en palabras | Mostrar el chat de Telegram o el equipo autorizado (DEC-211) |
+| CMP-91 | `oip/configurable/impacto.py` | Vuelve a calcular las vigentes sin guardar nada y cuenta cuántas suben, bajan y llegarían como aviso. Hasta 3 s; si no alcanza, dice cuántas revisó | Guardar evaluaciones |
+| CMP-92 | `oip/configurable/recalculo.py` | El mismo cálculo, guardado: lo corre `oip-ingesta` hasta 20 s por vuelta y anota el avance | Consultar comercios; leer datos nuevos |
+| CMP-93 | `oip/persistencia/configurable/` | `RepositorioCambios` (CTR-36) en memoria y en PostgreSQL, con la misma batería de contrato | Decidir |
+| CMP-94 | `oip/configurable/servicio.py` | Lo que piden las pantallas: proponer, medir, guardar, volver, buscar e historial | HTTP; plantillas |
+| CMP-95 | `oip/configurable/vigente.py` | Entrega a cada servicio la versión activa de la base sin reiniciarlo | Detener un servicio: si la base falla o la versión no le sirve, sigue con la anterior y lo registra |
+| CMP-96 | `oip/web/vistas/configuracion.py` | Las pantallas de Configuración (`GET` y `POST`) | Reglas |
+| CMP-97 | `oip/configurable/archivo.py` | Qué valores del tablero perdería un archivo y cómo unirlos | Guardar sin avisar |
+
+**Contrato CTR-36, cambios de configuración:**
+
+| Parte | Definición |
+|---|---|
+| Puerto | `RepositorioCambios` (`Protocol`): `puede_guardar`; `activa(instante)`, `version(id)`, `historial(instante, maximo)`, `cambio(id)`; `guardar(configuracion, CambioNuevo, ahora)`, que levanta `BaseCambiada` si la activa ya no es la que se veía y `NoSePuedeGuardar` sin permiso de escribir; `anotar_avance(id, Avance)`; `ofertas(instante)` y `contextos(ids)` para volver a calcular |
+| TAB-01 | Cada cambio es una fila nueva de `config_version`: `source_file = 'tablero'`, `version = 'AAAA-MM-DD.T<n>'` (n = el id de la versión que se veía, más 1) y el contenido completo. Nunca se edita ni se borra |
+| TAB-32 `config_change` | `config_version_id` (PK), `base_version_id`, `kind` (`CAMBIO` \| `REGRESO`), `restored_version_id`, `author` (el usuario de la sesión), `note` (hasta 500 letras), `created_at`, `recalculates`, `recalc_total`, `recalc_done`, `recalc_changed`, `recalc_finished_at`. Se guarda en la misma transacción que su versión |
+| MIG-0013 `0013_configuracion` | Crea TAB-32 y el rol `oip_config`: `NOLOGIN` hasta instalarlo, `CONNECTION LIMIT 2`, `statement_timeout` de 5 s y solo `SELECT` e `INSERT` en `config_version` y `config_change`. `oip_ingesta` puede leer TAB-32 y actualizar **solo** sus cuatro columnas de avance; `oip_lector`, leer `config_change` y `worker_heartbeat` |
+| Entorno | `OIP_CONFIG_DATABASE_URL` (sin contraseña) y el secreto `oip_config_password`. Sin esa variable, Configuración se ve pero no se guarda |
+| Rutas | `GET /configuracion` (índice y buscador), `/configuracion/{seccion}`, `/configuracion/historial`, `/configuracion/historial/{id}` y `/configuracion/avance`. `POST /configuracion/{seccion}/vista-previa` (no guarda), `/configuracion/{seccion}` y `/configuracion/regresar` |
+| Respuestas | `303` al guardar; `422` con los errores junto a su campo; `409` si alguien guardó antes, con lo escrito y los valores nuevos; `403` con un token de la API, con otro `Origin` o sin permiso de guardar |
+| CLI | `oip config cargar` se detiene si el archivo pisaría valores del tablero; `--conservar-tablero` los deja encima; `--descartar-tablero` usa solo el archivo; `oip config exportar` imprime la activa en YAML (CTR-07 de la parte B) |
+
+**Guardar un cambio y ver las ofertas al día:**
+
+```mermaid
+sequenceDiagram
+    actor J as Jesús
+    participant W as CMP-96 pantallas (oip-web)
+    participant S as CMP-94 servicio
+    participant B as TAB-01 y TAB-32
+    participant I as CMP-92 recálculo (oip-ingesta)
+    J->>W: cambia un campo (HTMX)
+    W->>S: proponer(sección, versión que veía, lo escrito)
+    S->>S: valida (CMP-89) y mide el impacto (CMP-91), sin guardar
+    S-->>J: "3 suben de nivel, 1 baja, 2 llegarían como aviso"
+    J->>W: Guardar
+    W->>B: versión nueva y su cambio, como oip_config
+    alt otra pestaña guardó antes
+        B-->>J: 409 con lo escrito y los valores nuevos; nada se pisa
+    else
+        B-->>J: 303 a la sección, con "Deshacer"
+        loop cada vuelta de oip-ingesta, hasta 20 s
+            I->>B: vigentes con sus mismos datos; guarda solo las que cambian
+            I->>B: avance (12 de 32)
+        end
+    end
+```
+
+**Reglas:**
+
+- **Los valores de la base mandan.** `oip-web` revisa la versión activa cada 15 s (y al guardar), `oip-avisos` y `oip-ingesta` al empezar cada vuelta. El archivo solo vale si la base no tiene ninguna versión.
+- **Nada se pierde:** deshacer y volver guardan otra versión; un archivo no pisa el tablero en silencio.
+- **Lo que se ve antes es lo que queda después:** la vista previa y el recálculo usan la misma función, `con_otra_configuracion`, sobre la entrada guardada (`input_snapshot`).
+- **La antigüedad de los datos no cambia por recalcular:** se mide contra la lectura original, así que lo que se mueve es efecto del valor y no de las horas.
+- **Los avisos no se repiten:** una oferta ya avisada solo vuelve a avisar si sube de nivel.
+- **Qué recalcula:** todo lo que entra en la evaluación. No recalculan la búsqueda (`acquisition`), los avisos (`alerts`), las búsquedas de clientes (`client_search`), los viajes (`trips`) ni las tiendas, salvo su tope de piezas.
+- **Qué no se cambia aquí:** qué comercios se consultan y cómo (G5), la fase, el equipo autorizado, el ritmo y los bloqueos del Worker, el chat y los reintentos de Telegram, la zona horaria, la moneda y las versiones de las RN.
+
+**Lectura (precisa CTR-08 y CTR-11).** `titulo` y `categoria` en las filas y los detalles, también en el JSON de la API; `id_producto` y `datos_de` en el detalle; `producto`, `nivel` y `motivo_principal` en las evaluaciones de una carga; `Resumen.por_nivel`; y `hoy(al) -> Hoy` en el puerto, que usa solo Inicio (sin ruta en la API). La batería de contrato lo prueba en los dos adaptadores.
+
+**Pantallas.** La guía de estilo v1.5 fija los tokens, los componentes, el teléfono y el modo oscuro. Las vistas pasan de un módulo a un paquete (`oip/web/vistas/`, una por pantalla). HTMX sigue siendo el único JavaScript: menús, tarjetas, tooltip de la gráfica y barra de guardar son HTML y CSS, y sin scripts todo se puede usar.
+
+**Seguridad (precisa §16).** Lo que se agrega es escribir configuración, y va acotado en cuatro capas: sesión de usuario (un token solo lee), mismo `Origin` y cookie `SameSite=Strict`, un rol que solo inserta en dos tablas y la validación completa del esquema en el servidor. La autoría sale de la sesión, nunca del formulario. Las secciones no enseñan secretos, el chat de Telegram ni el equipo autorizado, tampoco en el historial.
+
+**Pruebas:** `tests/test_t79_*.py` (catálogo, edición, cambios e impacto, repositorio en los dos adaptadores, servicio, servicios sin reiniciar y avisos, migración y permisos, pantallas de Configuración, Inicio, lectura y contraste de los colores), más las de pantalla ya existentes con el HTML nuevo.
 
 ## Risks / Trade-offs
 
@@ -319,7 +400,7 @@ Vuelta atrás: detener `oip-web`, `alembic downgrade 0005` (devuelve los permiso
 
 ## Open Questions
 
-Todas las decisiones de diseño están tomadas (DEC-335 a DEC-342). Pendientes que no bloquean:
+Todas las decisiones de diseño están tomadas (DEC-335 a DEC-342; DEC-356 a DEC-358 y DEC-360 a DEC-362 para lo que vino después). Pendientes que no bloquean:
 
 - Índice para la consulta de vigentes con el volumen de la parte A (R-C3).
 - "Cuánto le falta" a una revisión manual: se muestran los datos usados, sin afirmar un conteo (mapa §7 punto 5); guardarlo es un cambio del motor.

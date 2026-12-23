@@ -5,7 +5,8 @@ diseño del **7 de diciembre de 2026**. Solo lectura y solo con datos que el mot
 No es un REQ ni una spec. El proceso formal (REQ, inspección, OpenSpec) está congelado para
 los incrementos: lo que se decida entra como una nota de alcance con pruebas en
 `docs/incrementos/`, como el Inc. 1 (issue #71).
-**Estado:** BORRADOR · 2026-12-01 · issue #71.
+**Estado:** BORRADOR · 2026-12-01 · issue #71. Queda como el razonamiento de qué dato lleva cada
+pantalla y de dónde sale; las de hoy están en la tabla que sigue.
 **Fuentes leídas:** `src/oip/catalogos.py` (códigos), `src/oip/persistencia/tablas.py` y
 `migrations/versions/0001` a `0005` (tablas; `head` = `0005_tab12_por_observacion`),
 `demo/sql/reporting.sql` (vistas y etiquetas de la demo del Inc. 1, en el PR #72), las RN-001 a
@@ -13,6 +14,26 @@ RN-018, la [guía de estilo](guia-de-estilo.md) (DEC-184 a DEC-190) y la arquite
 
 Documentos hermanos: [htmx-vs-react.md](htmx-vs-react.md),
 [api-de-lectura.md](api-de-lectura.md) y [preguntas-para-jesus.md](preguntas-para-jesus.md).
+
+---
+
+## Las pantallas de hoy (2026-12-23, DEC-360 y DEC-361)
+
+Donde este documento difiera, mandan la [guía de estilo](guia-de-estilo.md) v1.5 (menú, componentes,
+teléfono) y el `design.md` del cambio `req-2026-0001-c-tablero` (§17).
+
+| Menú | Pantalla | Ruta | Pregunta que responde |
+|---|---|---|---|
+| — | **Inicio** | `/` | ¿Qué hay hoy, cuánto dejaría y qué me toca? |
+| Decidir | **Oportunidades** y su **Detalle** | `/oportunidades`, `/evaluaciones/{id}` | ¿Qué conviene comprar y por qué? |
+| | **Artículos** y su ficha | `/articulos`, `/articulos/{id}` | ¿Cómo se ha movido el precio de este artículo en cada comercio? |
+| | **Viajes** | `/viajes` | ¿A qué tienda conviene ir y cuánto deja el viaje? |
+| | **Tiendas** | `/tiendas` | ¿Qué tan confiable es lo que dice cada tienda? |
+| Buscar | **Descubiertos** | `/descubiertos` | ¿Qué descuentos encontró la búsqueda y cuáles faltan por evaluar? |
+| | **Solicitudes** y su detalle | `/solicitudes`, `/solicitudes/{id}` | ¿Qué le puedo ofrecer a cada cliente? |
+| Controlar | **Revisión manual** | `/revision-manual` | ¿Qué falta para decidir y qué hago yo? |
+| | **Cargas** y su detalle | `/cargas`, `/cargas/{id}` | ¿Entraron los datos? ¿Qué se rechazó y por qué? |
+| | **Configuración** y su historial | `/configuracion`, `/configuracion/{seccion}`, `/configuracion/historial` | ¿Con qué valores decide el sistema y qué pasa si los cambio? |
 
 ---
 

@@ -1,7 +1,13 @@
 # Estado del diseño de la UI
 
 Rama `docs/diseno-ui-borrador`, PR #74 (fusionado), issue #71.
-Actualizado: 2026-12-06.
+Actualizado: 2026-12-23.
+
+> **2026-12-23 (T79; DEC-360 a DEC-362):** todas las pantallas se rediseñaron con la
+> [guía de estilo](guia-de-estilo.md) v1.5, con dos nuevas: Inicio y Configuración, donde se ven y se
+> cambian los valores de las reglas. El diseño vigente es la §17 del `design.md` de
+> `req-2026-0001-c-tablero`; las rutas y qué responde cada pantalla, el inicio de
+> [mapa-de-pantallas.md](mapa-de-pantallas.md). Lo que sigue es la historia del diseño original.
 
 ## Hecho
 

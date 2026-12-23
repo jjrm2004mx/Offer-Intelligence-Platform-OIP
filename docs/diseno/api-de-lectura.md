@@ -5,7 +5,9 @@
 insumo para el diseño de la parte C del REQ-2026-0001, que es donde vive la API (§3.3 punto 7,
 DEC-218): "da lo mismo que el tablero, con los filtros del punto 5".
 **Estado:** BORRADOR · 2026-12-01 · issue #71. Para decidir el 7 de dic.
-([preguntas-para-jesus.md](preguntas-para-jesus.md)).
+([preguntas-para-jesus.md](preguntas-para-jesus.md)). Desde DEC-360, las filas y los detalles traen además
+`titulo` (como lo publica el comercio) y `categoria`. La API sigue siendo solo de lectura: los valores de
+Configuración se cambian desde el tablero, con sesión, nunca con un token (DEC-361).
 
 ---
 

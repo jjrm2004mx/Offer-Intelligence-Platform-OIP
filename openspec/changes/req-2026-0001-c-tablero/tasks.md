@@ -49,6 +49,7 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 | H15 Tablero que cumple C12 | La API JSON y CSV y las pantallas Oportunidades, Detalle, Revisión manual y Cargas muestran B1, B2, B5 y B7 como pide C12; el CSV trae las mismas filas y columnas | T42, T43, T44 |
 | H16 Desplegado en Rocky con C13 | `oip-web` corre con Podman y el rol `oip_lector`; C13 (a), (b) y (c) probados por Jesús con evidencia en el PR; se puede apagar Metabase (DEC-336) | T45 |
 | H17 Desglose y Artículos (DEC-340, DEC-341) | El detalle muestra el desglose solo si cuadra; la ficha de un artículo muestra su gráfica y sus publicaciones | T46, T47, T48 |
+| H33 Rediseño y Configuración (DEC-360 a DEC-362) | Todas las pantallas con la guía v1.5; los valores de las reglas se cambian en el tablero, se ve antes qué pasaría y las ofertas quedan al día con ellos | T79 |
 
 **Ruta crítica:** T36 → T38 → T39 → T42 → T43 → T45 (42 h). En paralelo: T37 (sin dependencias), T40 (sin dependencias) → T41 (después de T40); T42 espera además a T37 y T41; T44 después de T43; T46 después de T43; T47 después de T39 y T41; T48 después de T43 y T47. Total: 13 tareas, 85 h (72 h sin Artículos, T47 y T48).
 
@@ -262,6 +263,35 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 
 - [x] 48.1 Implementar `grafica.py` y verificar sus pruebas
 - [x] 48.2 Escribir la lista y la ficha de Artículos y verificar sus pruebas de vista
+
+## 79. T79 — Rediseño de las pantallas y sección de Configuración (`tablero`; DEC-360 a DEC-362; revisión independiente: seguridad y dinero)
+
+- **Objetivo:** que el tablero se use a diario sin explicación, en la computadora y en el teléfono, y que Jesús vea y cambie los valores de las reglas (% de ganancia, % de descuento, costos, viajes, avisos…) sin editar archivos en Rocky, sabiendo antes de guardar qué pasaría.
+- **Capacidad:** `tablero`. **Escenarios:** ninguno nuevo del REQ; C12 y C13 siguen en verde con las pantallas nuevas.
+- **Alcance:** todas las pantallas (`src/oip/web/`), Inicio, Configuración (`src/oip/configurable/`, `src/oip/persistencia/configurable/`), MIG-0013 y el rol `oip_config`, los servicios `oip-avisos` y `oip-ingesta` con los valores activos sin reiniciarse, el recálculo de las ofertas, `oip config cargar` y `exportar`, el Quadlet de `oip-web` y el runbook §1.19.
+- **Fuera de alcance:** cambiar desde el tablero qué comercios se consultan y cómo (G5), el ritmo del Worker, el chat de Telegram o las RN; reglas nuevas del motor; React u otro JavaScript además de HTMX.
+- **Construye (design.md §17):** CMP-85 a CMP-97, CTR-36, TAB-32, MIG-0013; guía de estilo v1.5.
+- **Comportamientos esperados:**
+  - Inicio responde qué hay hoy: ganancia posible, ofertas por nivel, las mejores, lo que toca revisar y cómo va el sistema.
+  - Ninguna pantalla tiene scroll horizontal de 320 a 1,920 px; todo pasa AA en claro y en oscuro; sin scripts, filtrar, ordenar y guardar siguen funcionando.
+  - Cambiar un valor muestra, sin guardar, cuántas ofertas suben o bajan de nivel y cuántas llegarían como aviso.
+  - Un valor inválido o un nivel fuera de orden no se guarda y el mensaje sale en su campo, con lo escrito intacto.
+  - Guardar crea una versión nueva con autor y nota; Deshacer y Volver crean otra; nada se edita ni se borra. Si alguien guardó antes, no se pisa.
+  - Con un token de la API o sin el rol `oip_config`, Configuración solo se lee.
+  - `oip-avisos` y `oip-ingesta` usan los valores nuevos en su siguiente vuelta, sin reiniciarse; una versión que no les sirve no los detiene.
+  - Las ofertas vigentes se recalculan con sus mismos datos; solo cambia la que da otro resultado u otros números, y no se vuelve a avisar lo ya avisado si no sube de nivel.
+  - Un archivo que pisaría valores del tablero no se carga sin decirlo.
+- **Pruebas que escribe:** `tests/test_t79_catalogo.py`, `_edicion.py`, `_cambios_impacto.py`, `_repositorio.py`, `_servicio.py`, `_vivo.py`, `_migracion.py`, `_vistas_configuracion.py`, `_inicio.py`, `_lectura.py` y `_colores.py`; las de pantalla ya existentes, con el HTML nuevo.
+- **Depende de:** T43 a T48, T59 (avisos), T66 y T77 (ingesta), T74 (solicitudes).
+- **DoD:** común; suite completa y de integración en verde; capturas de antes y después en el PR.
+
+- [x] 79.1 Rediseñar las pantallas y crear Inicio, con la guía v1.5
+- [x] 79.2 Escribir el catálogo, la edición y el impacto, con sus pruebas
+- [x] 79.3 Escribir MIG-0013, el rol `oip_config` y `RepositorioCambios`, y verificar la batería en memoria y en PostgreSQL
+- [x] 79.4 Escribir las pantallas de Configuración: cambiar, ver el impacto, guardar, deshacer y volver
+- [x] 79.5 Usar los valores activos en `oip-avisos` y `oip-ingesta` sin reiniciarlos y recalcular las ofertas vigentes
+- [x] 79.6 Proteger los valores del tablero en `oip config cargar` y agregar `oip config exportar`
+- [ ] 79.7 Instalar en Rocky (runbook §1.19) y verificar un cambio y su regreso
 
 ## Matriz de cobertura
 
