@@ -187,9 +187,18 @@ client_search:                      # PAR-18 [RN-011 v2]
 | CMP-100 | `oip/web/vistas/solicitudes.py` y plantillas | `GET` y `POST /solicitudes/nueva`, y `POST /solicitudes/nueva/vista-previa` | Consultar comercios |
 
 - **CTR-37:** guarda una solicitud y devuelve el número de su búsqueda. La identidad es la huella de la captura (la misma del cargador), con candado por huella: varios clics a la vez dejan una sola búsqueda.
-- **MIG-0014** `0014_solicitud_en_tablero`: permisos del rol `oip_config`, sin tablas, secretos ni roles nuevos.
+- **MIG-0014** `0014_solicitud_en_tablero`: permisos del rol `oip_config` y el resultado `POR_ELEGIR` de TAB-30 (§13), sin tablas, secretos ni roles nuevos.
 - **Respuestas:** 303 al detalle; 422 con lo escrito y el error en su campo; 409 si hoy ningún comercio se puede consultar; 403 con un token o desde otro sitio; 503 si la configuración no trae la parte D.
 - **Después de guardar** no hay camino nuevo: `oip-ingesta` planea la búsqueda como cualquier otra. El detalle avisa si el Worker no ha dado señales.
+
+### 13. Buscar por nombre y elegir (T82; DEC-366)
+
+1. El texto va tal cual en `query` del `REQUEST`. El Worker entrega las candidatas del buscador, coincidan o no (CTR-24 sin cambios).
+2. `DatoBusqueda.pedido` dice con qué texto salió cada una. `armar_opciones`, si ningún producto es ese modelo, las deja en "otras" sin artículo (`item` nulo, motivo `SOLO_POR_NOMBRE`), y el resultado es `POR_ELEGIR`.
+3. `DetalleSolicitud.por_elegir` junta una por producto y `POST /solicitudes/{n}/elegir` guarda la solicitud del modelo exacto con CTR-37.
+4. La búsqueda nueva usa lo ya consultado (menos de 1 h, en línea y en cada tienda del pedido). `ya_consultado` deja 5 minutos de margen para que siga vigente cuando `oip-ingesta` la planee.
+
+**Límite:** un comercio cuyo buscador no da modelo ni código de barras no permite elegir. Las candidatas quedan como publicaciones, igual que en T75, y el seguimiento diario las puede consultar.
 
 ## Risks / Trade-offs
 

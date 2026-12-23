@@ -17,12 +17,13 @@ from dataclasses import dataclass, field
 from oip.adquisicion.pausas import Pausa
 from oip.adquisicion.planificador import busquedas_externas, tiendas_externas, via_api
 from oip.busqueda.modelos import EstadoComercio, Item, TipoItem, item_de
-from oip.busqueda.servicio import planear
+from oip.busqueda.servicio import planear, tiendas_del_pedido
 from oip.catalogos import Condicion, TipoRegistro
 from oip.configuracion import Configuracion
 from oip.entradas.capturas import Modalidad, RegistroInvalido, SolicitudCliente, leer_captura
 
 __all__ = [
+    "MARGEN",
     "MAX_ALIAS",
     "MAX_ARTICULO",
     "MAX_ARTICULOS",
@@ -31,11 +32,14 @@ __all__ = [
     "Revision",
     "comercios_de_hoy",
     "revisar",
+    "ya_consultado",
 ]
 
 MAX_ARTICULOS = 3  # RN-011 v2: de 1 a 3 modelos por solicitud (DEC-152)
 MAX_ARTICULO = 80
 MAX_ALIAS = 40
+#: Cuánto antes de vencer deja de contar un dato ya consultado.
+MARGEN = dt.timedelta(minutes=5)
 _CANTIDAD = re.compile(r"[1-9][0-9]{0,3}")
 _CODIGO_POSTAL = re.compile(r"[0-9]{5}")
 _LARGOS_DE_GTIN = frozenset({8, 12, 13, 14})
@@ -78,6 +82,8 @@ def _nota(item: Item) -> str:
             "Parece un código de barras, pero algún número no cuadra. Revísalo; si no, se "
             "buscará como modelo."
         )
+    if " " in item.texto or not any(c.isdigit() for c in item.texto):
+        return "Se buscará tal cual. Si no es un modelo exacto, eliges entre lo que encuentre."
     return "Se buscará como modelo."
 
 
@@ -90,12 +96,12 @@ def _articulos(
         if not texto:
             continue
         if len(texto) > MAX_ARTICULO:
-            errores[campo] = f"Es muy largo: caben {MAX_ARTICULO} letras. Escribe solo el modelo."
+            errores[campo] = f"Es muy largo: caben {MAX_ARTICULO} letras."
             continue
         try:
             item = item_de(texto)
         except ValueError:
-            errores[campo] = "Escribe un modelo o un código de barras."
+            errores[campo] = "Escribe un modelo, un código de barras o un nombre."
             continue
         if item.clave in items:
             notas[campo] = "Es el mismo de arriba: se buscará una sola vez."
@@ -167,6 +173,21 @@ class ComercioDeHoy:
     @property
     def se_consulta(self) -> bool:
         return self.estado in (EstadoComercio.PENDIENTE, EstadoComercio.CONSULTADO)
+
+
+def ya_consultado(
+    comercio: str, vistas: Mapping[str | None, dt.datetime], ahora: dt.datetime, cfg: Configuracion
+) -> bool:
+    """``True`` si lo que se acaba de ver de un artículo alcanza para no volver a consultar el
+    comercio: en línea y en cada tienda que se le pide (``vistas``: tienda → cuándo). Deja
+    ``MARGEN`` para que siga sirviendo cuando ``oip-ingesta`` lo planee."""
+    if cfg.client_search is None:
+        return False
+    desde = ahora - dt.timedelta(minutes=cfg.client_search.max_age_minutes) + MARGEN
+    return all(
+        lugar in vistas and vistas[lugar] > desde
+        for lugar in (None, *tiendas_del_pedido(comercio, cfg))
+    )
 
 
 def comercios_de_hoy(

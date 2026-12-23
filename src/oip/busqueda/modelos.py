@@ -157,6 +157,8 @@ class Resultado(StrEnum):
     """Resultado de la lista (design.md §3, "Estados del resultado")."""
 
     CON_OPCIONES = "CON_OPCIONES"
+    #: Nada coincide con lo escrito, pero el buscador dio artículos: Jesús elige (DEC-366).
+    POR_ELEGIR = "POR_ELEGIR"
     SIN_DISPONIBLES = "SIN_DISPONIBLES"
     SIN_RESULTADOS = "SIN_RESULTADOS"
 
@@ -168,6 +170,7 @@ class Resultado(StrEnum):
 _TEXTO_RESULTADO = MappingProxyType(
     {
         Resultado.CON_OPCIONES: None,
+        Resultado.POR_ELEGIR: "elige el artículo",
         Resultado.SIN_DISPONIBLES: "sin opciones disponibles",
         Resultado.SIN_RESULTADOS: "sin resultados, revisar el modelo",
     }
@@ -188,7 +191,9 @@ class DatoBusqueda:
     productos distintos de un mismo modelo (DEC-351 6). ``cuenta_especial`` y ``membresia``
     los marca quien arma los datos (el contrato 3.1 no los trae). ``precio_habitual``,
     ``minimo_registrado`` y ``dias_historial`` son el historial del producto para la calidad
-    del precio (RN-012); sin ellos, la calidad no pasa de Precio competitivo (S-22)."""
+    del precio (RN-012); sin ellos, la calidad no pasa de Precio competitivo (S-22).
+    ``pedido`` es el texto de la solicitud con el que la dio el buscador del comercio (``None`` si
+    no salió de un ``REQUEST`` de esta búsqueda)."""
 
     observacion: Observacion
     referencia: str | None = None
@@ -198,6 +203,7 @@ class DatoBusqueda:
     precio_habitual: Decimal | None = None
     minimo_registrado: Decimal | None = None
     dias_historial: int = 0
+    pedido: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.observacion, Observacion):

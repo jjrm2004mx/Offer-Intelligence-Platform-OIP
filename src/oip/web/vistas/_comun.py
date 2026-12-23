@@ -137,6 +137,7 @@ _CLASES: dict[str, str] = {
     "PARCIAL": _AVISO,
     "LISTA": _EXITO,
     "CON_OPCIONES": _EXITO,
+    "POR_ELEGIR": _AVISO,
     "SIN_DISPONIBLES": _AVISO,
     "SIN_RESULTADOS": _PELIGRO,
     # Seguimiento de un descubierto (T77; DEC-360): en qué va antes de poder evaluarse.

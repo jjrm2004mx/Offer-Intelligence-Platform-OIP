@@ -1632,11 +1632,24 @@ class ConsultasLecturaPostgres:
 
     @staticmethod
     def _leer_observadas(c: Connection, opciones: Iterable[Fila]) -> dict[UUID, Fila]:
-        """El producto y el título de cada observación de las opciones de una búsqueda."""
+        """El título y el producto de cada observación de las opciones de una búsqueda."""
         ids = sorted(_solicitudes.observaciones_de(opciones))
         if not ids:
             return {}
-        consulta = select(_O.c.observation_id, _O.c.product_id, _O.c.title)
+        p, pi = tablas.product, tablas.product_identifier
+        gtin = (
+            select(func.min(pi.c.value))
+            .where(pi.c.product_id == _O.c.product_id, pi.c.kind == "gtin")
+            .scalar_subquery()
+        )
+        consulta = select(
+            _O.c.observation_id,
+            _O.c.product_id,
+            _O.c.title,
+            p.c.brand,
+            p.c.model,
+            gtin.label("gtin"),
+        ).select_from(_O.outerjoin(p, p.c.id == _O.c.product_id))
         filas = _filas(c, consulta.where(_O.c.observation_id.in_(ids)))
         return {f["observation_id"]: f for f in filas}
 

@@ -22,8 +22,9 @@ import test_migraciones as tm
 import test_t06_tester as t06
 import test_t73_servicio as s
 import test_t75_request as t75
+from oip.avisos.mensajes import AvisoBusquedaLista, mensaje_busqueda_lista
 from oip.busqueda.alta import Escrito, comercios_de_hoy, revisar
-from oip.busqueda.modelos import EstadoComercio, item_de
+from oip.busqueda.modelos import EstadoComercio, Resultado, item_de
 from oip.configurable.servicio import Configurador
 from oip.persistencia.busqueda import EstadoBusqueda
 from oip.persistencia.busqueda.alta import (
@@ -252,11 +253,14 @@ def test_varios_clics_a_la_vez_dejan_una_sola_busqueda(pg):
 # --- MIG-0014 --------------------------------------------------------------------------------
 
 
-def test_0014_solo_da_y_quita_permisos_de_oip_config():
+def test_0014_da_y_quita_permisos_de_oip_config_y_el_resultado_por_elegir():
     subida = tm._sentencias(
         tm._sql(command.upgrade, "0013_configuracion:0014_solicitud_en_tablero")
     )
     grants = [x for x in subida if "alembic_version" not in x and x not in ("BEGIN", "COMMIT")]
+    grants, resultado = grants[:3], grants[3:]
+    assert len(resultado) == 2 and "'POR_ELEGIR'" in resultado[1]
+    assert all("client_search" in x and "outcome" in x for x in resultado)
     assert grants == [
         "GRANT INSERT ON load_run, client_request, client_search TO oip_config",
         "GRANT SELECT (id, idempotency_key) ON client_request TO oip_config",
@@ -270,6 +274,10 @@ def test_0014_solo_da_y_quita_permisos_de_oip_config():
         *grants[1:],
         grants[0],
     ]
+    # Una búsqueda por elegir se conserva, con un resultado que la versión anterior entiende.
+    pasa, quita, pone = bajada[bajada.index("BEGIN") + 1 :][:3] if "BEGIN" in bajada else bajada[:3]
+    assert pasa.startswith("UPDATE client_search SET outcome = 'SIN_DISPONIBLES'")
+    assert "DROP CONSTRAINT" in quita and "POR_ELEGIR" not in pone
 
 
 # --- La pantalla -----------------------------------------------------------------------------
@@ -430,3 +438,152 @@ def test_un_token_u_otro_sitio_no_piden_busquedas(tmp_path):
         "/solicitudes/nueva", data=datos, headers={"Origin": "https://otro.test"}
     )
     assert r.status_code == 403 and sitio.e.repo.listar() == ()
+
+
+# --- Buscar por nombre y elegir (T82; DEC-366) -----------------------------------------------
+
+NOMBRE = "taladro sintetico"
+
+
+def _de_buscador(n: int, modelo: str | None, precio: str, extraido: dt.datetime, **cambios):
+    """Lo que entrega el Worker por un artículo del buscador: en línea y en la tienda 1034."""
+    import test_t22_tester as t22
+
+    producto = {"title": f"Taladro sintetico {n}", "brand": "MarcaT82"}
+    if modelo is not None:
+        producto["model"] = modelo
+    return [
+        t22._obs(
+            HD,
+            f"https://homedepot.com/p/{n:09d}",
+            precio,
+            extraido.isoformat(),
+            producto,
+            None,
+            availability={"state": "in_stock_confirmed", "addToCart": True},
+            idempotencyKey=f"t82-{n}-{tienda}-{extraido.isoformat()}",
+            **({} if tienda is None else {"storeCode": tienda}),
+            **cambios,
+        )
+        for tienda in (None, "1034")
+    ]
+
+
+def _buscar_por_nombre(e, texto: str = NOMBRE, encontrados=(("AB-1", "90"), ("AB-2", "70"))):
+    """Una búsqueda por nombre ya terminada: ``encontrados`` es lo que dio el buscador."""
+    numero = e.altas.guardar(_nueva(e, articulos=(texto,), cantidad="2"), T)
+    e.servicio.tick(T + MIN)
+    (trabajo,) = e.repo.trabajos(numero)
+    assert trabajo.consulta == texto
+    obs = [
+        o
+        for n, (modelo, precio) in enumerate(encontrados, start=1)
+        for o in _de_buscador(n, modelo, precio, T + 2 * MIN)
+    ]
+    e.entregar(trabajo, obs, ahora=T + 2 * MIN)
+    assert e.servicio.tick(T + 3 * MIN).listas == (numero,)
+    return numero
+
+
+def test_por_nombre_queda_por_elegir_y_nada_se_recomienda(e):
+    numero = _buscar_por_nombre(e)
+    assert e.repo.leer(numero).resultado is Resultado.POR_ELEGIR
+    opciones = e.repo.opciones(numero)
+    assert len(opciones) == 4
+    assert {(o.grupo.value, o.item, o.recomendada) for o in opciones} == {("OTRA", None, False)}
+
+
+def test_con_el_modelo_exacto_los_parecidos_no_entran(e):
+    numero = _buscar_por_nombre(e, "ab 1")
+    assert e.repo.leer(numero).resultado is Resultado.CON_OPCIONES
+    assert {o.item for o in e.repo.opciones(numero)} == {"ab 1"}
+
+
+def test_un_codigo_de_barras_no_se_adivina_y_sin_modelo_no_hay_que_elegir(e):
+    numero = _buscar_por_nombre(e, encontrados=((None, "90"),))
+    assert e.repo.leer(numero).resultado is not Resultado.POR_ELEGIR
+
+
+def _pagina_por_nombre(sitio) -> str:
+    sitio.e.altas = sitio.altas
+    numero = _buscar_por_nombre(sitio.e)
+    sitio.ahora = T + 4 * MIN
+    return f"/solicitudes/{numero}"
+
+
+def _elegibles(html: str) -> list[str]:
+    return re.findall(r'name="articulo" value="([^"]+)"', html)
+
+
+def test_se_elige_el_articulo_y_se_busca_el_modelo_sin_gastar_consultas(tmp_path):
+    sitio = Sitio(tmp_path, _config(tope=1))
+    ruta = _pagina_por_nombre(sitio)
+    html = sitio.abrir(ruta)
+    llano = _llano(html)
+    assert "¿Cuál es?" in llano and "Modelo AB-1" in llano and "Modelo AB-2" in llano
+    assert "Opciones disponibles" not in llano
+    # Uno por artículo, no uno por tienda; el más barato primero.
+    elegibles = _elegibles(html)
+    assert len(elegibles) == 2 and llano.index("AB-2") < llano.index("AB-1")
+    # El único crédito del día ya se gastó y aun así se puede elegir.
+    destino = sitio.enviar({"articulo": [elegibles[0]]}, 303, f"{ruta}/elegir").headers["location"]
+    numero = int(destino.rsplit("/", 1)[1])
+    assert destino != ruta
+    vuelta = sitio.e.servicio.tick(sitio.ahora)
+    assert vuelta.pedidos == 0 and vuelta.listas == (numero,)
+    b = sitio.e.repo.leer(numero)
+    assert (b.items, b.resultado) == (("AB-2",), Resultado.CON_OPCIONES)
+    guardada = sitio.e.repo.solicitud(b.solicitud).solicitud
+    assert guardada.quantity == 2
+    assert "Dónde comprarlo" in _llano(sitio.abrir(destino))
+    assert "Elige el artículo" in _llano(sitio.abrir("/solicitudes"))
+
+
+def test_si_ya_paso_la_hora_elegir_si_necesita_consultas(tmp_path):
+    sitio = Sitio(tmp_path, _config(tope=1))
+    ruta = _pagina_por_nombre(sitio)
+    elegido = _elegibles(sitio.abrir(ruta))[0]
+    sitio.ahora = T + 58 * MIN
+    r = sitio.enviar({"articulo": [elegido]}, 409, f"{ruta}/elegir")
+    assert 'value="AB-2"' in r.text and "ya no tiene consultas por hoy" in _llano(r.text)
+    assert len(sitio.e.repo.listar()) == 1
+
+
+def test_elegir_algo_que_no_esta_o_sin_sesion_no_guarda(tmp_path):
+    sitio = Sitio(tmp_path)
+    ruta = _pagina_por_nombre(sitio)
+    sitio.enviar({"articulo": [str(uuid4())]}, 409, f"{ruta}/elegir")
+    sitio.enviar({"articulo": [""]}, 409, f"{ruta}/elegir")
+    elegido = {"articulo": [_elegibles(sitio.abrir(ruta))[0]]}
+    sitio.enviar(elegido, 404, "/solicitudes/999/elegir")
+    token = {"Authorization": f"Bearer {sitio.token}"}
+    sin_sesion = TestClient(sitio.cliente.app, follow_redirects=False)
+    r = sin_sesion.post(f"{ruta}/elegir", data=elegido, headers=token)
+    assert r.status_code == 403
+    assert len(sitio.e.repo.listar()) == 1
+
+
+def test_un_nombre_se_avisa_al_escribirlo_y_en_telegram():
+    assert "eliges entre lo que encuentre" in _revisar(articulos=(NOMBRE,)).notas["articulo-1"]
+    aviso = AvisoBusquedaLista(7, (NOMBRE,), None, Resultado.POR_ELEGIR.texto)
+    mensaje = mensaje_busqueda_lista(aviso, url_tablero="http://127.0.0.1:8480")
+    assert "Elige el artículo" in mensaje and "di cuál es" in mensaje
+
+
+@pytest.mark.integracion
+def test_en_postgresql_el_detalle_dice_que_articulo_es(pg):
+    from configurable_datos import con_rol
+    from oip.persistencia.lectura.postgres import ConsultasLecturaPostgres
+
+    entorno = s.Entorno(_config(), motor=pg)
+    entorno.altas = RepositorioAltasPostgres(pg)
+    numero = _buscar_por_nombre(entorno)
+    lector = con_rol(pg, "oip_lector")
+    try:
+        d = ConsultasLecturaPostgres(lector, entorno.config, TIJUANA).solicitud(numero, T + 4 * MIN)
+        assert [(o.modelo, o.marca, o.titulo) for o in d.por_elegir] == [
+            ("AB-2", "MarcaT82", "Taladro sintetico 2"),
+            ("AB-1", "MarcaT82", "Taladro sintetico 1"),
+        ]
+    finally:
+        lector.dispose()

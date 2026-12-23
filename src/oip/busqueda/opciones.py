@@ -15,7 +15,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import itertools
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from decimal import Decimal
 
 from oip.busqueda.modelos import (
@@ -180,13 +180,16 @@ def _opcion(
     ahora: dt.datetime,
     configuracion: Configuracion,
     tasa_pct: Decimal,
+    *,
+    candidata: bool = False,
 ) -> Opcion | None:
     """La opción de una observación, todavía sin calidad del precio ni recomendada; ``None``
-    si no entra a la lista (ficha de Amazon, particular, sin precio u otro producto)."""
+    si no entra a la lista (ficha de Amazon, particular, sin precio u otro producto). Una
+    ``candidata`` entra aunque sea otro producto, sin artículo confirmado (DEC-366)."""
     observacion = dato.observacion
     if observacion.es_ficha_amazon or observacion.es_particular or observacion.precio_invalido:
         return None
-    coincide = _coincidencia(observacion, items)
+    coincide = (None,) if candidata else _coincidencia(observacion, items)
     if coincide is None:
         return None
     (item,) = coincide
@@ -363,6 +366,26 @@ def _costos_aparte(
     return CostosAparte(viaje=viaje, entrega=costo_entrega(traslados))
 
 
+def _candidatas(
+    datos: Sequence[DatoBusqueda], items: Sequence[Item], encontrados: Collection[str]
+) -> list[DatoBusqueda]:
+    """Lo que dio el buscador para un texto que no resultó ser el modelo de nada (DEC-366): un
+    nombre ("taladro Milwaukee") o un modelo mal escrito. Un código de barras no se adivina."""
+    sin_encontrar = {
+        i.texto for i in items if i.tipo is TipoItem.MODELO and i.texto not in encontrados
+    }
+    return [
+        d
+        for d in datos
+        if d.pedido in sin_encontrar and _coincidencia(d.observacion, items) is None
+    ]
+
+
+def _se_puede_elegir(dato: DatoBusqueda) -> bool:
+    """Trae con qué pedirlo exacto: su modelo o su código de barras."""
+    return dato.observacion.gtin_valido or bool(normalizar_modelo(dato.observacion.model or ""))
+
+
 # --- Motor -----------------------------------------------------------------------------
 
 
@@ -401,6 +424,11 @@ def armar_opciones(
         opcion = _opcion(dato, solicitud, items, ahora, configuracion, tasa_pct)
         if opcion is not None:
             pares.append((opcion, dato))
+    encontrados = {o.item for o, _ in pares if o.item is not None}
+    for dato in _candidatas(datos, items, encontrados):
+        opcion = _opcion(dato, solicitud, items, ahora, configuracion, tasa_pct, candidata=True)
+        if opcion is not None:
+            pares.append((opcion, dato))
     pares = _marcar_modelos_ambiguos(pares)
 
     disponibles_sin_calidad = [o for o, _ in pares if o.grupo is Grupo.DISPONIBLE]
@@ -418,6 +446,8 @@ def armar_opciones(
 
     if disponibles:
         resultado = Resultado.CON_OPCIONES
+    elif not encontrados and any(_se_puede_elegir(d) for _, d in pares):
+        resultado = Resultado.POR_ELEGIR
     elif otras:
         resultado = Resultado.SIN_DISPONIBLES
     else:

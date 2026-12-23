@@ -1752,11 +1752,13 @@ cd ~/oip-pruebas
 deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0014_solicitud_en_tablero (head)
 ```
 
-**2. Reiniciar solo `oip-web`** y comprobar:
+**2. Reiniciar los tres servicios** (los tres leen el resultado nuevo, "elige el artículo") y
+comprobar:
 
 ```bash
 cd ~/oip-pruebas
-systemctl --user restart oip-web
+systemctl --user restart oip-web oip-ingesta oip-avisos
+~/oip/bin/oip-salida.sh mostrar oip-ingesta                             # la tabla inet oip_salida
 systemctl --user is-active oip-web oip-ingesta oip-avisos               # active (tres veces)
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8480/entrar   # 200
 ```
@@ -1765,9 +1767,14 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8480/entrar   # 200
 modelo, dice qué comercios se consultan hoy y cuántas consultas quedan. Hasta ahí no se guarda ni se
 gasta nada. La primera búsqueda real la pide Jesús.
 
-**4. Vuelta atrás.** La imagen anterior trabaja con el esquema nuevo: basta §1.10 y reiniciar
-`oip-web`. Solo si hace falta quitar los permisos: `deploy/oip-contenedor.sh alembic -c
-/app/alembic.ini downgrade 0013_configuracion` (las solicitudes guardadas se quedan).
+**4. Vuelta atrás.** La imagen anterior no entiende una búsqueda "elige el artículo": primero se baja
+el esquema **con la imagen nueva** y después se vuelve a la anterior (§1.10) y se reinician los tres.
+Las solicitudes guardadas se quedan; las que estaban por elegir pasan a "sin opciones disponibles":
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade 0013_configuracion
+```
 
 ## 2. Trampas conocidas
 

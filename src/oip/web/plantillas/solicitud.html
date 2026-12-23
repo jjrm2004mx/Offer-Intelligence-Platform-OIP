@@ -72,6 +72,27 @@
 <div class="mensaje mensaje-aviso" role="status">{{ icono("robot") }}<p><strong>El Worker no da señal.</strong> La búsqueda está guardada y sigue sola cuando tu PC esté encendida y el Worker abierto.</p></div>
 {% endif %}
 
+{% if d.por_elegir %}
+<section class="tarjeta bloque" aria-labelledby="por-elegir">
+<h2 id="por-elegir">¿Cuál es?</h2>
+<p class="body-sm">Esto es lo que encontramos con lo que escribiste. Di cuál quiere tu cliente y OIP revisa dónde conviene comprar ese modelo exacto.</p>
+<ul class="lista-plana por-elegir">
+{% for o in d.por_elegir %}
+<li>
+<div class="por-elegir-texto">
+<p class="data-strong">{{ o.titulo or o.modelo or o.gtin }}</p>
+<p class="linea-datos">{% if o.marca %}<span class="punto">{{ o.marca }}</span>{% endif %}<span class="punto">{% if o.modelo %}Modelo {{ o.modelo }}{% else %}Código {{ o.gtin }}{% endif %}</span><span class="punto">{{ o.cadena.texto }}</span></p>
+{{ enlaces(o) }}
+</div>
+<span class="num data-strong">{{ o.precio.texto }}</span>
+<form method="post" action="/solicitudes/{{ d.numero }}/elegir"><input type="hidden" name="articulo" value="{{ o.articulo }}"><button class="boton" type="submit" aria-label="Es este: {{ o.titulo or o.modelo or o.gtin }}"{% if not puede_elegir %} disabled{% endif %}>Es este</button></form>
+</li>
+{% endfor %}
+</ul>
+<p class="data-xs">¿Ninguno? <a href="/solicitudes/nueva?de={{ d.numero }}">Cambia lo que escribiste</a> y búscalo otra vez; agregar la marca ayuda.</p>
+</section>
+{% endif %}
+
 {% if d.recomendada %}
 {% set r = d.recomendada %}
 <section class="tarjeta bloque tarjeta-recomendada" aria-labelledby="recomendada">
@@ -111,6 +132,7 @@
 </section>
 {% endif %}
 
+{% if not (d.resultado and d.resultado.codigo == "POR_ELEGIR") %}
 <section class="bloque" aria-labelledby="disponibles">
 <h2 id="disponibles">Opciones disponibles{% if d.disponibles %}<span class="cuenta">{{ d.disponibles | length }}</span>{% endif %}</h2>
 {% if d.disponibles %}
@@ -119,6 +141,7 @@
 <div class="vacio vacio-chico">{{ icono("solicitudes") }}<p>{% if d.estado.codigo == "BUSCANDO" %}Todavía estamos buscando{% else %}Sin opciones disponibles{% endif %}</p></div>
 {% endif %}
 </section>
+{% endif %}
 
 {% if d.par %}
 <section class="bloque" aria-labelledby="juntar-piezas">
@@ -128,10 +151,11 @@
 </section>
 {% endif %}
 
-{% if d.otras %}
+{% set otras = d.otras | rejectattr("se_puede_elegir") | list %}
+{% if otras %}
 <section class="bloque" aria-labelledby="otras">
-<h2 id="otras">Otras opciones<span class="cuenta">{{ d.otras | length }}</span></h2>
-{{ opciones("tabla-otras", d.otras, true) }}
+<h2 id="otras">Otras opciones<span class="cuenta">{{ otras | length }}</span></h2>
+{{ opciones("tabla-otras", otras, true) }}
 </section>
 {% endif %}
 

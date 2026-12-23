@@ -1197,13 +1197,26 @@ class ConsultasLecturaMemoria:
         }
 
     def _observadas_de(self, opciones: Iterable[Fila]) -> dict[UUID, Fila]:
-        """El producto y el título de cada observación de las opciones de una búsqueda."""
+        """El título y el producto de cada observación de las opciones de una búsqueda."""
         ids = _solicitudes.observaciones_de(opciones)
-        return {
-            f["observation_id"]: f
-            for f in self._repo.filas(tablas.price_observation)
-            if f["observation_id"] in ids
-        }
+        productos = {f["id"]: f for f in self._repo.filas(tablas.product)}
+        gtins: dict[UUID, str] = {}
+        for f in self._repo.filas(tablas.product_identifier):
+            if f["kind"] == "gtin":
+                gtins[f["product_id"]] = min(f["value"], gtins.get(f["product_id"], f["value"]))
+        salida: dict[UUID, Fila] = {}
+        for f in self._repo.filas(tablas.price_observation):
+            if f["observation_id"] not in ids:
+                continue
+            producto = productos.get(f["product_id"], {})
+            salida[f["observation_id"]] = {
+                "product_id": f["product_id"],
+                "title": f["title"],
+                "brand": producto.get("brand"),
+                "model": producto.get("model"),
+                "gtin": gtins.get(f["product_id"]),
+            }
+        return salida
 
     def solicitudes(self, filtro: FiltroSolicitudes, al: datetime) -> tuple[FilaSolicitud, ...]:
         al = _con_zona(al, "al")

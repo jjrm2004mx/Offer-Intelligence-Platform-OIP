@@ -99,6 +99,18 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - [x] 80.3 Pantalla, vista previa y botones
 - [ ] 80.4 Instalar en Rocky (runbook §1.20) y ver una búsqueda real
 
+## 82. T82 — Buscar por nombre y elegir el artículo (DEC-366)
+
+- **Objetivo:** atender a un cliente que pide algo por su nombre, sin que Jesús conozca el modelo.
+- **Capacidad:** `opciones-por-articulo`. **Escenarios:** ninguno nuevo del REQ; D1 a D8 siguen en verde.
+- **Construye (design.md §13):** resultado `POR_ELEGIR`, "¿Cuál es?" en el detalle y el texto del 🔎.
+- **Pruebas que escribe:** `tests/test_t80_nueva_busqueda.py`.
+- **Depende de:** T75, T80.
+
+- [x] 82.1 Conservar lo que dio el buscador cuando nada coincide, sin recomendarlo
+- [x] 82.2 Elegir en el detalle y buscar el modelo exacto sin gastar otra consulta
+- [ ] 82.3 Ver una búsqueda real por nombre (después de instalar, runbook §1.20)
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

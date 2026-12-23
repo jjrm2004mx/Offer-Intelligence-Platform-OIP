@@ -349,6 +349,7 @@ ESTADO_BUSQUEDA = MappingProxyType(
 RESULTADO_BUSQUEDA = MappingProxyType(
     {
         "CON_OPCIONES": "Con opciones disponibles",
+        "POR_ELEGIR": "Elige el artículo",
         "SIN_DISPONIBLES": "Sin opciones disponibles",
         "SIN_RESULTADOS": "Sin resultados, revisar el modelo",
     }

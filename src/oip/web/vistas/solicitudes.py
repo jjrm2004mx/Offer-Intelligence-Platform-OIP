@@ -13,6 +13,10 @@ Nueva búsqueda guarda la solicitud de un cliente y abre su detalle. Mientras se
 se va a buscar cada artículo y cuántas consultas gasta; si hoy no se puede consultar ningún
 comercio, no guarda nada y conserva lo escrito. Pedir una búsqueda exige una sesión de usuario: un
 token ``Bearer`` solo lee.
+
+Si se escribió un nombre, el detalle enseña lo que encontró el comercio y Jesús dice cuál es
+(DEC-366): se guarda otra búsqueda con el modelo exacto y los mismos datos, que no gasta consultas
+si lo encontrado es de hace menos de 1 h.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from oip.busqueda.alta import (
     Revision,
     comercios_de_hoy,
     revisar,
+    ya_consultado,
 )
 from oip.busqueda.modelos import EstadoComercio
 from oip.catalogos import Condicion
@@ -43,7 +48,7 @@ from oip.configuracion import Configuracion
 from oip.entradas.capturas import Modalidad
 from oip.lectura import textos
 from oip.lectura.filtros import ESTADOS_BUSQUEDA, FiltroSolicitudes
-from oip.lectura.modelos import FilaSolicitud, Hoy
+from oip.lectura.modelos import DetalleSolicitud, FilaSolicitud, Hoy
 from oip.persistencia.busqueda.alta import SolicitudNueva
 from oip.persistencia.repositorios import VersionConfiguracion
 from oip.web.api import (
@@ -94,6 +99,7 @@ _COLUMNAS = (
 _MAX_CLIENTES = 50
 _SIN_PARTE_D = "Falta cargar una configuración con las búsquedas de clientes (esquema 4)."
 _DE_LA_API = "Pedir una búsqueda exige entrar con tu usuario; un token solo puede leer."
+_YA_NO_ESTA = "Ese artículo ya no está en la búsqueda. Vuelve a abrirla y elige otra vez."
 
 
 def _iso(instante: datetime) -> str:
@@ -225,6 +231,10 @@ def _escrito(campos: dict[str, list[str]]) -> Escrito:
 def _de_otra(solicitud: Request, numero: str) -> Escrito:
     """Los datos de una búsqueda anterior, para pedir otra parecida."""
     d = _existe(_consultas(solicitud).solicitud(_entero(numero), solicitud.app.state.reloj()))
+    return _datos_de(d)
+
+
+def _datos_de(d: DetalleSolicitud) -> Escrito:
     return Escrito(
         articulos=d.articulos,
         alias="" if d.alias == textos.AUSENTE else d.alias,
@@ -358,22 +368,60 @@ def _vista_previa(solicitud: Request, campos: dict[str, list[str]]) -> Response:
     )
 
 
-@_pantalla
-def _pedir(solicitud: Request, campos: dict[str, list[str]]) -> Response:
+def _para_guardar(solicitud: Request) -> VersionConfiguracion | None:
+    """La configuración con la que se guarda (``None`` sin la parte D). Exige usuario y permiso."""
     if solicitud.app.state.acceso.usuario_de(solicitud) is None:
         raise ErrorApi(403, _DE_LA_API)
     version = _activa(solicitud)
+    if version is not None and not _puede_guardar(solicitud):
+        raise ErrorApi(403, "El tablero no tiene permiso de guardar búsquedas.")
+    return version
+
+
+@_pantalla
+def _pedir(solicitud: Request, campos: dict[str, list[str]]) -> Response:
+    version = _para_guardar(solicitud)
     if version is None:
         return pagina_de_error(solicitud, 503, _SIN_PARTE_D)
-    if not _puede_guardar(solicitud):
-        raise ErrorApi(403, "El tablero no tiene permiso de guardar búsquedas.")
-    escrito, ahora = _escrito(campos), solicitud.app.state.reloj()
+    return _guardar(solicitud, version, _escrito(campos))
+
+
+@_pantalla
+def _elegir(solicitud: Request, campos: dict[str, list[str]]) -> Response:
+    """ "Es este": la misma solicitud, ahora con el modelo exacto de lo que se encontró."""
+    version = _para_guardar(solicitud)
+    if version is None:
+        return pagina_de_error(solicitud, 503, _SIN_PARTE_D)
+    ahora = solicitud.app.state.reloj()
+    numero = _entero(solicitud.path_params["numero_texto"])
+    d = _existe(_consultas(solicitud).solicitud(numero, ahora))
+    elegido = (_limpio(campos, "articulo") or [""])[-1]
+    iguales = [o for o in d.otras if o.se_puede_elegir and str(o.articulo) == elegido]
+    if not iguales:
+        return pagina_de_error(solicitud, 409, _YA_NO_ESTA)
+    escrito = dataclasses.replace(
+        _datos_de(d), articulos=(iguales[0].modelo or iguales[0].gtin or "",)
+    )
+    # Con datos de hace un momento no se vuelve a consultar: da igual cuántas consultas queden.
+    vistas: dict[str, dict[str | None, datetime]] = {}
+    for o in iguales:
+        vistas.setdefault(o.comercio.codigo, {})[o.sucursal] = o.consultada.utc
+    cfg = version.configuracion.contenido
+    gratis = any(ya_consultado(c, v, ahora, cfg) for c, v in vistas.items())
+    return _guardar(solicitud, version, escrito, gratis=gratis)
+
+
+def _guardar(
+    solicitud: Request, version: VersionConfiguracion, escrito: Escrito, *, gratis: bool = False
+) -> Response:
+    """Revisa y guarda. ``gratis``: ya hay datos recientes, no hace falta que quede cupo."""
+    ahora = solicitud.app.state.reloj()
     revision = _revisar(version, escrito, ahora)
     if revision.solicitud is None:
         return _pintar_nueva(solicitud, version, escrito, revision, 422)
     hoy = _consultas(solicitud).hoy(ahora)
     comercios = _comercios(hoy, revision, ahora, version.configuracion.contenido)
-    if not any(c.se_consulta for c in comercios):
+    if not gratis and not any(c.se_consulta for c in comercios):
         # Saldría "no consultado" en todos: mejor decirlo aquí y no perder lo escrito.
         return _pintar_nueva(solicitud, version, escrito, revision, 409)
     numero = solicitud.app.state.altas.guardar(
@@ -390,6 +438,11 @@ async def enviar_vista_previa(solicitud: Request) -> Response:
 @router.post(_RUTA_NUEVA)
 async def enviar_nueva(solicitud: Request) -> Response:
     return await con_formulario(solicitud, _pedir)
+
+
+@router.post(f"{_RUTA}/{{numero_texto}}/elegir")
+async def enviar_elegido(solicitud: Request) -> Response:
+    return await con_formulario(solicitud, _elegir)
 
 
 # --- Detalle ---------------------------------------------------------------------------------
@@ -412,6 +465,7 @@ def solicitud_detalle(solicitud: Request, numero_texto: str) -> Response:
         enlace=enlace_seguro,
         # Con ``al`` fijo la respuesta sería siempre la misma: solo se actualiza la vigente.
         se_actualiza=se_actualiza,
+        puede_elegir=_puede_guardar(solicitud),
         sin_worker=se_actualiza and not _consultas(solicitud).hoy(al).worker_activo,
         exportar=_url(f"{_RUTA_API}/{detalle.numero}", consulta),
     )

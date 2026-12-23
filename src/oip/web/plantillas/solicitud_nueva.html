@@ -24,10 +24,10 @@ id="c-{{ nombre }}" name="{{ nombre }}" aria-describedby="c-{{ nombre }}-estado{
 <h2 id="grupo-que">Qué busca</h2>
 <ul class="ajustes">
 <li class="ajuste">
-<div class="ajuste-texto"><label class="ajuste-nombre" for="c-articulo-1">Modelo o código de barras</label>
-<span class="ajuste-ayuda" id="c-articulo-1-ayuda">Cópialo tal como viene en la caja o en la página. Un nombre general, como "taladro", no encuentra el artículo exacto.</span>
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-articulo-1">Modelo, código de barras o nombre</label>
+<span class="ajuste-ayuda" id="c-articulo-1-ayuda">Si tienes el modelo, cópialo tal como viene en la caja: es lo más exacto. Si solo sabes cómo se llama, escribe la marca y el nombre; al terminar te enseñamos lo que encontramos y tú dices cuál es.</span>
 {{ estado("articulo-1", errores, notas) }}</div>
-<input type="text" value="{{ e.articulo[0] }}" maxlength="{{ max_articulo }}" placeholder="Ej.: 3697-27" spellcheck="false" required{% if not e.articulo[0] %} autofocus{% endif %} {{ atributos("articulo-1") }}>
+<input type="text" value="{{ e.articulo[0] }}" maxlength="{{ max_articulo }}" placeholder="Ej.: 3697-27 o taladro Milwaukee" spellcheck="false" required{% if not e.articulo[0] %} autofocus{% endif %} {{ atributos("articulo-1") }}>
 </li>
 {% for n in (2, 3) %}
 <li class="ajuste">
