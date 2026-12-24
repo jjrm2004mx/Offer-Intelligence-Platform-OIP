@@ -264,7 +264,7 @@ def _frase(c: ComercioDeHoy) -> str:
     """Qué pasa hoy con un comercio."""
     nombre = textos.comercio(c.comercio)
     if c.estado is EstadoComercio.EN_PAUSA:
-        return f"{nombre} está en pausa y no se consulta."
+        return f"{nombre} está en pausa y no se consulta. Puedes reanudarlo desde Inicio."
     if c.usa is None or c.quedan is None:
         if c.estado is EstadoComercio.TOPE_DIARIO:
             return f"{nombre} llegó a su tope de hoy."

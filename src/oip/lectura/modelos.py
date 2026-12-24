@@ -346,10 +346,18 @@ class NoConvienen:
 @dataclass(frozen=True, slots=True)
 class PausaLeida:
     """Un comercio en pausa a ``al`` (TAB-23): hasta cuándo, o ``None`` si espera a que Jesús lo
-    autorice."""
+    autorice. ``bloqueadas`` de ``total`` consultas la causaron. Si vuelve a bloquear en los
+    ``dias_de_racha`` siguientes a reanudarlo, la pausa nueva dura ``si_repite_min`` minutos
+    (``None``: hasta autorizar). ``activo``: está encendido en Configuración (DEC-375)."""
 
     comercio: Codigo
     hasta: Momento | None
+    inicio: Momento
+    bloqueadas: int
+    total: int
+    dias_de_racha: int
+    si_repite_min: int | None
+    activo: bool
 
 
 @dataclass(frozen=True, slots=True)

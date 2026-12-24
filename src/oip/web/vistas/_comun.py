@@ -72,6 +72,7 @@ _MESES_LARGOS = (
 _DIAS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
 # Primer tramo de la ruta -> pantalla del menú que queda marcada en un error.
 _PANTALLA_DE = {
+    "pausas": "inicio",
     "oportunidades": "oportunidades",
     "evaluaciones": "oportunidades",
     "articulos": "articulos",

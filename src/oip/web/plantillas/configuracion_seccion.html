@@ -20,6 +20,9 @@
 {% if not puede_guardar %}
 <div class="mensaje mensaje-aviso">{{ icono("candado") }}<p>Aquí solo puedes ver los valores. Para cambiarlos falta activar el permiso de guardar en el servidor.</p></div>
 {% endif %}
+{% for p in pausas %}
+<div class="mensaje mensaje-aviso">{{ icono("espera") }}<p><strong>{{ p.comercio.texto }} está en pausa por bloqueo.</strong> Su interruptor no quita la pausa. <a href="/pausas">Ver la pausa y reanudarlo</a></p></div>
+{% endfor %}
 {% include "_config_guardado.html" %}
 {% include "_config_avance.html" %}
 <div class="con-indice">

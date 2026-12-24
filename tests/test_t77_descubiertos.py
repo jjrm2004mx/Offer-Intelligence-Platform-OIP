@@ -600,12 +600,18 @@ def test_no_encontrada_no_se_vuelve_a_pedir(ing):
 
 
 def test_mensaje_del_descubrimiento_detenido():
-    texto = mensaje_operativo(AvisoOperativo("DESCUBRIMIENTO_ALTO", comercio=HD, motivo="CAPTCHA"))
+    texto = mensaje_operativo(
+        AvisoOperativo("DESCUBRIMIENTO_ALTO", comercio=HD, motivo="CAPTCHA"),
+        url_tablero="https://oip.ejemplo.test",
+    )
     assert texto.splitlines()[0] == "🛑 <b>Descubrimiento detenido</b> · Home Depot"
     assert "no soy un robot" in texto
     assert "oip-worker descubrimiento reanudar --por &lt;nombre&gt;" in texto
     with pytest.raises(ValueError):
-        mensaje_operativo(AvisoOperativo("DESCUBRIMIENTO_ALTO", comercio=HD))
+        mensaje_operativo(
+            AvisoOperativo("DESCUBRIMIENTO_ALTO", comercio=HD),
+            url_tablero="https://oip.ejemplo.test",
+        )
 
 
 def test_oip_avisos_manda_el_alto_como_operativo(ing):

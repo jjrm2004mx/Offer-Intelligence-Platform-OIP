@@ -409,6 +409,18 @@ El planificador lee la configuración activa en cada vuelta (§17): apagado, no 
 - **MIG-0016 `0016_compras`:** crea las tablas; `oip_config` lee y agrega en ellas, solo cambia `removed_at` y `removed_by`, y en TAB-09 agrega y quita sin poder leer más que el `id`; `oip_lector` las lee. Bajarla borra las compras y deja los resultados reales.
 - **Límites:** solo se registra lo que OIP evaluó. Una evaluación rechazada no tiene cuenta con qué comparar, así que no ofrece el botón.
 
+### 21. Reanudar un comercio en pausa (T90; DEC-375)
+
+| ID | Pieza | Qué hace |
+|---|---|---|
+| CMP-109 | `oip/persistencia/adquisicion/reanudar.py` | `RepositorioReanudar` (CTR-40) en memoria y PostgreSQL |
+| CMP-110 | `oip/web/vistas/pausas.py` y plantilla | `GET /pausas` y `POST /pausas/reanudar`; enlaces en Inicio, Configuración › Comercios y el aviso 🛑 |
+
+- **CTR-40:** `reanudar(comercio, inicio, quien, ahora) -> bool`. Un solo `UPDATE` de `authorized_at` y `authorized_by` en TAB-23, con la condición de `Pausa.vigente`: `False` si esa pausa no existe, ya terminó o ya se autorizó, sin cambiar quién ni cuándo.
+- **Lectura:** `Hoy.pausas` trae además el inicio, la tasa, si el comercio está encendido y lo que duraría la pausa siguiente (`pausas.duracion_si_repite`, la misma escalera con que decide CMP-60).
+- **MIG-0017 `0017_reanudar_comercio`:** solo permisos de `oip_config` sobre `retailer_pause`: leer `retailer`, `started_at`, `until` y `authorized_at`, y cambiar `authorized_at` y `authorized_by`. Bajarla no borra lo autorizado.
+- `oip-ingesta` no cambia: lee las pausas en cada vuelta y las consultas anteriores a la reanudación ya no cuentan en la tasa.
+
 ## Risks / Trade-offs
 
 - **R-C1:** el REQ v2.10 nombra a Metabase (§3.3 punto 5, §6, §8, §10). DEC-336 lo resuelve sin nueva versión; el REQ se actualiza después, solo si hace falta. El acceso del REQ §10 ("usuario de Metabase") se lee como "usuario del tablero".

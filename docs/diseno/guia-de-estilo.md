@@ -287,7 +287,7 @@ Es lo único de esta guía que aplica desde el Inc. 1. Telegram no tiene colores
 | Recomendable (solo en el resumen) | 👍 | — |
 | Vigilar | (no se avisa) | Solo en el tablero |
 | Revisión manual | (no se avisa) | RN-009 |
-| Problema operativo (fuente pausada, Worker caído, descubrimiento detenido por un `ALTO`) | 🛑 | Lo único que usa una señal de alarma. El del descubrimiento (DEC-355) dice el comercio, el motivo en palabras y cómo reanudar: `oip-worker descubrimiento reanudar --por <nombre>` |
+| Problema operativo (fuente pausada, Worker caído, descubrimiento detenido por un `ALTO`) | 🛑 | Lo único que usa una señal de alarma. El del descubrimiento (DEC-355) dice el comercio, el motivo en palabras y cómo reanudar: `oip-worker descubrimiento reanudar --por <nombre>`. El de un comercio en pausa enlaza a **Comercios en pausa**, donde se reanuda (DEC-375) |
 | Búsqueda por artículo lista (parte D) | 🔎 | DEC-351 punto 21; sin el alias del cliente. Si pasa la hora sin terminar, 🛑 |
 | Modo desarrollo activo | 🧪 | DEC-121 |
 

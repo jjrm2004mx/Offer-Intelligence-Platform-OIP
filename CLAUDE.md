@@ -22,7 +22,7 @@ En reglas de negocio mandan las RN; en decisiones técnicas, la arquitectura. Si
 4. **Parámetros** del REQ (§6) en la configuración versionada, no fijos en el código.
 5. **Secretos** solo como `podman secret`; nunca en el código, los logs, las pruebas ni los commits.
 6. **Datos personales:** clientes solo por alias; de particulares solo la publicación (R-20).
-7. **Gates humanos (G1 a G5) son de Jesús.** Ningún agente aprueba un PR, hace merge, pone la etiqueta `aprobado-jesus`, enciende un comercio (DEC-367) ni cambia `access_mode` (DEC-195).
+7. **Gates humanos (G1 a G5) son de Jesús.** Ningún agente aprueba un PR, hace merge, pone la etiqueta `aprobado-jesus`, enciende un comercio (DEC-367), reanuda uno en pausa (DEC-375) ni cambia `access_mode` (DEC-195).
 
 ## 3. Trazabilidad
 

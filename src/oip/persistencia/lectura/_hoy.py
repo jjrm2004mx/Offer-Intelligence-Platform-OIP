@@ -17,10 +17,11 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from oip.adquisicion.pausas import Pausa, duracion_si_repite
 from oip.adquisicion.planificador import costo_externo, sin_cupo_externo
 from oip.adquisicion.tipos import TipoTrabajo
 from oip.catalogos import Motivo, Nivel, Resultado
-from oip.configuracion import Configuracion
+from oip.configuracion import Adquisicion, Configuracion
 from oip.lectura.filtros import FiltroEvaluaciones
 from oip.lectura.formato import Codigo, Momento, Monto
 from oip.lectura.modelos import (
@@ -98,6 +99,23 @@ def _activo(visto: dt.datetime | None, al: dt.datetime, cfg: Configuracion) -> b
     return al - visto < dt.timedelta(minutes=cfg.acquisition.worker_silence_minutes)
 
 
+def _pausa(
+    p: Pausa, acq: Adquisicion, cfg: Configuracion, momento: Callable[[dt.datetime], Momento]
+) -> PausaLeida:
+    dura = duracion_si_repite(p, acq.phase, acq)
+    comercio = cfg.retailers.get(p.comercio)
+    return PausaLeida(
+        comercio=Codigo.de_comercio(p.comercio),
+        hasta=None if p.hasta is None else momento(p.hasta),
+        inicio=momento(p.inicio),
+        bloqueadas=p.bloqueadas,
+        total=p.total,
+        dias_de_racha=acq.block.escalation_days,
+        si_repite_min=None if dura is None else int(dura.total_seconds()) // 60,
+        activo=comercio is not None and bool(comercio.active),
+    )
+
+
 def armar_hoy(
     *,
     al: dt.datetime,
@@ -135,11 +153,9 @@ def armar_hoy(
         worker_visto=None if worker_visto is None else momento(worker_visto),
         worker_activo=_activo(worker_visto, al, cfg),
         consultas=_consultas(trabajos, cfg, agotados),
-        pausas=tuple(
-            PausaLeida(
-                Codigo.de_comercio(p.comercio), None if p.hasta is None else momento(p.hasta)
-            )
-            for p in vigentes
-        ),
+        # Sin la parte A en la configuración nadie consulta: no hay nada que reanudar.
+        pausas=()
+        if cfg.acquisition is None
+        else tuple(_pausa(p, cfg.acquisition, cfg, momento) for p in vigentes),
         configuracion=configuracion,
     )

@@ -324,6 +324,19 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - [ ] 85.3 Instalar en Rocky (runbook §1.23)
 - [ ] 85.4 Registrar la primera compra real (Jesús)
 
+## 90. T90 — Reanudar un comercio en pausa (`tablero`; DEC-375; revisión: seguridad)
+
+- **Objetivo:** que Jesús reanude un comercio en pausa por bloqueo desde la pantalla, sabiendo qué pasó y qué sigue.
+- **Capacidad:** `tablero`. **Escenarios:** ninguno nuevo del REQ; A3 sigue en verde.
+- **Alcance:** design §21. **Fuera de alcance:** pausar a mano, el `ALTO` del descubrimiento (se quita en la PC) y cambiar la escalera de pausas.
+- **Comportamientos esperados:** deja en la base lo mismo que `oip adquisicion autorizar`; un botón viejo no reanuda una pausa nueva; enviarlo dos veces no cambia quién ni cuándo; un comercio apagado sigue apagado; un token no puede.
+- **Pruebas que escribe:** `tests/test_t90_reanudar_comercio.py`.
+- **Depende de:** T65, T79. **Estimación:** 6 h.
+
+- [x] 90.1 MIG-0017 y repositorio, en memoria y en PostgreSQL con su rol
+- [x] 90.2 Pantalla, Inicio, Configuración, Nueva búsqueda y aviso 🛑
+- [ ] 90.3 Instalar en Rocky (runbook §1.28)
+
 ## Matriz de cobertura
 
 | Escenario del REQ | Capacidad | Requisito (spec) | Tarea | RN |

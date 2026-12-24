@@ -25,6 +25,7 @@ teléfono) y el `design.md` del cambio `req-2026-0001-c-tablero` (§17).
 | Menú | Pantalla | Ruta | Pregunta que responde |
 |---|---|---|---|
 | — | **Inicio** | `/` | ¿Qué hay hoy, cuánto dejaría y qué me toca? |
+| | **Comercios en pausa** (sin menú: se llega desde Inicio, Configuración › Comercios y el aviso 🛑) | `/pausas` | ¿Por qué no se consulta un comercio y qué pasa si lo reanudo? |
 | Decidir | **Oportunidades** y su **Detalle** | `/oportunidades`, `/evaluaciones/{id}` | ¿Qué conviene comprar, qué no y por qué? |
 | | **Artículos** y su ficha | `/articulos`, `/articulos/{id}` | ¿Cómo se ha movido el precio de este artículo en cada comercio? |
 | | **Viajes** | `/viajes` | ¿A qué tienda conviene ir y cuánto deja el viaje? |

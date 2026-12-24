@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import hace, icono, vacio %}
+{% block titulo %}Comercios en pausa{% endblock %}
+{% block contenido %}
+<a class="migas" href="/">{{ icono("izquierda", "icono-chico") }}{{ titulos["inicio"] }}</a>
+<div class="cabecera-pantalla">
+<div>
+<h1>Comercios en pausa</h1>
+<p class="subtitulo">Cuando un comercio bloquea demasiadas consultas, OIP deja de consultarlo para no empeorar el bloqueo.</p>
+</div>
+</div>
+{% if listo and listo.otra %}
+<div class="mensaje mensaje-aviso" role="alert">{{ icono("atencion") }}<p><strong>{{ listo.comercio }} tiene otra pausa.</strong> Empezó después de la que viste. Revísala antes de reanudarlo.</p></div>
+{% elif listo %}
+<div class="mensaje mensaje-exito" role="status">{{ icono("bien") }}<p><strong>{{ listo.comercio }} ya no está en pausa.</strong> {{ listo.cuando or '' }}</p></div>
+{% endif %}
+{% if not pausas %}
+{{ vacio("bien", "Ningún comercio está en pausa", "", "/", "Volver a Inicio") }}
+{% else %}
+{% if not puede_guardar %}
+<div class="mensaje mensaje-aviso">{{ icono("candado") }}<p>Aquí solo puedes ver las pausas. Para reanudar un comercio falta activar el permiso de guardar en el servidor.</p></div>
+{% endif %}
+{% for p in pausas %}
+<section class="tarjeta heroe bloque-chico" aria-labelledby="pausa-{{ loop.index }}">
+<div class="heroe-arriba">
+<div>
+<h2 id="pausa-{{ loop.index }}">{{ p.comercio.texto }}</h2>
+<p class="subtitulo">{% if p.hasta %}Se reanuda solo el {{ p.hasta.texto }}. Puedes adelantarlo.{% else %}No se consulta hasta que lo reanudes.{% endif %}</p>
+</div>
+{% if puede_guardar %}
+<form class="acciones-detalle" method="post" action="/pausas/reanudar">
+<input type="hidden" name="comercio" value="{{ p.comercio.codigo }}">
+<input type="hidden" name="inicio" value="{{ p.inicio.utc.isoformat() }}">
+<button class="boton boton-primario" type="submit">{{ icono("actualizar", "icono-chico") }}Reanudar {{ p.comercio.texto }}</button>
+</form>
+{% endif %}
+</div>
+<dl class="heroe-cifras">
+<div><dt>En pausa desde</dt><dd><span class="cifra-valor">{{ hace(p.inicio) }}</span><span class="cifra-nota">{{ p.inicio.texto }}</span></dd></div>
+<div><dt>Consultas bloqueadas</dt><dd><span class="cifra-valor">{{ p.bloqueadas }} de {{ p.total }}</span><span class="cifra-nota">en la hora anterior a la pausa</span></dd></div>
+</dl>
+<p class="body-sm">Si vuelve a bloquear en los {{ p.dias_de_racha }} días siguientes a reanudarlo, {% if p.si_repite_min is none %}no se consultará hasta que lo reanudes otra vez{% else %}la pausa será de {{ minutos(p.si_repite_min) }}{% endif %}.</p>
+{% if not p.activo %}
+<div class="mensaje mensaje-aviso">{{ icono("info") }}<p><strong>{{ p.comercio.texto }} también está apagado.</strong> Reanudarlo no lo enciende: eso se hace en <a href="/configuracion/comercios">Configuración</a>.</p></div>
+{% endif %}
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

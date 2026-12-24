@@ -126,8 +126,8 @@ def test_inicio_dice_lo_que_le_toca_a_jesus(abrir):
         "1 oferta por revisar",
     ]
     texto = _llano(pendientes)
-    assert "Se reanuda el 18 dic 2026, 14:00." in texto
-    assert "Sigue en pausa hasta que la autorices." in texto
+    assert "Se reanuda el 18 dic 2026, 14:00. Puedes adelantarlo." in texto
+    assert "No se consulta hasta que lo reanudes." in texto
     assert "Se reportó hace 3 h." in texto and "8 de 8 consultas" in texto
     assert re.findall(r'<a class="renglon" href="([^"]+)"', pendientes)[-2:] == [
         "/configuracion/busqueda",
