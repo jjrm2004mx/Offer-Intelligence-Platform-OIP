@@ -848,7 +848,7 @@ def test_cada_bloque_de_1_14_empieza_en_el_clon_y_sin_la_plantilla_hostip():
 def test_1_14_cubre_el_despliegue_del_bot():
     seccion = _seccion_1_14()
     for frase in (
-        "0015_descubiertos_comercios (head)",
+        "0016_compras (head)",
         "cp deploy/quadlet/oip-bot.container ~/.config/containers/systemd/",
         "systemctl --user start oip-bot",
         "systemctl --user stop oip-bot",

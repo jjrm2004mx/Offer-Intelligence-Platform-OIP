@@ -1,6 +1,6 @@
 """Pantallas del tablero (CMP-38; design.md §10): Inicio (DEC-360), Oportunidades, Detalle "cómo
-se evaluó", Artículos, Viajes y Tiendas (T60), Descubiertos (T77), Solicitudes (T74), Revisión
-manual, Cargas y Configuración (DEC-361).
+se evaluó", Artículos, Viajes y Tiendas (T60), Descubiertos (T77), Solicitudes (T74), Compras y
+ventas (T85), Revisión manual, Cargas y Configuración (DEC-361).
 
 Cada pantalla vive en su módulo; aquí se juntan sus rutas en un solo ``router``.
 """
@@ -14,6 +14,7 @@ from oip.web.hoja_de_estilos import HOJA_DE_ESTILOS
 from oip.web.vistas import (
     articulos,
     cargas,
+    compras,
     configuracion,
     descubiertos,
     detalle,
@@ -36,6 +37,7 @@ for modulo in (
     viajes,
     descubiertos,
     solicitudes,
+    compras,
     revision,
     cargas,
     configuracion,

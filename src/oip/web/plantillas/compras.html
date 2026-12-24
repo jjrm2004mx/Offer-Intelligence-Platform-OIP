@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_macros.html" import encabezados, icono, insignia, pestanas_de, prenda, vacio, valor %}
+{% from "_compra_campos.html" import signo %}
+{% block titulo %}{{ titulos["compras"] }}{% endblock %}
+{% block contenido %}
+<div class="cabecera-pantalla">
+<div>
+<h1>Compras y ventas</h1>
+<p class="subtitulo">Lo que pagaste y en cuánto lo vendiste, contra lo que OIP calculó.</p>
+</div>
+{% include "_acciones.html" %}
+</div>
+{% if not d.compras %}
+{{ vacio("trato", sin_compras, "Cuando compres algo que viste en OIP, regístralo aquí. Al venderlo sabrás si la ganancia calculada se cumplió.", nueva, nueva_texto) }}
+{% else %}
+<section class="tarjeta bloque-chico" aria-label="Resumen">
+<dl class="heroe-cifras sin-linea">
+<div><dt>Ganancia real</dt><dd><span class="cifra-valor cifra-principal">{% if d.ventas %}{{ signo(d.ganancia) }}{% else %}{{ valor(none) }}{% endif %}</span><span class="cifra-nota">{% if d.ventas %}en {{ d.ventas }} venta{{ "s" if d.ventas != 1 }}{% else %}todavía sin ventas{% endif %}</span></dd></div>
+<div><dt>OIP calculaba</dt><dd><span class="cifra-valor">{{ valor(d.calculada if d.comparables else none) }}</span>{% if d.comparables != d.ventas %}<span class="cifra-nota">en {{ d.comparables }} de {{ d.ventas }} ventas</span>{% endif %}</dd></div>
+<div><dt>Diferencia</dt><dd><span class="cifra-valor">{{ signo(d.diferencia if d.comparables else none) }}</span>{% if d.comparables %}<span class="cifra-nota">{{ d.cumplieron }} de {{ d.comparables }} dejaron lo calculado o más</span>{% endif %}</dd></div>
+<div><dt>Sin vender</dt><dd><span class="cifra-valor">{{ d.sin_vender }} pieza{{ "s" if d.sin_vender != 1 }}</span>{% if d.sin_vender %}<span class="cifra-nota">te costaron {{ d.invertido.texto }}</span>{% endif %}</dd></div>
+</dl>
+</section>
+<div class="barra-resultados">{{ pestanas_de(pestanas, "Compras") }}</div>
+{% if not filas %}
+{{ vacio("trato", "Nada en esta pestaña", "", "/compras", "Ver todas") }}
+{% else %}
+<div class="tabla">
+<table id="tabla-compras">
+{{ encabezados(titulos_de_tabla) }}
+<tbody>
+{% for f in filas %}
+{% set c = f.c %}
+<tr class="abre">
+<td data-encabezado="Artículo" class="celda-producto">
+<div class="ficha">
+{{ prenda(c.oferta.categoria if c.oferta else none) }}
+<div class="ficha-texto">
+<a class="producto" href="/compras/{{ c.id }}">{{ c.producto }}</a>
+{% if c.oferta %}{% if c.oferta.titulo and c.oferta.titulo != c.producto %}<span class="ficha-titulo" title="{{ c.oferta.titulo }}">{{ c.oferta.titulo }}</span>{% endif %}
+<span class="ficha-datos"><span class="punto">{{ c.oferta.comercio.texto }}</span>{% if c.oferta.sucursal %}<span class="punto">Tienda {{ c.oferta.sucursal }}</span>{% endif %}</span>{% endif %}
+</div>
+</div>
+</td>
+<td data-encabezado="Comprada">{{ t(c.comprada) }}</td>
+<td data-encabezado="Pagaste" class="num">{{ c.total.texto }}{% if c.unidades > 1 %}<span class="bajo">{{ c.por_pieza.texto }} cada una</span>{% endif %}</td>
+<td data-encabezado="Por vender">{{ insignia(f.estado) }}</td>
+<td data-encabezado="Ganancia real" class="num fuerte en-cel-lado">{{ signo(c.ganancia) }}</td>
+<td data-encabezado="Contra lo calculado" class="num en-cel-lado-2">{{ signo(c.diferencia) }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<p class="data-xs pie-de-lista">{{ filas | length }} compra{{ "s" if filas | length != 1 }}</p>
+{% endif %}
+{% endif %}
+{% endblock %}

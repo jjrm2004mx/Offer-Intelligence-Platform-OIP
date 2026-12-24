@@ -1,0 +1,6 @@
+{% from "_compra_campos.html" import barra as pinta_barra %}
+{% from "_solicitud_campos.html" import estado %}
+{{ pinta_barra(barra) }}
+{% for nombre in nombres %}
+{{ estado(nombre, errores, {}, true) }}
+{% endfor %}

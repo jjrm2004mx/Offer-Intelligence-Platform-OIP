@@ -18,6 +18,8 @@ __all__ = [
     "AvisoDeTiendaLeido",
     "AvisoNoEntregado",
     "CanalLeido",
+    "CompraLeida",
+    "Compras",
     "CapturasArticulo",
     "ComercioSinOpciones",
     "DescubiertoLeido",
@@ -51,11 +53,13 @@ __all__ = [
     "PuntoAmazon",
     "PuntoPrecio",
     "ReferenciasLeidas",
+    "RenglonDeVenta",
     "ResultadoRealLeido",
     "Resumen",
     "SerieDisponibilidad",
     "SeriePrecios",
     "TiendaLeida",
+    "VentaLeida",
     "VersionConfiguracionLeida",
     "ViajeDeFila",
     "ViajeLeido",
@@ -147,6 +151,9 @@ class FilaEvaluacion:
     # producto, para reconocerlo de un vistazo; no son columnas de CTR-10.
     titulo: str | None = None
     categoria: Codigo | None = None
+    # DEC-370: el costo de compra calculado, para compararlo con lo que Jesús pagó; no es columna
+    # de CTR-10.
+    costo_compra: Monto | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -401,6 +408,80 @@ class ResultadoRealLeido:
     comprado: date
     vendido: date
     capturado: Momento
+
+
+@dataclass(frozen=True, slots=True)
+class RenglonDeVenta:
+    """Un renglón de "de dónde sale la diferencia" de una venta (DEC-370). ``calculado`` es
+    ``None`` si OIP no calculó el canal por el que se vendió."""
+
+    concepto: str
+    calculado: Monto | None
+    real: Monto
+
+
+@dataclass(frozen=True, slots=True)
+class VentaLeida:
+    """Una venta de una compra (TAB-34) y su comparación. ``ganancia``, ``calculada`` y
+    ``diferencia`` (real menos calculada) son por todas sus piezas."""
+
+    id: UUID
+    canal: Codigo
+    canal_distinto: bool
+    unidades: int
+    precio: Monto
+    gastos: Monto
+    costo: Monto
+    vendida: date
+    dias: int
+    ganancia: Monto
+    calculada: Monto | None
+    diferencia: Monto | None
+    renglones: tuple[RenglonDeVenta, ...]
+    registrada: Momento
+
+
+@dataclass(frozen=True, slots=True)
+class CompraLeida:
+    """Una compra de Jesús (TAB-33) con sus ventas, de la más antigua a la más nueva. ``oferta`` es
+    la evaluación con la que se compara (``None`` si ya no se puede leer). ``invertido`` es lo
+    pagado por las piezas sin vender; ``ganancia`` y ``diferencia`` son ``None`` sin ventas o, la
+    segunda, sin ninguna comparable."""
+
+    id: UUID
+    evaluacion: UUID
+    oferta: FilaEvaluacion | None
+    unidades: int
+    quedan: int
+    total: Monto
+    por_pieza: Monto
+    comprada: date
+    registrada: Momento
+    invertido: Monto
+    ventas: tuple[VentaLeida, ...]
+    ganancia: Monto | None
+    diferencia: Monto | None
+
+    @property
+    def producto(self) -> str:
+        return self.oferta.producto if self.oferta is not None else "Artículo sin datos"
+
+
+@dataclass(frozen=True, slots=True)
+class Compras:
+    """Las compras vigentes, la más reciente primero, y sus totales. ``calculada`` y ``diferencia``
+    cuentan solo las ventas comparables; ``cumplieron`` son las que dejaron al menos lo
+    calculado."""
+
+    compras: tuple[CompraLeida, ...]
+    sin_vender: int
+    invertido: Monto
+    ventas: int
+    ganancia: Monto
+    comparables: int
+    calculada: Monto
+    diferencia: Monto
+    cumplieron: int
 
 
 @dataclass(frozen=True, slots=True)

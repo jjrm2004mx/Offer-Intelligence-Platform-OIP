@@ -31,7 +31,8 @@ teléfono) y el `design.md` del cambio `req-2026-0001-c-tablero` (§17).
 | | **Tiendas** | `/tiendas` | ¿Qué tan confiable es lo que dice cada tienda? |
 | Buscar | **Descubiertos** | `/descubiertos` | ¿Qué descuentos encontró la búsqueda y cuáles faltan por evaluar? |
 | | **Solicitudes**, su detalle y **Nueva búsqueda** | `/solicitudes`, `/solicitudes/{id}`, `/solicitudes/nueva` | ¿Qué le puedo ofrecer a cada cliente? ¿Qué me pidió y dónde se va a buscar? |
-| Controlar | **Revisión manual** | `/revision-manual` | ¿Qué falta para decidir y qué hago yo? |
+| Controlar | **Compras** (compras y ventas) | `/compras`, `/compras/nueva`, `/compras/{id}` | ¿Cuánto gané de verdad y se cumplió lo que calculó OIP? |
+| | **Revisión manual** | `/revision-manual` | ¿Qué falta para decidir y qué hago yo? |
 | | **Cargas** y su detalle | `/cargas`, `/cargas/{id}` | ¿Entraron los datos? ¿Qué se rechazó y por qué? |
 | | **Configuración** y su historial | `/configuracion`, `/configuracion/{seccion}`, `/configuracion/historial` | ¿Con qué valores decide el sistema y qué pasa si los cambio? |
 
@@ -47,7 +48,8 @@ teléfono) y el `design.md` del cambio `req-2026-0001-c-tablero` (§17).
 | Atender | [Revisión manual](#5-revisión-manual-atender) | ¿Qué le faltó al sistema para decidir y qué me toca revisar? |
 | Vigilar la operación | [Cargas y rechazos](#6-cargas-y-rechazos-vigilar-la-operación) | ¿Entraron los datos? ¿Qué se rechazó y por qué? |
 
-**Fuera del MVP:** el seguimiento (vista, comprada, descartada, vendida, notas), las capturas
+**Fuera del MVP:** el seguimiento (vista, descartada, notas; comprada y vendida ya se registran en
+**Compras**, DEC-370), las capturas
 desde la UI, re-consultar una tienda, los avisos de Telegram y los viajes (RN-008). Ninguna
 pantalla escribe en la base.
 
@@ -495,7 +497,7 @@ RENGLÓN  TIPO DE REGISTRO        MOTIVO                                     QU�
 | 4 | **Nombre del artículo** | Todas | `product` no tiene nombre | Marca y modelo; si no hay, el título de la última observación | Solo la UI |
 | 5 | **Cuánto le falta a una revisión manual** (p. ej. observaciones o comparables) | Revisión manual, Detalle | No se guarda | Guardarlo en la evaluación, o mostrar los datos crudos y el parámetro sin afirmar el conteo | Motor |
 | 6 | **Si ya se avisó** por Telegram | Oportunidades | No existe | Registro de avisos de la parte C | Parte C |
-| 7 | **Seguimiento** (vista, comprada, descartada, vendida, notas) | Todas | No existe; los estados son de la parte C (design.md de la parte B). `opportunity_outcome` (TAB-09) guarda solo la compra **y** la venta completas: exige precio y fecha de venta | Después del MVP: el resultado completo sigue en `opportunity_outcome`; "vista", "comprada (sin vender)" y "descartada" son estados nuevos; motivos de catálogo en lugar de notas libres | Después del MVP |
+| 7 | **Seguimiento** (vista, comprada, descartada, vendida, notas) | Todas | No existe; los estados son de la parte C (design.md de la parte B). `opportunity_outcome` (TAB-09) guarda solo la compra **y** la venta completas: exige precio y fecha de venta | Después del MVP: el resultado completo sigue en `opportunity_outcome`; "vista", "comprada (sin vender)" y "descartada" son estados nuevos; motivos de catálogo en lugar de notas libres | Después del MVP. **Comprada y vendida: hechas en T85 (DEC-370)** |
 | 8 | **Artículos que sigo** | Artículos | No existe; el seguimiento de publicaciones lo planifica la parte A | Lista de seguimiento | Parte A |
 | 9 | **Origen "Worker"** en las cargas | Cargas | Aún no hay entregas del Worker | Conteos por entrega | Parte A |
 | 10 | **"En espera"** y **"aviso no entregado"** | Oportunidades | No existen: el viaje (RN-008) y los avisos son de la parte C | Los produce la parte C; la UI solo los muestra | Parte C |

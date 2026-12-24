@@ -708,6 +708,14 @@ Origen: la primera búsqueda real de Jesús desde el tablero salió "sin resulta
 |---|---|---|---|---|
 | DEC-369 | **Si el Worker dice que ya no tiene consultas, OIP le cree por el resto del día.** (1) La búsqueda sale "no consultado (tope diario)", no "error de consulta". (2) Hasta la medianoche de Tijuana, Nueva búsqueda e Inicio lo avisan y no se guarda una búsqueda que no se podría hacer. (3) Vale para todos los comercios que usan el mismo servicio, porque comparten la cuenta. **Precisa DEC-364** | VIGENTE (Claude por encargo de Jesús, 2026-12-23; en firme con su G4) | OIP solo cuenta lo que él pidió; el Worker cuenta también las muestras | `busqueda/`, `adquisicion/planificador.py`, lectura y tablero; `design.md` §14 de la parte D |
 
+## 9.46 Registrar compras y ventas en el tablero (2026-12-24)
+
+Origen: Jesús eligió este trabajo el 2026-12-24. Los resultados reales solo entraban con `oip cargar`, exigían la venta completa y no se veían en ninguna pantalla. Los detalles los tomó Claude y quedan en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-370 | **Lo que Jesús compra y vende se registra en el tablero y se compara con lo que OIP calculó.** (1) La compra sale de una oferta ya evaluada y puede quedar **sin vender**; las ventas pueden ser parciales y a distinto precio. Se escribe lo que dice el ticket (total, con impuesto y envío), el precio de cada pieza vendida y los gastos de vender; nada se rellena con lo calculado, para no confundir un supuesto con un dato. (2) Se compara con **"Ganas por unidad"** (margen ajustado, DEC-360) de la evaluación con la que se compró, en el canal por el que se vendió; si OIP no calculó ese canal, se dice y no se compara. La reserva por devoluciones y bajas va en su propio renglón. (3) Cada venta es también un resultado real (TAB-09) con el mismo `id`: el motor la usa como las que entran por archivo (RN-005, RN-017). (4) Corregir es quitar y registrar otra vez; quitar no borra la compra ni la venta, deja quién y cuándo, pero sí saca el resultado real del motor. Una compra con ventas no se corrige ni se quita. (5) Las ventas que entraron por archivo siguen contando para el motor y no salen en esta pantalla. (6) Sin notas ni datos del comprador (R-20); un token solo lee. **Precisa el "Fuera del MVP" del mapa de pantallas** | VIGENTE (Claude por encargo de Jesús, 2026-12-24; en firme con su G4) | Sin lo real no se sabe si las cuentas de OIP se cumplen | `registros/compras.py`, `persistencia/compras/`, MIG-0016, tablero; `design.md` §19 de la parte C; runbook §1.23 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

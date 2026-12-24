@@ -4728,3 +4728,38 @@ table.ajustes-tabla td {
     display: block;
   }
 }
+
+/* Compras y ventas: lo calculado junto a lo real, y confirmar antes de quitar. */
+.bloque-chico {
+  margin-bottom: 1rem;
+}
+
+.confirmar {
+  padding: 1rem;
+}
+
+.confirmar p {
+  margin: 0 0 0.75rem;
+}
+
+.confirmar form {
+  margin: 0;
+}
+
+.comparacion {
+  width: 100%;
+  margin: 0.75rem 0;
+}
+
+.comparacion tbody th {
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+.comparacion tbody .total > * {
+  border-bottom: 0;
+  font-weight: 600;
+}

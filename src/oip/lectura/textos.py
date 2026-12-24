@@ -320,6 +320,7 @@ TITULOS = MappingProxyType(
         "tiendas": "Tiendas",
         "descubiertos": "Descubiertos",
         "solicitudes": "Solicitudes",
+        "compras": "Compras",
         "configuracion": "Configuración",
     }
 )
@@ -402,6 +403,7 @@ QUE_HACER_TIENDA = MappingProxyType(
         "PRECIOS_DISTINTOS": "{tienda}: visitas recientes con precio distinto al de la página",
     }
 )
+SIN_COMPRAS = "Sin compras registradas todavía"
 SIN_VIAJES = "Sin viajes por hacer"
 SIN_ESPERAS = "Nada en espera"
 SIN_AVISOS_DE_TIENDA = "Sin avisos de tienda"

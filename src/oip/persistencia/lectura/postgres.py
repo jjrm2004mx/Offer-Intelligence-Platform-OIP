@@ -28,6 +28,7 @@ from sqlalchemy import (
     func,
     literal,
     literal_column,
+    or_,
     select,
     text,
     true,
@@ -63,6 +64,7 @@ from oip.lectura.modelos import (
     AvisoNoEntregado,
     CanalLeido,
     CapturasArticulo,
+    Compras,
     DescubiertoLeido,
     DetalleArticulo,
     DetalleCarga,
@@ -93,7 +95,9 @@ from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
 from oip.persistencia.adquisicion import tablas as tablas_a
 from oip.persistencia.avisos import tablas as tablas_avisos
+from oip.persistencia.compras import tablas as tablas_compras
 from oip.persistencia.lectura import _avisos, _solicitudes
+from oip.persistencia.lectura._compras import armar_compras
 from oip.persistencia.lectura._hoy import (
     EN_CONTRA,
     armar_hoy,
@@ -586,6 +590,7 @@ class ConsultasLecturaPostgres:
             gtin=f["x_gtin"],
             titulo=None if oferta is None else oferta["title"],
             categoria=_codigo(f["p_category"]),
+            costo_compra=_monto(e["purchase_cost"]),
         )
 
     @staticmethod
@@ -1420,6 +1425,34 @@ class ConsultasLecturaPostgres:
             )
             canal_elegido = {id_: canal for id_, canal in elegidos}
             return armar_resultados_reales(filas, canal_elegido, lambda m: self._momento(m, al))
+
+        return self._correr(tx)
+
+    def oferta(self, id_: UUID, al: datetime) -> FilaEvaluacion | None:
+        al = _con_zona(al, "al")
+        return self._correr(lambda c: self._filas_por_id(c, {id_}, al).get(id_))
+
+    def compras(self, al: datetime) -> Compras:
+        al = _con_zona(al, "al")
+
+        def tx(c: Connection) -> Compras:
+            def vigentes(tabla: Any) -> list[Fila]:
+                quitada = tabla.c.removed_at
+                return _filas(
+                    c,
+                    select(*tabla.c).where(
+                        tabla.c.recorded_at <= al, or_(quitada.is_(None), quitada > al)
+                    ),
+                )
+
+            compras = vigentes(tablas_compras.purchase)
+            ofertas = self._filas_por_id(c, {f["evaluation_id"] for f in compras}, al)
+            return armar_compras(
+                compras,
+                vigentes(tablas_compras.purchase_sale),
+                ofertas,
+                lambda m: self._momento(m, al),
+            )
 
         return self._correr(tx)
 

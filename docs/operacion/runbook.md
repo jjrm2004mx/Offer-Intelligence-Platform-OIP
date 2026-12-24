@@ -199,7 +199,7 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
      migraciones se lanzan a mano, **después del respaldo** del paso 3.
 
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
-   (debe decir `0015_descubiertos_comercios (head)` con las migraciones de hoy).
+   (debe decir `0016_compras (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
 
 Ninguna migración se edita ni se reemplaza por un `ALTER` manual (DEC-179). Desde el primer
@@ -233,7 +233,7 @@ cd ~/oip-pruebas
   $A current                                                      # 0001_esquema
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 0
   $A upgrade head
-  $A current                                                      # 0015_descubiertos_comercios (head)
+  $A current                                                      # 0016_compras (head)
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 3
   podman exec oip-db dropdb -U oip oip_poc_migraciones
 )
@@ -590,7 +590,7 @@ construir, respaldo y su prueba, `systemctl --user restart oip-migraciones`). De
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0016_compras (head)
 mkdir -p ~/oip/config
 cp config/*.yaml ~/oip/config/
 ls -l ~/oip/config
@@ -876,7 +876,7 @@ su prueba, migración si hace falta) y se copia `config/` como en §1.12, paso 1
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0016_compras (head)
 cp config/*.yaml ~/oip/config/
 ```
 
@@ -1186,7 +1186,7 @@ respaldo y su prueba, migración):
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0016_compras (head)
 file deploy/quadlet/oip-bot.container deploy/oip-salida.sh      # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
 ```
@@ -1266,7 +1266,7 @@ cola queda vacía mientras los comercios sigan con `active: false`.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0016_compras (head)
 podman exec oip-db psql -U oip -d oip -tAc \
   "SELECT rolcanlogin, rolconnlimit FROM pg_roles WHERE rolname = 'oip_ingesta'"   # f|3
 ```
@@ -1307,7 +1307,7 @@ carga sus observaciones con el cargador de la parte B y da una vuelta del planif
 cd ~/oip-pruebas
 ss -ltn | grep -c ':8481 '                                      # 0: libre
 podman ps --format '{{.Names}} {{.Ports}}' | grep -c 8481       # 0
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0016_compras (head)
 cp config/*.yaml ~/oip/config/
 file deploy/quadlet/oip-ingesta.container deploy/oip-salida.sh  # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
@@ -1441,7 +1441,7 @@ construir, migrar). La imagen nueva también lee la configuración "3": se insta
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0016_compras (head)
 systemctl --user restart oip-ingesta oip-avisos oip-web
 systemctl --user is-active oip-ingesta oip-avisos oip-web      # active (tres veces)
 ~/oip/bin/oip-salida.sh mostrar oip-ingesta                    # la tabla inet oip_salida
@@ -1593,7 +1593,7 @@ Inicio de la imagen nueva falla. La imagen anterior sí trabaja con el esquema n
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0016_compras (head)
 ```
 
 **2. `LOGIN` y contraseña de `oip_config`**, como `oip_avisos` en §1.13, paso 2: el secreto,
@@ -1750,7 +1750,7 @@ migrar). **Se migra antes de reiniciar**: sin MIG-0014 el botón no puede guarda
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0016_compras (head)
 ```
 
 **2. Reiniciar los tres servicios** (los tres leen el resultado nuevo, "elige el artículo") y
@@ -1786,7 +1786,7 @@ se crea ningún trabajo para ellos.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0015_descubiertos_comercios (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0016_compras (head)
 ```
 
 **2. Reiniciar** `oip-web`, `oip-ingesta` y `oip-avisos`, y comprobar que los tres quedan `active`.
@@ -1825,6 +1825,38 @@ consultar en un par de minutos. El plan de SerpApi o de Keepa y el tope del Work
 `--conservar-tablero` gana lo que Jesús puso en la pantalla (§1.19).
 
 **5. Vuelta atrás.** La imagen anterior (§1.10). Lo encendido sigue encendido: antes se apaga.
+
+### 1.23 Compras y ventas (parte C; T85)
+
+Agrega dos tablas y permisos al rol `oip_config`, que ya está instalado (§1.19). Sin secretos,
+puertos, contenedores ni configuración nueva; el motor no cambia.
+
+**1. Imagen y esquema.** Se sigue §1.5 y **se migra antes de reiniciar**:
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0016_compras (head)
+```
+
+**2. Reiniciar solo `oip-web`** y comprobar:
+
+```bash
+cd ~/oip-pruebas
+systemctl --user restart oip-web
+systemctl --user is-active oip-web                                      # active
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8480/entrar   # 200
+```
+
+**3. Comprobar en el tablero.** El menú tiene **Compras** y el Detalle de una oferta, "Ya lo compré".
+Abrirlas no guarda nada: la primera compra la registra Jesús.
+
+**4. Vuelta atrás.** La imagen anterior (§1.10); el esquema puede quedarse. Bajarlo **borra las
+compras registradas** y deja los resultados reales de sus ventas:
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade 0015_descubiertos_comercios
+```
 
 ## 2. Trampas conocidas
 

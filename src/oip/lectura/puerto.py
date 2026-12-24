@@ -7,10 +7,10 @@ ningún mensaje lleva SQL, URL, contraseñas ni valores de un registro; no decid
 
 Los métodos de Artículos (``articulos``, ``articulos_todos``, ``articulo``, ``precios``,
 ``disponibilidad``, ``amazon`` y ``capturas``) son de T47; ``resultados_reales`` y ``tiendas``,
-de T53; ``viajes``, ``avisos_no_entregados`` y ``avisos_de_tienda``, y el ``viaje`` y el
-``aviso`` de cada fila de evaluación, de T60 (CTR-19); ``descubiertos``, de T77;
-``solicitudes``, ``solicitudes_detalle`` y ``solicitud``, de T74 (parte D, CTR-34); ``hoy``, de
-la pantalla Inicio, y ``no_convienen``, de Inicio y Oportunidades (DEC-360).
+de T53; ``oferta`` y ``compras``, de T85; ``viajes``, ``avisos_no_entregados`` y
+``avisos_de_tienda``, y el ``viaje`` y el ``aviso`` de cada fila de evaluación, de T60 (CTR-19);
+``descubiertos``, de T77; ``solicitudes``, ``solicitudes_detalle`` y ``solicitud``, de T74 (parte
+D, CTR-34); ``hoy``, de la pantalla Inicio, y ``no_convienen``, de Inicio y Oportunidades (DEC-360).
 """
 
 from collections.abc import Mapping
@@ -32,6 +32,7 @@ from oip.lectura.modelos import (
     AvisoDeTiendaLeido,
     AvisoNoEntregado,
     CapturasArticulo,
+    Compras,
     DescubiertoLeido,
     DetalleArticulo,
     DetalleCarga,
@@ -170,6 +171,17 @@ class ConsultasLectura(Protocol):
         """Cada ``opportunity_outcome`` con ``captured_at ≤ al``, con el ``chosen_channel`` de su
         evaluación (si es visible a ``al``) y si Jesús vendió por otro canal (RN-018 §8), en
         orden de ``sold_on`` y después ``id``."""
+        ...
+
+    def oferta(self, id_: UUID, al: datetime) -> FilaEvaluacion | None:
+        """La fila de una evaluación por su ``id``, vigente o no; ``None`` si no existe a ``al`` o
+        no tiene publicación. Es contra la que se compara una compra (T85)."""
+        ...
+
+    def compras(self, al: datetime) -> Compras:
+        """Las compras y ventas que Jesús registró en el tablero (TAB-33 y TAB-34) y no quitó a
+        ``al``, comparadas con lo que calculó su evaluación (DEC-370). Las que entraron por archivo
+        no llevan compra y solo salen en ``resultados_reales``."""
         ...
 
     def tiendas(self, al: datetime) -> tuple[TiendaLeida, ...]:

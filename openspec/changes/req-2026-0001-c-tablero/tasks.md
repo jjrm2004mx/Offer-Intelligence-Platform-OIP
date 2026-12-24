@@ -310,6 +310,20 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - [x] 83.2 Cambiar la regla en el registro, RN-010 §4.4 y el runbook
 - [x] 83.3 Instalar en Rocky (runbook §1.22; 2026-12-23)
 
+## 85. T85 — Registrar compras y ventas (`tablero`; DEC-370; revisión: seguridad y dinero)
+
+- **Objetivo:** que Jesús anote en el tablero cuánto pagó y en cuánto vendió, y vea si la ganancia que calculó OIP se cumplió.
+- **Capacidad:** `tablero`. **Escenarios:** ninguno nuevo del REQ; C10 sigue en verde.
+- **Alcance:** design §19. **Fuera de alcance:** recalibrar el motor con las diferencias, notas, y las ventas que entraron por archivo.
+- **Comportamientos esperados:** una compra puede quedar sin vender; una venta parcial deja el resto por vender; no se vende más de lo comprado; un doble envío guarda una vez; quitar una venta la saca del motor; un token no puede escribir.
+- **Pruebas que escribe:** `tests/test_t85_compras.py`.
+- **Depende de:** T52, T79. **Estimación:** 12 h.
+
+- [x] 85.1 Cuentas, tablas, MIG-0016 y repositorio, en memoria y en PostgreSQL con su rol
+- [x] 85.2 Pantallas, Inicio, Detalle, API y CSV
+- [ ] 85.3 Instalar en Rocky (runbook §1.23)
+- [ ] 85.4 Registrar la primera compra real (Jesús)
+
 ## Matriz de cobertura
 
 | Escenario del REQ | Capacidad | Requisito (spec) | Tarea | RN |
