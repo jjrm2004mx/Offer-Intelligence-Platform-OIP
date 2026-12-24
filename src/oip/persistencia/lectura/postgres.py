@@ -120,7 +120,9 @@ from oip.persistencia.lectura.memoria import (
     _referencias,
     _uuid,
     tope_de_serie,
+    ultimo_tipo_de_cambio,
 )
+from oip.persistencia.locales import tablas as tablas_locales
 from oip.persistencia.repositorios._evaluaciones import evaluacion_de_filas
 from oip.persistencia.repositorios._tipos import ErrorRepositorio, RegistroRechazo
 from oip.persistencia.repositorios.conexion import crear_motor, traducir_error, url_de_conexion
@@ -160,6 +162,7 @@ _A = tablas.amazon_listing_observation
 _I = tablas.product_identifier
 _N = tablas.local_demand
 _CP = tablas.local_comparable
+_LP = tablas_locales.local_price
 _ES = tablas.local_estimate
 _MS = tablas.msrp_capture
 _RR = tablas.opportunity_outcome
@@ -1329,6 +1332,7 @@ class ConsultasLecturaPostgres:
                     .limit(1),
                 )
             )
+            columnas = ("id", "recorded_at", "removed_at", "recalculated_at")
             return motor.capturas(
                 del_producto(
                     _CP,
@@ -1343,6 +1347,21 @@ class ConsultasLecturaPostgres:
                 del_producto(_ES, "condition", "price"),
                 del_producto(_MS, "value", "source"),
                 demanda,
+                _filas(
+                    c,
+                    select(*(_LP.c[n] for n in columnas)).where(
+                        _LP.c.product_id == id, _LP.c.recorded_at <= al
+                    ),
+                ),
+                ultimo_tipo_de_cambio(
+                    _filas(
+                        c,
+                        select(_LP.c.id, _LP.c.recorded_at, _LP.c.exchange_rate)
+                        .where(_LP.c.exchange_rate.is_not(None), _LP.c.recorded_at <= al)
+                        .order_by(_LP.c.recorded_at.desc(), _LP.c.id.desc())
+                        .limit(1),
+                    )
+                ),
             )
 
         return self._correr(tx)

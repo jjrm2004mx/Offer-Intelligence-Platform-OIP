@@ -51,7 +51,7 @@ teléfono) y el `design.md` del cambio `req-2026-0001-c-tablero` (§17).
 
 **Fuera del MVP:** el seguimiento (vista, descartada, notas; comprada y vendida ya se registran en
 **Compras**, DEC-370), las capturas
-desde la UI, re-consultar una tienda, los avisos de Telegram y los viajes (RN-008). Ninguna
+desde la UI (salvo los precios de **Venta local** de un artículo, DEC-374), re-consultar una tienda, los avisos de Telegram y los viajes (RN-008). Ninguna
 pantalla escribe en la base.
 
 ## 1. Reglas comunes
@@ -408,7 +408,7 @@ está en revisión y **qué lo resolvería**:
 | Motivo | Qué significa (resumen de la RN) | Qué lo resolvería, sin la UI |
 |---|---|---|
 | Sin historial suficiente | No hay suficientes observaciones válidas **del producto** en los últimos 60 días, entre los comercios que sigue OIP, para calcular el precio habitual (RN-002) | Más observaciones del producto (parte A) |
-| Sin referencia de usados | Un usado necesita comparables del mismo estado (RN-014) | Capturar comparables locales por archivo (DEC-200) |
+| Sin referencia de usados | Un usado necesita comparables del mismo estado (RN-014) | Poner anuncios locales del mismo estado (DEC-374) |
 | Coincidencia no confirmada | Se identificó solo por el nombre (RN-013) | Confirmar el código de barras o el modelo y la marca |
 | Vendedor externo | No lo vende el comercio, sino un tercero (DEC-137) | Revisar al vendedor |
 | Particular | Compra a una persona: hay que inspeccionarlo (RN-014, RN-015) | Inspección física |

@@ -989,6 +989,7 @@ def _limpiar(motor_db) -> None:
     from oip.persistencia.busqueda import tablas as tablas_busqueda
     from oip.persistencia.compras import tablas as tablas_compras
     from oip.persistencia.configurable import tablas as tablas_config
+    from oip.persistencia.locales import tablas as tablas_locales
 
     nombres = ", ".join(
         [
@@ -998,6 +999,7 @@ def _limpiar(motor_db) -> None:
             *tablas_busqueda.metadata.tables,
             *tablas_config.metadata.tables,
             *tablas_compras.metadata.tables,
+            *tablas_locales.metadata.tables,
             "alembic_version",
         ]
     )

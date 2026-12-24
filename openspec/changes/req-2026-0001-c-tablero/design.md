@@ -409,6 +409,22 @@ El planificador lee la configuración activa en cada vuelta (§17): apagado, no 
 - **MIG-0016 `0016_compras`:** crea las tablas; `oip_config` lee y agrega en ellas, solo cambia `removed_at` y `removed_by`, y en TAB-09 agrega y quita sin poder leer más que el `id`; `oip_lector` las lee. Bajarla borra las compras y deja los resultados reales.
 - **Límites:** solo se registra lo que OIP evaluó. Una evaluación rechazada no tiene cuenta con qué comparar, así que no ofrece el botón.
 
+### 20. Venta local desde el tablero (T89; DEC-374)
+
+| ID | Pieza | Qué hace |
+|---|---|---|
+| CMP-105 | `oip/registros/locales.py` | Puro: revisa el estimado y el anuncio tal como se escribieron |
+| CMP-106 | `oip/persistencia/locales/` | `RepositorioLocales` (CTR-39) en memoria y PostgreSQL |
+| CMP-107 | `oip/configurable/locales.py` y `reevaluacion.con_otros_precios_locales` | `medir` (vista previa, sin guardar) y `RecalculadorLocal`, un paso de la vuelta de `oip-ingesta` antes del recálculo por configuración |
+| CMP-108 | `oip/web/vistas/locales.py` y plantillas | `/articulos/{id}/venta-local`, `/venta-local/anuncio`, sus vistas previas y la banda del recálculo; entradas desde la ficha, el Detalle y el motivo que lo pide |
+
+- **CTR-39:** `guardar` y `quitar`, cada uno en una transacción y con un candado por artículo; `pendientes`, `vigentes` y `marcar`, para el recálculo. El `id` lo pone el formulario: enviarlo dos veces guarda una vez y, si trae otros datos, `YaSeUso` (volver atrás en el navegador no pierde un cambio en silencio).
+- **TAB-35 `local_price`:** `product_id`, `kind` (`local_estimate` o `local_comparable`), `condition`, `price`, `currency`, `exchange_rate`, `city`, `sold`, `date`, `recorded_at/by`, `removed_at/by` y `recalculated_at` (nulo: falta recalcular).
+- **TAB-09:** cada precio crea su `load_run` (archivo `tablero`) y su `local_estimate` o `local_comparable` con el mismo `id`; quitarlo borra ese renglón. El motor no cambia.
+- **Recálculo:** la oferta conserva sus datos y su `instante`; cambian los estimados, los comparables y la configuración activa. Se guarda aunque el resultado sea igual, para que un cambio de configuración posterior ya use esos precios; si la vigente ya los tenía, no. Un precio que se quita mientras se calcula sigue pendiente. Una oferta evaluada en ese mismo instante espera a la siguiente vuelta.
+- **Lectura:** `capturas` agrega `del_tablero` a cada estimado y comparable, `por_recalcular` y `ultimo_tipo_de_cambio`; también salen en `GET /api/v1/articulos/{id}/capturas`.
+- **MIG-0018 `0018_precios_locales`:** crea la tabla; `oip_config` la lee, agrega y solo cambia `removed_at`, `removed_by` y `recalculated_at`, y en TAB-09 agrega y quita sin leer más que el `id`; `oip_ingesta` la lee y anota `recalculated_at`; `oip_lector` la lee. Bajarla deja los precios vigentes en TAB-09. Va sobre `0017_reanudar_comercio`.
+
 ### 21. Reanudar un comercio en pausa (T90; DEC-375)
 
 | ID | Pieza | Qué hace |

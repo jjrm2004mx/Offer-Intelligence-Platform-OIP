@@ -182,13 +182,14 @@
 </div>
 
 <section class="tarjeta bloque" aria-labelledby="venta-local">
-<h2 id="venta-local">Venta local</h2>
+<div class="bloque-titulo"><h2 id="venta-local">Venta local</h2>
+<a class="boton boton-mini" href="/articulos/{{ a.id }}/venta-local">{{ icono("etiqueta", "icono-chico") }}{{ "Cambiar precios" if capturas.estimados or capturas.comparables else "Poner en cuánto se vende" }}</a></div>
 {% set c = capturas %}
 {% if c.comparables or c.estimados or c.msrp or c.demanda_local %}
 {% if c.estimados or c.msrp or c.demanda_local %}
 <dl class="datos">
 {% for x in c.estimados %}
-<dt>Estimado de Jesús{% if x.condicion %} ({{ legible("condicion", x.condicion) | lower }}){% endif %}</dt><dd class="num">{{ x.precio.texto }} · {{ t(x.fecha) }}</dd>
+<dt>En cuánto lo venderías{% if x.condicion %} ({{ legible("condicion", x.condicion) | lower }}){% endif %}</dt><dd class="num">{{ x.precio.texto }} · {{ t(x.fecha) }}</dd>
 {% endfor %}
 {% for x in c.msrp %}
 <dt>MSRP ({{ x.fuente }})</dt><dd class="num">{{ x.valor.texto }} · {{ t(x.fecha) }}</dd>
@@ -199,7 +200,7 @@
 </dl>
 {% endif %}
 {% if c.comparables %}
-<h3 class="bloque-interno">Comparables</h3>
+<h3 class="bloque-interno">Anuncios</h3>
 <div class="tabla">
 <table id="tabla-comparables">
 <thead>
@@ -207,14 +208,14 @@
 </thead>
 <tbody>
 {% for x in c.comparables %}
-<tr><td data-encabezado="Condición">{{ legible("condicion", x.condicion) }}</td><td data-encabezado="Precio en USD" class="num fuerte">{{ valor(x.precio_usd) }}</td><td data-encabezado="Precio pedido" class="num">{{ valor(x.precio_pedido) }} {{ x.moneda }}</td><td data-encabezado="Ciudad">{{ x.ciudad }}</td><td data-encabezado="Fecha">{{ t(x.fecha) }}</td><td data-encabezado="Vendido">{{ t(x.vendido) }}</td></tr>
+<tr><td data-encabezado="Condición">{{ legible("condicion", x.condicion) }}</td><td data-encabezado="Precio en USD" class="num fuerte">{{ valor(x.precio_usd) }}</td><td data-encabezado="Precio pedido" class="num">{{ valor(x.precio_pedido) }} {{ x.moneda }}</td><td data-encabezado="Ciudad">{{ nombre_de_ciudad(x.ciudad) }}</td><td data-encabezado="Fecha">{{ t(x.fecha) }}</td><td data-encabezado="Vendido">{{ t(x.vendido) }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
 </div>
 {% endif %}
 {% else %}
-<p class="body-sm">Sin datos. Con un comparable o un estimado tuyo se abre la venta local de este artículo.</p>
+<p class="body-sm">Sin datos. Pon en cuánto lo venderías cerca y OIP calcula cuánto ganarías.</p>
 {% endif %}
 </section>
 

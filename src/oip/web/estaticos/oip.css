@@ -3892,6 +3892,15 @@ table.ajustes-tabla td {
   margin: 0;
 }
 
+.cupo + .cupo {
+  margin-top: 0.75rem;
+}
+
+/* Los pesos por dólar solo se piden si el anuncio está en pesos. */
+form:not(:has(input[value="MXN"]:checked)) .solo-en-pesos {
+  display: none;
+}
+
 .cupo .icono {
   flex: none;
   align-self: center;

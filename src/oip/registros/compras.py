@@ -152,12 +152,12 @@ def _unidades(texto: str) -> int:
     return int(texto)
 
 
-def _monto(texto: str, *, cero: bool, vacio: str) -> Decimal:
+def _monto(texto: str, *, cero: bool, vacio: str, mal: str = _MAL_ESCRITO) -> Decimal:
     if not texto:
         raise ValueError(vacio)
     leido = _MONTO.fullmatch(texto)
     if leido is None:
-        raise ValueError(_MAL_ESCRITO)
+        raise ValueError(mal)
     valor = Decimal(leido[1].replace(",", "") + (leido[2] or ""))
     if not valor and not cero:
         raise ValueError("Tiene que ser más de cero.")

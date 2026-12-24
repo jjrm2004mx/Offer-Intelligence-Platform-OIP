@@ -55,6 +55,7 @@ from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.busqueda import tablas as tablas_busqueda
 from oip.persistencia.compras import tablas as tablas_compras
 from oip.persistencia.configurable import tablas as tablas_config
+from oip.persistencia.locales import tablas as tablas_locales
 from oip.persistencia.repositorios import (
     CapturaNueva,
     Carga,
@@ -642,6 +643,7 @@ def _limpiar(motor) -> None:
             *tablas_busqueda.metadata.tables,
             *tablas_config.metadata.tables,
             *tablas_compras.metadata.tables,
+            *tablas_locales.metadata.tables,
             "alembic_version",
         ]
     )
@@ -851,7 +853,7 @@ def test_la_0004_va_despues_de_la_0003_y_es_la_cabeza():
     revision = guion.get_revision(_0004)
     assert revision is not None
     assert revision.down_revision == _0003
-    assert guion.get_heads() == ["0017_reanudar_comercio"]
+    assert guion.get_heads() == ["0018_precios_locales"]
 
 
 def _escala_price_usd(motor) -> tuple[Any, Any, str]:

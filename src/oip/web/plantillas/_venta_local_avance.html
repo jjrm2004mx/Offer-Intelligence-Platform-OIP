@@ -1,0 +1,14 @@
+{#- La banda del recálculo: se vuelve a pedir sola hasta que termina (DEC-374). -#}
+{% from "_macros.html" import icono %}
+{% if avance %}
+<div class="mensaje avance{% if avance.detenido %} mensaje-aviso{% elif avance.listo %} mensaje-exito{% endif %}" id="avance" role="status"{% if not avance.listo %} hx-get="/articulos/{{ id_articulo }}/venta-local/avance" hx-trigger="every {{ "15s" if avance.detenido else "3s" }}" hx-swap="outerHTML"{% endif %}>
+{% if avance.listo %}
+{{ icono("bien") }}<p>Listo: las ofertas de este artículo ya usan estos precios. <a href="/articulos/{{ id_articulo }}">Ver el artículo</a></p>
+{% elif avance.detenido %}
+{{ icono("atencion") }}<p>Tus precios ya están guardados, pero las ofertas todavía no se vuelven a calcular. Revisa que oip-ingesta esté encendido.</p>
+{% else %}
+{{ icono("actualizar") }}<div class="avance-cuerpo"><p>Guardado. Las ofertas de este artículo se vuelven a calcular en menos de un minuto.</p>
+<progress aria-label="Avance del recálculo"></progress></div>
+{% endif %}
+</div>
+{% endif %}

@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from oip.configurable.cambios import Cambio, comparar, rutas_distintas
@@ -31,6 +32,7 @@ from oip.configurable.edicion import (
 from oip.configurable.impacto import Impacto, Simulador, mueve_la_evaluacion
 from oip.configurable.recalculo import falta_recalcular
 from oip.configuracion import ConfiguracionVersionada, ErrorConfiguracion, datos_de_configuracion
+from oip.evaluacion.contexto import ContextoEvaluacion
 from oip.persistencia.configurable import (
     ORIGEN_TABLERO,
     CambioNuevo,
@@ -259,6 +261,10 @@ class Configurador:
         """Lo que cambió la versión activa contra la que se estaba viendo al guardarla."""
         guardado = self.ultimo_cambio(al)
         return () if guardado is None else self._entre(guardado.base, guardado.version) or ()
+
+    def contextos(self, ids: Sequence[UUID]) -> Mapping[UUID, ContextoEvaluacion]:
+        """Los datos con que se evaluaron esas ofertas; la que no se puede leer no viene."""
+        return self._repo.contextos(ids)
 
     # --- Proponer y medir -----------------------------------------------------------------
 

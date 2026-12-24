@@ -90,7 +90,7 @@ compartan la misma definición de "vigente" (mapa §7 punto 1).
 | `precios(id, desde, hasta, comercio, al)` | — | Serie por publicación | `price_observation` |
 | `disponibilidad(id, desde, hasta, comercio, al)` | — | Serie por publicación | `availability_observation` |
 | `amazon(id, desde, hasta, al)` | — | Serie | `amazon_listing_observation` |
-| `capturas(id, al)` | — | Comparables, estimados, MSRP, demanda local | TAB-09 |
+| `capturas(id, al)` | — | Comparables, estimados, MSRP, demanda local; cuáles se pusieron en el tablero y si falta recalcular (DEC-374) | TAB-09, TAB-35 |
 | `cargas(filtro, pagina, al)` | fechas, con rechazos, formato | Página de cargas | `load_run` |
 | `carga(id)` | — | Detalle con rechazos y evaluaciones | `load_run`, `load_rejection`, `evaluation` |
 | `configuracion(id)` | — | Versión, huella, fecha y versiones de RN | `config_version` |

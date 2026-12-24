@@ -151,6 +151,7 @@ if TYPE_CHECKING:
     from oip.persistencia.avisos import RepositorioAvisos
     from oip.persistencia.busqueda import Busqueda, OpcionGuardada, RepositorioBusqueda
     from oip.persistencia.configurable import RepositorioCambios
+    from oip.persistencia.locales import RepositorioLocales
 
 __all__ = ["main"]
 
@@ -314,17 +315,30 @@ def _cambios_sobre(repo: object) -> RepositorioCambios:
     raise TypeError("configuración: repositorio desconocido")
 
 
+def _locales_sobre(repo: object) -> RepositorioLocales:
+    """Los precios locales puestos en el tablero (CMP-106), en la misma base que ``repo``."""
+    from oip.persistencia.locales import RepositorioLocalesMemoria, RepositorioLocalesPostgres
+    from oip.persistencia.repositorios import RepositorioMemoria, RepositorioPostgres
+
+    if isinstance(repo, RepositorioPostgres):
+        return RepositorioLocalesPostgres(repo._motor)
+    if isinstance(repo, RepositorioMemoria):
+        return RepositorioLocalesMemoria(repo)
+    raise TypeError("precios locales: repositorio desconocido")
+
+
 def _tick_de_ingesta(
     adquisicion: Callable[[dt.datetime], object],
     busqueda: Callable[[dt.datetime], object] | None,
     *,
     configuracion: Callable[[dt.datetime], object] | None = None,
+    locales: Callable[[dt.datetime], object] | None = None,
     recalculo: Callable[[dt.datetime], object] | None = None,
 ) -> Callable[[dt.datetime], None]:
     """La vuelta de ``oip-ingesta``: toma los valores activos (DEC-361), atiende la búsqueda de
     cliente (si hay configuración "4"), sigue con el planificador de A y al final vuelve a
-    calcular las ofertas si Jesús cambió valores (DEC-362). Un paso que falla no detiene a los
-    demás (se registra sin datos)."""
+    calcular las ofertas si Jesús cambió precios locales (DEC-374) o valores (DEC-362). Un paso que
+    falla no detiene a los demás (se registra sin datos)."""
     import logging
 
     log = logging.getLogger("oip.ingesta")
@@ -332,6 +346,7 @@ def _tick_de_ingesta(
         ("configuracion", configuracion),
         ("busqueda", busqueda),
         ("adquisicion", adquisicion),
+        ("precios locales", locales),
         ("recalculo", recalculo),
     )
 
@@ -536,6 +551,7 @@ def _web(
         crear_motor_config,
     )
     from oip.persistencia.lectura.postgres import ConsultasLecturaPostgres, crear_motor_lectura
+    from oip.persistencia.locales import RepositorioLocalesPostgres
     from oip.persistencia.repositorios import ErrorDeConexion
     from oip.web.acceso import Acceso, ErrorAcceso
     from oip.web.ajustes import AjustesWeb, ErrorAjustes
@@ -563,8 +579,8 @@ def _web(
     try:
         motor = crear_motor_lectura(entorno, archivo_secreto=secretos / "oip_lector_password")
         # Sin la conexión de oip_config el tablero funciona igual, pero solo se lee: ni
-        # Configuración ni las búsquedas de clientes ni las compras se pueden guardar, ni se puede
-        # reanudar un comercio.
+        # Configuración ni las búsquedas de clientes, las compras o los precios locales se pueden
+        # guardar, ni se puede reanudar un comercio.
         escritor = (
             crear_motor_config(entorno, archivo_secreto=secretos / "oip_config_password")
             if (entorno.get(VARIABLE_URL_CONFIG) or "").strip()
@@ -592,6 +608,7 @@ def _web(
                 altas=RepositorioAltasPostgres(escritor),
                 compras=RepositorioComprasPostgres(escritor),
                 reanudar=RepositorioReanudarPostgres(escritor),
+                locales=RepositorioLocalesPostgres(escritor),
             ),
             ajustes.host,
             ajustes.puerto,
@@ -1246,6 +1263,7 @@ def _ingesta(
 ) -> int:
     """``oip ingesta servir`` (CTR-27)."""
     from oip.adquisicion.servicio import ServicioAdquisicion
+    from oip.configurable.locales import RecalculadorLocal
     from oip.configurable.recalculo import Recalculador
     from oip.configurable.vigente import ConfiguracionVigente
     from oip.ingesta import ErrorToken, leer_token
@@ -1316,6 +1334,7 @@ def _ingesta(
         servicio.tick,
         None if busqueda is None else busqueda.tick,
         configuracion=ConfiguracionVigente(cambios.activa, usar).al_dia,
+        locales=RecalculadorLocal(repo, _locales_sobre(repo)).tick,
         recalculo=Recalculador(repo, cambios).tick,
     )
     app = crear_app(recepcion, token, reloj, tick=tick, cada_s=float(tick_texto))

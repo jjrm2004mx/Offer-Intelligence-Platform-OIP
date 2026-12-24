@@ -27,6 +27,7 @@ from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia.adquisicion.reanudar import RepositorioReanudar
 from oip.persistencia.busqueda.alta import RepositorioAltas
 from oip.persistencia.compras import RepositorioCompras
+from oip.persistencia.locales import RepositorioLocales
 from oip.web.acceso import exigir_acceso, montar_rutas_de_acceso
 from oip.web.ajustes import AjustesWeb
 from oip.web.api import ErrorApi, detalle_de_filtro, router
@@ -198,6 +199,7 @@ def crear_app(
     altas: RepositorioAltas | None = None,
     compras: RepositorioCompras | None = None,
     reanudar: RepositorioReanudar | None = None,
+    locales: RepositorioLocales | None = None,
 ) -> FastAPI:
     """Arma la aplicación. Las dependencias se guardan en ``app.state`` para las rutas.
 
@@ -207,8 +209,9 @@ def crear_app(
     sin él, esas búsquedas no salen. ``configurador`` es lo que usan las pantallas de Configuración
     (DEC-361) y ``al_dia`` revisa, antes de cada solicitud, si la base tiene otra versión activa
     (``ConfiguracionVigente``). ``altas`` guarda las búsquedas de clientes que se piden en la
-    pantalla Solicitudes (DEC-364), ``compras``, las compras y ventas (DEC-370), y ``reanudar``, que
-    un comercio en pausa se vuelva a consultar (DEC-375); sin ellos, solo se ven."""
+    pantalla Solicitudes (DEC-364), ``compras``, las compras y ventas (DEC-370), ``reanudar``, que
+    un comercio en pausa se vuelva a consultar (DEC-375), y ``locales``, los precios de venta local
+    (DEC-374); sin ellos, solo se ven."""
     app = FastAPI(
         docs_url=None,
         redoc_url=None,
@@ -227,6 +230,7 @@ def crear_app(
     app.state.altas = altas
     app.state.compras = compras
     app.state.reanudar = reanudar
+    app.state.locales = locales
     app.add_middleware(_CabecerasDeSeguridad)
     app.add_exception_handler(ErrorHttp, _http)
     app.add_exception_handler(RequestValidationError, _validacion)

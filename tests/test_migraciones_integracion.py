@@ -35,6 +35,7 @@ from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.busqueda import tablas as tablas_busqueda
 from oip.persistencia.compras import tablas as tablas_compras
 from oip.persistencia.configurable import tablas as tablas_config
+from oip.persistencia.locales import tablas as tablas_locales
 
 pytestmark = pytest.mark.integracion
 
@@ -43,7 +44,7 @@ _VARIABLE = "OIP_TEST_DATABASE_URL"
 _INSTANTE = dt.datetime(2026, 11, 16, 18, 0, tzinfo=dt.UTC)
 _HUELLA = "0" * 64
 #: Revisión vigente (``head``).
-_HEAD = "0017_reanudar_comercio"
+_HEAD = "0018_precios_locales"
 _0007 = "0007_avisos_y_viajes"
 
 
@@ -78,6 +79,7 @@ def _limpiar(motor) -> None:
             *tablas_busqueda.metadata.tables,
             *tablas_config.metadata.tables,
             *tablas_compras.metadata.tables,
+            *tablas_locales.metadata.tables,
             "alembic_version",
         ]
     )
