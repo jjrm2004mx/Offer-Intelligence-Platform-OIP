@@ -474,7 +474,9 @@ def test_un_token_u_otro_sitio_no_piden_busquedas(tmp_path):
 NOMBRE = "taladro sintetico"
 
 
-def _de_buscador(n: int, modelo: str | None, precio: str, extraido: dt.datetime, **cambios):
+def _de_buscador(
+    n: int, modelo: str | None, precio: str, extraido: dt.datetime, hay=None, **cambios
+):
     """Lo que entrega el Worker por un artículo del buscador: en línea y en la tienda 1034."""
     import test_t22_tester as t22
 
@@ -489,7 +491,7 @@ def _de_buscador(n: int, modelo: str | None, precio: str, extraido: dt.datetime,
             extraido.isoformat(),
             producto,
             None,
-            availability={"state": "in_stock_confirmed", "addToCart": True},
+            availability=hay or {"state": "in_stock_confirmed", "addToCart": True},
             idempotencyKey=f"t82-{n}-{tienda}-{extraido.isoformat()}",
             **({} if tienda is None else {"storeCode": tienda}),
             **cambios,
@@ -506,8 +508,8 @@ def _buscar_por_nombre(e, texto: str = NOMBRE, encontrados=(("AB-1", "90"), ("AB
     assert trabajo.consulta == texto
     obs = [
         o
-        for n, (modelo, precio) in enumerate(encontrados, start=1)
-        for o in _de_buscador(n, modelo, precio, T + 2 * MIN)
+        for n, (modelo, precio, *hay) in enumerate(encontrados, start=1)
+        for o in _de_buscador(n, modelo, precio, T + 2 * MIN, *hay)
     ]
     e.entregar(trabajo, obs, ahora=T + 2 * MIN)
     assert e.servicio.tick(T + 3 * MIN).listas == (numero,)
@@ -566,6 +568,21 @@ def test_se_elige_el_articulo_y_se_busca_el_modelo_sin_gastar_consultas(tmp_path
     assert guardada.quantity == 2
     assert "Dónde comprarlo" in _llano(sitio.abrir(destino))
     assert "Elige el artículo" in _llano(sitio.abrir("/solicitudes"))
+
+
+def test_cual_es_dice_si_hay_y_pone_primero_lo_disponible(tmp_path):
+    """El caso real del 2026-12-24: el más barato no decía que nadie sabía si había."""
+    sitio = Sitio(tmp_path)
+    sitio.e.altas = sitio.altas
+    sin_dato, agotado = {"state": "unconfirmed"}, {"state": "out_of_stock", "quantity": 0}
+    encontrados = (("AB-1", "50", agotado), ("AB-2", "70", sin_dato), ("AB-3", "90"))
+    numero = _buscar_por_nombre(sitio.e, encontrados=encontrados)
+    sitio.ahora = T + 4 * MIN
+    llano = _llano(sitio.abrir(f"/solicitudes/{numero}"))
+    esperado = ["AB-3", "Hay en línea", "AB-2", "Existencia sin confirmar", "AB-1", "Agotado"]
+    lugares = [llano.index(texto) for texto in esperado]
+    assert lugares == sorted(lugares)
+    assert "Si la existencia no está confirmada" in llano
 
 
 def test_si_ya_paso_la_hora_elegir_si_necesita_consultas(tmp_path):

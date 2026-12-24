@@ -97,7 +97,7 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - [x] 80.1 Revisar lo escrito y decir qué comercios se consultan hoy
 - [x] 80.2 MIG-0014 y `RepositorioAltas`, probados en memoria y en PostgreSQL con el rol `oip_config`
 - [x] 80.3 Pantalla, vista previa y botones
-- [ ] 80.4 Instalar en Rocky (runbook §1.20) y ver una búsqueda real
+- [x] 80.4 Instalar en Rocky (runbook §1.20) y ver una búsqueda real
 
 ## 82. T82 — Buscar por nombre y elegir el artículo (DEC-366)
 
@@ -109,7 +109,8 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 
 - [x] 82.1 Conservar lo que dio el buscador cuando nada coincide, sin recomendarlo
 - [x] 82.2 Elegir en el detalle y buscar el modelo exacto sin gastar otra consulta
-- [ ] 82.3 Ver una búsqueda real por nombre (después de instalar, runbook §1.20)
+- [x] 82.3 Ver una búsqueda real por nombre (2026-12-24, "taladro Milwaukee": tres artículos de Home Depot)
+- [x] 82.4 Decir en "¿Cuál es?" si hay existencia y poner primero lo disponible (el más barato de esa búsqueda no la tenía confirmada)
 
 ## 84. T84 — Decir antes de buscar que ya no quedan consultas (DEC-369)
 
@@ -121,7 +122,7 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 
 - [x] 84.1 "no consultado (tope diario)" si el Worker devolvió los trabajos sin consultar
 - [x] 84.2 El resto del día, avisar en Nueva búsqueda y en Inicio, y no pedirle más búsquedas de clientes
-- [ ] 84.3 Instalar en Rocky (sin migración)
+- [x] 84.3 Instalar en Rocky (sin migración)
 
 ## 91. T91 — Que nada más gaste las consultas de clientes (DEC-376)
 

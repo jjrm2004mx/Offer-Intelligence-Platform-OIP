@@ -697,6 +697,20 @@ class OpcionLeida:
             and (self.modelo is not None or self.gtin is not None)
         )
 
+    @property
+    def existencia(self) -> Codigo:
+        """Si hay, con la misma regla que decide qué se recomienda (RN-011 v2 §4.1): en línea,
+        confirmada; en tienda, confianza Alta o Media. El código es el de la disponibilidad."""
+        en_tienda = self.modo_compra.codigo == "tienda"
+        codigo = self.disponibilidad.codigo
+        if codigo == "out_of_stock" or self.disponibles == 0:
+            return Codigo("out_of_stock", "Agotado")
+        if en_tienda and self.confianza is not None and self.confianza.codigo in ("ALTA", "MEDIA"):
+            return Codigo("in_stock", "Hay en tienda")
+        if not en_tienda and codigo == "in_stock_confirmed":
+            return Codigo("in_stock", "Hay en línea")
+        return Codigo("unconfirmed", "Existencia sin confirmar")
+
 
 @dataclass(frozen=True, slots=True)
 class ComercioSinOpciones:
@@ -745,9 +759,11 @@ class DetalleSolicitud:
 
     @property
     def por_elegir(self) -> tuple[OpcionLeida, ...]:
-        """Una opción por cada artículo que Jesús puede elegir: la más barata (DEC-366)."""
+        """Una opción por cada artículo que Jesús puede elegir (DEC-366): primero lo que sí hay,
+        luego lo que no se sabe y al final lo agotado; dentro de cada grupo, la más barata."""
+        orden = ("in_stock", "unconfirmed", "out_of_stock")
         unicas: dict[UUID | None, OpcionLeida] = {}
-        for o in self.otras:
+        for o in sorted(self.otras, key=lambda o: orden.index(o.existencia.codigo)):
             if o.se_puede_elegir:
                 unicas.setdefault(o.articulo, o)
         return tuple(unicas.values())
