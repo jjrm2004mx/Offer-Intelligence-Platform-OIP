@@ -195,6 +195,11 @@ def _legible(clase: str, codigo: Codigo | None) -> str:
     return _LEGIBLES[clase].get(codigo.codigo, codigo.texto)
 
 
+def nombre_de_ciudad(clave: str) -> str:
+    """``san_diego`` como ``San Diego``, igual que en Configuración."""
+    return clave.replace("_", " ").title()
+
+
 def _iso(instante: datetime) -> str:
     """Como ``iso_utc``, pero de un ``datetime``."""
     return instante.astimezone(UTC).isoformat().replace("+00:00", "Z")
@@ -304,4 +309,5 @@ def articulo(solicitud: Request, id_texto: str) -> Response:
         evaluaciones=evaluaciones[:_EVALUACIONES_A_LA_VISTA],
         evaluaciones_anteriores=evaluaciones[_EVALUACIONES_A_LA_VISTA:],
         legible=_legible,
+        nombre_de_ciudad=nombre_de_ciudad,
     )

@@ -910,6 +910,8 @@ class ComparableLeido:
     fecha: date
     vendido: bool
     capturada: Momento
+    # DEC-374: Jesús lo puso en el tablero (ahí se puede corregir o quitar), no llegó por archivo.
+    del_tablero: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -919,6 +921,7 @@ class EstimadoLeido:
     precio: Monto
     fecha: date
     capturada: Momento
+    del_tablero: bool = False  # DEC-374
 
 
 @dataclass(frozen=True, slots=True)
@@ -940,12 +943,17 @@ class DemandaLeida:
 
 @dataclass(frozen=True, slots=True)
 class CapturasArticulo:
-    """Las capturas por archivo de un artículo (sin carga, huella ni datos del renglón)."""
+    """Las capturas de un artículo, por archivo o del tablero (sin carga, huella ni datos
+    del renglón)."""
 
     comparables: tuple[ComparableLeido, ...]
     estimados: tuple[EstimadoLeido, ...]
     msrp: tuple[MsrpLeido, ...]
     demanda_local: DemandaLeida | None
+    # DEC-374: el cambio más viejo hecho en el tablero que las ofertas todavía no usan, y los pesos
+    # por dólar del último anuncio en pesos (de cualquier artículo), para no volver a escribirlos.
+    por_recalcular: Momento | None = None
+    ultimo_tipo_de_cambio: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)

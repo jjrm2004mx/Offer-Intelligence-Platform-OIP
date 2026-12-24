@@ -71,6 +71,7 @@ from oip.persistencia.ensamblador import (
     evaluar_observacion,
     recalcular,
 )
+from oip.persistencia.locales import tablas as tablas_locales
 from oip.persistencia.repositorios import (
     IdentificadorProducto,
     ObservacionNueva,
@@ -133,6 +134,7 @@ def _limpiar(motor_bd) -> None:
             *tablas_busqueda.metadata.tables,
             *tablas_config.metadata.tables,
             *tablas_compras.metadata.tables,
+            *tablas_locales.metadata.tables,
             "alembic_version",
         ]
     )

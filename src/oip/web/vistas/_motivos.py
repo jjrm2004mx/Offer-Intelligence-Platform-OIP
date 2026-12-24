@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from oip.catalogos import Motivo, Resultado
+from oip.catalogos import CausaCanalCerrado, Motivo, Resultado
 from oip.lectura import textos
 from oip.lectura.filtros import FiltroEvaluaciones
 from oip.lectura.formato import Codigo, Monto, Porcentaje
@@ -126,11 +126,25 @@ def explicaciones(d: DetalleEvaluacion, entrada: Mapping[str, Any] | None) -> li
             m,
             icono_del_motivo(m.codigo),
             textos.por_que_no(m.codigo),
-            _AJUSTES.get(m.codigo),
+            _precio_local(d, m) or _AJUSTES.get(m.codigo),
             avance if m.codigo == Motivo.SIN_HISTORIAL_SUFICIENTE.value else None,
         )
         for m in d.motivos
     ]
+
+
+def _precio_local(d: DetalleEvaluacion, motivo: Codigo) -> tuple[str, str] | None:
+    """Poner en cuánto se vende cerca, si eso es lo que le falta a la oferta (DEC-374)."""
+    if d.id_producto is None:
+        return None
+    ruta = f"/articulos/{d.id_producto}/venta-local"
+    if motivo.codigo == Motivo.SIN_REFERENCIA_DE_USADOS.value:
+        return ruta, "Poner anuncios locales"
+    causas = {x.codigo for c in d.canales for x in c.causas}
+    falta = CausaCanalCerrado.SIN_PRECIO_LOCAL.value in causas
+    if motivo.codigo == Motivo.SIN_CANAL_DISPONIBLE.value and falta:
+        return ruta, "Poner en cuánto se vende cerca"
+    return None
 
 
 def en_concreto(d: DetalleEvaluacion) -> str | None:

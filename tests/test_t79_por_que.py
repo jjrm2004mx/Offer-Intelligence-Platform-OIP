@@ -182,7 +182,7 @@ def test_el_detalle_dice_que_le_falta_para_convenir(abrir):
     motivos = [_llano(li) for li in re.findall(r"<li>(.*?)</li>", _bloque(pagina, "motivos"), re.S)]
     assert motivos == [
         "Motivo principal: Sin canal disponible Falta su precio de venta en Amazon o local, o ese "
-        "canal no lo admite.",
+        "canal no lo admite. Poner en cuánto se vende cerca",
         "Sin historial suficiente Faltan lecturas de su precio para saber si el descuento es "
         "real. Cambiar cuántos se piden Precios de días anteriores 0 de 5 En días distintos 0 de 3",
     ]

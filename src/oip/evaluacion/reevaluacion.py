@@ -22,6 +22,9 @@
   valor en el tablero, la evaluación vigente se vuelve a calcular con **sus mismos datos** y
   los valores nuevos: lo que cambia es solo efecto del cambio, no del paso del tiempo. Si el
   resultado y los números quedan iguales, no hay evaluación nueva.
+- **Con otros precios locales** (``con_otros_precios_locales``; DEC-374): lo mismo cuando Jesús
+  pone, corrige o quita en el tablero en cuánto se vende el artículo cerca. Si la vigente ya se
+  evaluó con esos precios, no hay evaluación nueva.
 - **Ya no recomendado** (``ya_no_recomendado``; DEC-204, DEC-224 c): la anterior tenía nivel
   del aviso **con aviso** (un nivel cuyo tipo de aviso en PAR-13 no es solo tablero:
   Recomendable o más en la configuración base) y la nueva lo pierde (ya no es
@@ -38,10 +41,12 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 from collections.abc import Sequence
+from typing import Any
 from uuid import UUID
 
 from oip.catalogos import ReferenciaPrecio, Resultado
 from oip.configuracion import ConfiguracionVersionada, TipoAviso
+from oip.entradas.capturas import ComparableLocal, EstimadoLocal
 from oip.evaluacion import motor, referencias
 from oip.evaluacion.contexto import (
     ContextoEvaluacion,
@@ -52,6 +57,7 @@ from oip.evaluacion.contexto import (
 
 __all__ = [
     "con_otra_configuracion",
+    "con_otros_precios_locales",
     "oportunidades_a_reevaluar",
     "reevaluar",
     "referencias_cambiadas",
@@ -219,6 +225,30 @@ def _mismo_resultado(a: RegistroEvaluacion, b: RegistroEvaluacion) -> bool:
     )
 
 
+def _recalcular(
+    anterior: RegistroEvaluacion, id_evaluacion: UUID, ahora: dt.datetime, **cambios: Any
+) -> RegistroEvaluacion:
+    """``anterior`` vuelta a calcular a ``ahora`` con sus mismos datos, salvo los ``cambios`` de su
+    entrada."""
+    _exigir_registro(anterior, "anterior")
+    _exigir_uuid(id_evaluacion, "id_evaluacion")
+    if id_evaluacion == anterior.id:
+        raise ValueError("id_evaluacion: la evaluación nueva lleva un id nuevo")
+    if ahora <= anterior.evaluado_en:
+        raise ValueError("ahora: debe ser posterior a la evaluación anterior")
+    entrada = dataclasses.replace(
+        anterior.entrada,
+        id_evaluacion=id_evaluacion,
+        id_evaluacion_anterior=anterior.id,
+        referencias_cambiadas=(),
+        id_carga=None,
+        recalculado_en=ahora,
+        **cambios,
+    )
+    registro = motor.evaluar(entrada)
+    return dataclasses.replace(registro, ya_no_recomendado=ya_no_recomendado(anterior, registro))
+
+
 def con_otra_configuracion(
     anterior: RegistroEvaluacion,
     configuracion: ConfiguracionVersionada,
@@ -230,23 +260,42 @@ def con_otra_configuracion(
     """``anterior`` vuelta a calcular con ``configuracion`` y sus mismos datos (DEC-362), o
     ``None`` si el resultado y los números quedan iguales. ``ahora`` es cuándo se calcula y debe
     ser posterior a la anterior; ``id_evaluacion``, el id de la nueva."""
-    _exigir_registro(anterior, "anterior")
-    _exigir_uuid(id_evaluacion, "id_evaluacion")
-    if id_evaluacion == anterior.id:
-        raise ValueError("id_evaluacion: la evaluación nueva lleva un id nuevo")
-    if ahora <= anterior.evaluado_en:
-        raise ValueError("ahora: debe ser posterior a la evaluación anterior")
-    entrada = dataclasses.replace(
-        anterior.entrada,
-        id_evaluacion=id_evaluacion,
+    registro = _recalcular(
+        anterior,
+        id_evaluacion,
+        ahora,
         configuracion=configuracion,
         id_version_configuracion=id_version,
-        id_evaluacion_anterior=anterior.id,
-        referencias_cambiadas=(),
-        id_carga=None,
-        recalculado_en=ahora,
     )
-    registro = motor.evaluar(entrada)
-    if _mismo_resultado(anterior, registro):
+    return None if _mismo_resultado(anterior, registro) else registro
+
+
+# --- Con otros precios locales (DEC-374) ----------------------------------------------------
+
+
+def con_otros_precios_locales(
+    anterior: RegistroEvaluacion,
+    comparables: Sequence[ComparableLocal],
+    estimados: Sequence[EstimadoLocal],
+    configuracion: ConfiguracionVersionada,
+    id_version: int,
+    *,
+    id_evaluacion: UUID,
+    ahora: dt.datetime,
+) -> RegistroEvaluacion | None:
+    """``anterior`` vuelta a calcular con los precios locales de ahora y la ``configuracion``
+    activa (DEC-374), o ``None`` si ya se había evaluado con esos precios. La nueva se guarda
+    aunque dé lo mismo: sus datos son los que usará el siguiente cambio de configuración."""
+    _exigir_registro(anterior, "anterior")
+    comparables, estimados = tuple(comparables), tuple(estimados)
+    if (comparables, estimados) == (anterior.entrada.comparables, anterior.entrada.estimados):
         return None
-    return dataclasses.replace(registro, ya_no_recomendado=ya_no_recomendado(anterior, registro))
+    return _recalcular(
+        anterior,
+        id_evaluacion,
+        ahora,
+        comparables=comparables,
+        estimados=estimados,
+        configuracion=configuracion,
+        id_version_configuracion=id_version,
+    )

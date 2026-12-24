@@ -296,7 +296,7 @@ _POR_QUE_NO = {
 # "Qué la resolvería" de cada motivo de revisión manual (mapa de pantallas §5).
 _QUE_LA_RESOLVERIA = {
     Motivo.SIN_HISTORIAL_SUFICIENTE.value: "Más días de precios: llegan solos con el seguimiento",
-    Motivo.SIN_REFERENCIA_DE_USADOS.value: "Capturar comparables locales por archivo",
+    Motivo.SIN_REFERENCIA_DE_USADOS.value: "Poner anuncios locales del mismo estado",
     Motivo.COINCIDENCIA_NO_CONFIRMADA.value: "Confirmar el código de barras o el modelo y la marca",
     Motivo.VENDEDOR_EXTERNO.value: "Revisar al vendedor",
     Motivo.PARTICULAR.value: "Inspección física",

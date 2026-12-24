@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icono, valor %}
+{% from "_solicitud_campos.html" import estado %}
+{% from "_compra_campos.html" import quitar %}
+{% from "_venta_local_campos.html" import barra as pinta_barra %}
+{% block titulo %}Venta local · {{ a.nombre }}{% endblock %}
+{% block contenido %}
+<a class="migas" href="/articulos/{{ a.id }}">{{ icono("izquierda", "icono-chico") }}El artículo</a>
+<div class="cabecera-pantalla">
+<div>
+<h1>Venta local</h1>
+<p class="subtitulo">{{ a.nombre }}{% if a.titulo and a.titulo != a.nombre %}: {{ a.titulo }}{% endif %}</p>
+</div>
+</div>
+{% if not puede_guardar %}
+<div class="mensaje mensaje-aviso">{{ icono("candado") }}<p>Todavía no se pueden guardar precios desde aquí: falta activar el permiso de guardar en el servidor.</p></div>
+{% endif %}
+{% with id_articulo = a.id %}{% include "_venta_local_avance.html" %}{% endwith %}
+
+<form class="ajustes-de-seccion nueva-busqueda bloque-chico" method="post" action="{{ ruta }}" autocomplete="off" novalidate{% if puede_guardar %} hx-post="{{ ruta }}/vista-previa" hx-trigger="change, input changed delay:500ms" hx-target="#cupo" hx-swap="innerHTML" hx-sync="this:replace"{% endif %}>
+<input type="hidden" name="ficha" value="{{ ficha }}">
+<fieldset class="sin-marco"{% if not puede_guardar %} disabled{% endif %}>
+<section class="tarjeta grupo-ajustes" aria-labelledby="grupo-estimado">
+<h2 id="grupo-estimado">En cuánto lo venderías</h2>
+<ul class="ajustes">
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-precio">Precio que pedirías</label>
+<span class="ajuste-ayuda" id="c-precio-ayuda">Por una pieza, en dólares. OIP ya le resta lo que se baja al regatear.</span>
+{{ estado("precio", errores, {}) }}</div>
+<span class="con-unidad"><span class="unidad" aria-hidden="true">$</span><input id="c-precio" name="precio" class="largo-8" type="text" inputmode="decimal" value="{{ e.precio }}" maxlength="12" required aria-describedby="c-precio-estado c-precio-ayuda"{% if errores.precio %} aria-invalid="true"{% endif %}></span>
+</li>
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-condicion">Estado</label>
+{{ estado("condicion", errores, {}) }}</div>
+<select id="c-condicion" name="condicion" aria-describedby="c-condicion-estado">
+{% for codigo, texto in condiciones %}<option value="{{ codigo }}"{% if codigo == e.condicion %} selected{% endif %}>{{ texto }}</option>
+{% endfor %}
+</select>
+</li>
+</ul>
+</section>
+</fieldset>
+{% if puede_guardar %}
+<div class="guardar">
+<div class="impacto" id="cupo" aria-live="polite">{{ pinta_barra(previa) }}</div>
+<div class="guardar-acciones">
+<button class="boton boton-primario" type="submit">{{ icono("guardar", "icono-chico") }}Guardar precio</button>
+</div>
+</div>
+{% endif %}
+</form>
+
+{% if c.estimados %}
+<section class="bloque" aria-labelledby="puestos">
+<h2 id="puestos">Precios que ya pusiste</h2>
+<div class="tabla">
+<table id="tabla-estimados">
+<thead><tr><th scope="col" class="th">Estado</th><th scope="col" class="th num">Precio</th><th scope="col" class="th">Fecha</th><th scope="col" class="th"><span class="solo-lectores">Acciones</span></th></tr></thead>
+<tbody>
+{% for x in c.estimados %}
+<tr>
+<td data-encabezado="Estado">{{ condicion.get(x.condicion.codigo, x.condicion.texto) if x.condicion else "Cualquiera" }}</td>
+<td data-encabezado="Precio" class="num fuerte">{{ x.precio.texto }}</td>
+<td data-encabezado="Fecha">{{ t(x.fecha) }}</td>
+<td data-encabezado="">{% if not x.del_tablero %}<span class="data-xs">Cargado por archivo</span>{% elif puede_guardar %}{{ quitar("quitar-" ~ x.id, ruta ~ "/quitar", "¿Quitar este precio? Las ofertas se vuelven a calcular sin él.", "Quitar este precio", "precio", x.id) }}{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% endif %}
+
+<section class="bloque" aria-labelledby="anuncios">
+<div class="bloque-titulo"><h2 id="anuncios">Anuncios que viste</h2>
+{% if puede_guardar %}<a class="boton boton-mini" href="{{ ruta }}/anuncio">{{ icono("mas", "icono-chico") }}Agregar anuncio</a>{% endif %}</div>
+<p class="body-sm bloque-chico">Son opcionales. Si alguien cerca pide menos que tú por uno en el mismo estado, OIP usa el más barato. Para algo usado hacen falta para saber cuánto vale.</p>
+{% if c.comparables %}
+<div class="tabla">
+<table id="tabla-anuncios" class="cel-2">
+<thead><tr><th scope="col" class="th">Estado</th><th scope="col" class="th num">Precio</th><th scope="col" class="th">Ciudad</th><th scope="col" class="th">Fecha</th><th scope="col" class="th">Vendido</th><th scope="col" class="th"><span class="solo-lectores">Acciones</span></th></tr></thead>
+<tbody>
+{% for x in c.comparables %}
+<tr>
+<td data-encabezado="Estado">{{ condicion.get(x.condicion.codigo, x.condicion.texto) }}</td>
+<td data-encabezado="Precio" class="num"><span class="fuerte">{{ valor(x.precio_usd) }}</span>{% if x.moneda != "USD" %}<span class="bajo">{{ x.precio_pedido.texto }} {{ x.moneda }}</span>{% endif %}</td>
+<td data-encabezado="Ciudad">{{ nombre_de_ciudad(x.ciudad) }}</td>
+<td data-encabezado="Fecha">{{ t(x.fecha) }}</td>
+<td data-encabezado="Vendido">{{ t(x.vendido) }}</td>
+<td data-encabezado="">{% if not x.del_tablero %}<span class="data-xs">Cargado por archivo</span>{% elif puede_guardar %}<div class="acciones-detalle"><a class="boton boton-mini" href="{{ ruta }}/anuncio?corrige={{ x.id }}">{{ icono("editar", "icono-chico") }}Corregir</a>
+{{ quitar("quitar-" ~ x.id, ruta ~ "/quitar", "¿Quitar este anuncio? Las ofertas se vuelven a calcular sin él.", "Quitar este anuncio", "precio", x.id) }}</div>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="vacio vacio-chico">{{ icono("etiqueta") }}<p>Sin anuncios todavía</p></div>
+{% endif %}
+</section>
+{% endblock %}

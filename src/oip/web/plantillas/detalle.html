@@ -52,6 +52,7 @@
 {% if enlace %}<a class="boton boton-primario" href="{{ enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>{% endif %}
 {% if enlace_amazon %}<a class="boton" href="{{ enlace_amazon }}" rel="noopener noreferrer" target="_blank">Ver en Amazon ↗</a>{% endif %}
 <a class="boton" href="/compras/nueva?de={{ d.id }}">{{ icono("carrito", "icono-chico") }}Ya lo compré</a>
+{% if d.id_producto %}<a class="boton" href="/articulos/{{ d.id_producto }}/venta-local">{{ icono("etiqueta", "icono-chico") }}Venta local</a>{% endif %}
 {% if d.id_producto %}<a class="boton" href="/articulos/{{ d.id_producto }}">{{ icono("grafica", "icono-chico") }}Historial de precio</a>{% endif %}
 </div>
 </div>
@@ -272,7 +273,7 @@
 <summary><h2>Historia y versión</h2>{% if d.ya_no_recomendada %}<span class="ins ins-aviso">Ya no recomendada</span>{% endif %}</summary>
 <div class="plegable-cuerpo">
 {% if d.datos_de %}
-<p class="body-sm">Se volvió a calcular porque cambiaste valores en Configuración. Usa los mismos datos del {{ d.datos_de.texto }}.</p>
+<p class="body-sm">Se volvió a calcular porque cambiaste valores en Configuración o precios de venta local. Usa los mismos datos del {{ d.datos_de.texto }}.</p>
 {% endif %}
 {% if d.id_anterior or d.id_siguiente %}
 <p class="acciones-detalle">

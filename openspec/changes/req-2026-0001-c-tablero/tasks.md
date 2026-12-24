@@ -321,8 +321,23 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 
 - [x] 85.1 Cuentas, tablas, MIG-0016 y repositorio, en memoria y en PostgreSQL con su rol
 - [x] 85.2 Pantallas, Inicio, Detalle, API y CSV
-- [ ] 85.3 Instalar en Rocky (runbook §1.23)
+- [x] 85.3 Instalar en Rocky (runbook §1.23; 2026-12-23)
 - [ ] 85.4 Registrar la primera compra real (Jesús)
+
+## 89. T89 — Poner en el tablero en cuánto se vende algo cerca (`tablero`; DEC-374; revisión: seguridad y dinero)
+
+- **Objetivo:** que Jesús capture sin archivos ni comandos en cuánto se vende un artículo cerca y OIP calcule la ganancia por venta local.
+- **Capacidad:** `tablero`. **Escenarios:** ninguno nuevo del REQ.
+- **Alcance:** design §20. **Fuera de alcance:** capturar la demanda local y el MSRP, buscar anuncios solo, y quitar lo que entró por archivo.
+- **Comportamientos esperados:** basta el estimado; la vista previa da lo mismo que después calcula `oip-ingesta`; el anuncio más barato pone el tope; guardar o quitar recalcula solo ese artículo; un doble envío guarda una vez; un token no puede escribir.
+- **Pruebas que escribe:** `tests/test_t89_venta_local.py`.
+- **Depende de:** T79, T85. **Estimación:** 12 h.
+
+- [x] 89.1 Revisión de lo escrito, TAB-35, MIG-0018 y repositorio, en memoria y en PostgreSQL con sus roles
+- [x] 89.2 Recálculo en `oip-ingesta`
+- [x] 89.3 Pantallas, vista previa y entradas desde la ficha y el Detalle
+- [ ] 89.4 Instalar en Rocky (runbook §1.27)
+- [ ] 89.5 Poner el primer precio real (Jesús)
 
 ## 90. T90 — Reanudar un comercio en pausa (`tablero`; DEC-375; revisión: seguridad)
 

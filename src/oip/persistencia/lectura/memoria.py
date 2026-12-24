@@ -227,7 +227,7 @@ class ConsultasLecturaMemoria:
     ``adquisicion`` es el repositorio de la parte A (TAB-21 y TAB-29, T77); sin él, no hay
     descubiertos que leer. ``busqueda`` es el de la parte D (TAB-30 y TAB-31, T74); sin él, no
     hay solicitudes que leer. ``compras`` es ``RepositorioComprasMemoria`` (TAB-33 y TAB-34,
-    T85)."""
+    T85) y ``locales``, ``RepositorioLocalesMemoria`` (TAB-35, T89)."""
 
     def __init__(
         self,
@@ -239,6 +239,7 @@ class ConsultasLecturaMemoria:
         adquisicion: Any = None,
         busqueda: Any = None,
         compras: Any = None,
+        locales: Any = None,
     ) -> None:
         if not isinstance(repo, RepositorioMemoria):
             raise TypeError("repo: se esperaba un RepositorioMemoria")
@@ -249,6 +250,7 @@ class ConsultasLecturaMemoria:
         self._adquisicion = adquisicion
         self._busqueda = busqueda
         self._compras = compras
+        self._locales = locales
         self._config = config
         self._zona = ZoneInfo(zona) if isinstance(zona, str) else zona
 
@@ -1013,11 +1015,18 @@ class ConsultasLecturaMemoria:
             for f in self._repo.filas(tablas.local_demand)
             if categoria is not None and f["category"] == categoria and f["captured_at"] <= al
         ]
+        puestos = [
+            f
+            for f in (() if self._locales is None else self._locales.filas())
+            if f["recorded_at"] <= al
+        ]
         return motor.capturas(
             del_producto(tablas.local_comparable),
             del_producto(tablas.local_estimate),
             del_producto(tablas.msrp_capture),
             demanda,
+            [f for f in puestos if f["product_id"] == id],
+            ultimo_tipo_de_cambio(puestos),
         )
 
     def _motor_articulos(self, al: datetime) -> "_MotorArticulos":
@@ -1392,6 +1401,13 @@ def _recientes(filas: Iterable[Fila]) -> list[Fila]:
     return sorted(por_id, key=lambda f: (f["date"], f["captured_at"]), reverse=True)
 
 
+def ultimo_tipo_de_cambio(puestos: Iterable[Fila]) -> Decimal | None:
+    """Los pesos por dólar del último precio en pesos puesto en el tablero (TAB-35)."""
+    en_pesos = [f for f in puestos if f["exchange_rate"] is not None]
+    ultimo = max(en_pesos, key=lambda f: (f["recorded_at"], f["id"]), default=None)
+    return None if ultimo is None else ultimo["exchange_rate"]
+
+
 class _MotorArticulos:
     """La semántica de Artículos sobre filas ya leídas a ``al`` (design.md T47); la comparten
     la memoria y PostgreSQL, que solo cambian de dónde salen las filas.
@@ -1729,9 +1745,18 @@ class _MotorArticulos:
         estimados: Iterable[Fila],
         msrp: Iterable[Fila],
         demandas: Iterable[Fila],
+        puestos: Iterable[Fila] = (),
+        tipo_de_cambio: Decimal | None = None,
     ) -> CapturasArticulo:
-        """Las capturas del producto a ``al`` (``demandas``: las de su categoría)."""
+        """Las capturas del producto a ``al`` (``demandas``: las de su categoría; ``puestos``: sus
+        renglones de TAB-35)."""
         al = self._al
+        puestos = tuple(puestos)
+        del_tablero = {f["id"] for f in puestos}
+        por_recalcular = min(
+            (f["removed_at"] or f["recorded_at"] for f in puestos if f["recalculated_at"] is None),
+            default=None,
+        )
         demanda = max(demandas, key=lambda f: (f["date"], f["captured_at"], f["id"]), default=None)
         return CapturasArticulo(
             comparables=tuple(
@@ -1746,6 +1771,7 @@ class _MotorArticulos:
                     fecha=f["date"],
                     vendido=f["sold"],
                     capturada=self._momento(f["captured_at"], al),
+                    del_tablero=f["id"] in del_tablero,
                 )
                 for f in _recientes(comparables)
             ),
@@ -1756,6 +1782,7 @@ class _MotorArticulos:
                     precio=Monto.de(f["price"]),
                     fecha=f["date"],
                     capturada=self._momento(f["captured_at"], al),
+                    del_tablero=f["id"] in del_tablero,
                 )
                 for f in _recientes(estimados)
             ),
@@ -1779,4 +1806,6 @@ class _MotorArticulos:
                     capturada=self._momento(demanda["captured_at"], al),
                 )
             ),
+            por_recalcular=(None if por_recalcular is None else self._momento(por_recalcular, al)),
+            ultimo_tipo_de_cambio=tipo_de_cambio,
         )

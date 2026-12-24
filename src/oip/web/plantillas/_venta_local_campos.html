@@ -1,0 +1,20 @@
+{#- Lo que comparten las pantallas de Venta local y sus vistas previas (DEC-374). -#}
+{% from "_macros.html" import icono %}
+
+{% macro barra(p) -%}
+{% if p.pide %}
+<div class="cupo">{{ icono("dinero", "icono-chico") }}<div><p>{{ p.pide }}</p></div></div>
+{% else %}
+{% if p.nota %}<div class="cupo">{{ icono("info", "icono-chico") }}<div><p>{{ p.nota }}</p></div></div>{% endif %}
+{% for c in p.cuentas %}
+<div class="cupo{% if c.tono == "mal" %} es-peligro{% endif %}">{{ icono("atencion" if c.tono == "mal" else "dinero", "icono-chico") }}<div>
+<p class="data-strong"><a href="{{ c.href }}">{{ c.titulo }}</a></p>
+{% for frase in c.frases %}<p>{{ frase }}</p>
+{% endfor %}
+</div></div>
+{% else %}
+<div class="cupo">{{ icono("dinero", "icono-chico") }}<div><p>Este artículo no tiene ofertas evaluadas. El precio queda guardado y se usa en la siguiente.</p></div></div>
+{% endfor %}
+{% if p.mas %}<p class="data-xs">Y {{ p.mas }} oferta{{ "s" if p.mas != 1 }} más de este artículo.</p>{% endif %}
+{% endif %}
+{%- endmacro %}
