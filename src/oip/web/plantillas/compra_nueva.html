@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import hace, icono, prenda %}
+{% from "_solicitud_campos.html" import estado %}
+{% from "_compra_campos.html" import barra as pinta_barra, calculado %}
+{% block titulo %}{{ "Corregir compra" if corrige else "Registrar compra" }} · {{ titulos["compras"] }}{% endblock %}
+{% macro atributos(nombre, ayuda=true) -%}
+id="c-{{ nombre }}" name="{{ nombre }}" aria-describedby="c-{{ nombre }}-estado{% if ayuda %} c-{{ nombre }}-ayuda{% endif %}"{% if errores[nombre] %} aria-invalid="true"{% endif %}
+{%- endmacro %}
+{% block contenido %}
+{% set volver = "/compras/" ~ corrige.id if corrige else "/compras" %}
+<a class="migas" href="{{ volver }}">{{ icono("izquierda", "icono-chico") }}{{ "La compra" if corrige else titulos["compras"] }}</a>
+<div class="cabecera-pantalla">
+<div>
+<h1>{{ "Corregir compra" if corrige else "Registrar compra" }}</h1>
+<p class="subtitulo">{{ "Cambia lo que esté mal. Queda guardado quién lo corrigió y cuándo." if corrige else "Anota lo que pagaste. Cuando lo vendas, OIP te dice si la ganancia fue la que calculó." }}</p>
+</div>
+</div>
+{% if not puede_guardar %}
+<div class="mensaje mensaje-aviso">{{ icono("candado") }}<p>Todavía no se pueden registrar compras desde aquí: falta activar el permiso de guardar en el servidor.</p></div>
+{% endif %}
+<section class="tarjeta nueva-busqueda bloque-chico" aria-label="Lo que compraste">
+<div class="heroe-producto">
+{{ prenda(o.categoria) }}
+<div>
+<h2>{{ o.producto }}</h2>
+{% if o.titulo and o.titulo != o.producto %}<p class="body-sm">{{ o.titulo }}</p>{% endif %}
+<p class="linea-datos"><span class="punto">{{ o.comercio.texto }}{% if o.sucursal %} {{ o.sucursal }}{% endif %}</span><span class="punto">{{ t(o.precio) }} {{ hace(o.evaluada) }}</span>{% if o.costo_compra %}<span class="punto">OIP calculó que costaba {{ o.costo_compra.texto }} con impuesto</span>{% endif %}</p>
+{{ calculado(calculos) }}
+{% if not corrige %}<p class="data-xs"><a href="/compras/nueva">Compré otra cosa</a>{% if enlace %} · <a href="{{ enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>{% endif %}</p>{% endif %}
+</div>
+</div>
+</section>
+<form class="ajustes-de-seccion nueva-busqueda" method="post" action="/compras/nueva" autocomplete="off" novalidate{% if puede_guardar %} hx-post="/compras/nueva/vista-previa" hx-trigger="change, input changed delay:500ms" hx-target="#cupo" hx-swap="innerHTML" hx-sync="this:replace"{% endif %}>
+<input type="hidden" name="de" value="{{ o.id }}">
+<input type="hidden" name="ficha" value="{{ ficha }}">
+{% if corrige %}<input type="hidden" name="corrige" value="{{ corrige.id }}">{% endif %}
+<fieldset class="sin-marco"{% if not puede_guardar %} disabled{% endif %}>
+<section class="tarjeta grupo-ajustes" aria-labelledby="grupo-pago">
+<h2 id="grupo-pago">Lo que pagaste</h2>
+<ul class="ajustes">
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-unidades">Cuántas piezas</label>
+{{ estado("unidades", errores, {}) }}</div>
+<span class="con-unidad"><input class="largo-5" type="text" inputmode="numeric" value="{{ e.unidades }}" maxlength="4" {{ atributos("unidades", false) }}></span>
+</li>
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-total">Cuánto pagaste en total</label>
+<span class="ajuste-ayuda" id="c-total-ayuda">Lo que dice el ticket por todas las piezas, con impuesto y envío, en dólares.</span>
+{{ estado("total", errores, {}) }}</div>
+<span class="con-unidad"><span class="unidad" aria-hidden="true">$</span><input class="largo-8" type="text" inputmode="decimal" value="{{ e.total }}" maxlength="12" required{% if not e.total %} autofocus{% endif %} {{ atributos("total") }}></span>
+</li>
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-fecha">Cuándo</label>
+{{ estado("fecha", errores, {}) }}</div>
+<input type="date" value="{{ e.fecha }}" max="{{ hoy }}" {{ atributos("fecha", false) }}>
+</li>
+</ul>
+</section>
+</fieldset>
+{% if puede_guardar %}
+<div class="guardar">
+<div class="impacto" id="cupo" aria-live="polite">{{ pinta_barra(barra) }}</div>
+<div class="guardar-acciones">
+<a class="boton" href="{{ volver }}">Cancelar</a>
+<button class="boton boton-primario" type="submit">{{ icono("guardar", "icono-chico") }}Guardar compra</button>
+</div>
+</div>
+{% endif %}
+</form>
+{% endblock %}

@@ -79,6 +79,7 @@ _PANTALLA_DE = {
     "tiendas": "tiendas",
     "descubiertos": "descubiertos",
     "solicitudes": "solicitudes",
+    "compras": "compras",
     "revision-manual": "revision_manual",
     "cargas": "cargas",
     "configuracion": "configuracion",
@@ -146,6 +147,9 @@ _CLASES: dict[str, str] = {
     "PASA_FILTRO": _BASE + "nivel-3",
     "NO_PASA": _NEUTRA,
     "SIN_CATEGORIA": _NEUTRA,
+    # Compras (T85): cuánto falta por vender.
+    "POR_VENDER": _AVISO,
+    "VENDIDA": _EXITO,
 }
 
 # Categoría de OIP -> icono de la ficha del producto (``iconos.svg``; DEC-360). Las fotos del

@@ -93,6 +93,7 @@ def test_la_navegacion_va_en_el_orden_del_mapa(cliente):
         "Tiendas",
         "Descubiertos",
         "Solicitudes",  # T74 (parte D)
+        "Compras",  # T85
         "Revisión manual",
         "Cargas",
         "Configuración",  # DEC-361

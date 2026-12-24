@@ -415,7 +415,7 @@ def _sentencias(sql: str) -> list[str]:
 
 def test_0005_va_despues_de_la_0004_y_la_0006_sigue():
     guion = ScriptDirectory.from_config(Config(str(RAIZ / "alembic.ini")))
-    assert guion.get_heads() == ["0015_descubiertos_comercios"]
+    assert guion.get_heads() == ["0016_compras"]
     assert guion.get_revision("0006_rol_lector").down_revision == _0005
     assert guion.get_revision(_0005).down_revision == _0004
     # alembic_version.version_num es varchar(32).

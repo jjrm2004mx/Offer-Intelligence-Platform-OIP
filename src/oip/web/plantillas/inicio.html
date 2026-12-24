@@ -136,6 +136,21 @@
 </div>
 </section>
 
+<section class="bloque" aria-labelledby="compras">
+<div class="bloque-titulo"><h2 id="compras">Compras y ventas</h2><a href="/compras">Ver todas{{ icono("derecha", "icono-chico") }}</a></div>
+<div class="tarjeta">
+<ul class="renglones">
+{% if compras.sin_vender %}
+<li><a class="renglon" href="/compras?estado=por_vender">{{ icono("cajas") }}<span class="renglon-texto"><strong>{{ compras.sin_vender }} pieza{{ "s" if compras.sin_vender != 1 }} sin vender</strong><span class="data-xs">Lo que pagaste por ellas.</span></span><span class="renglon-dato">{{ compras.invertido.texto }}</span></a></li>
+{% endif %}
+{% if compras.ventas %}
+<li><a class="renglon" href="/compras">{{ icono("dinero") }}<span class="renglon-texto"><strong>Has ganado de verdad</strong><span class="data-xs">{% if compras.comparables %}OIP calculaba {{ compras.calculada.texto }} en {{ compras.comparables }} venta{{ "s" if compras.comparables != 1 }}{% else %}{{ compras.ventas }} venta{{ "s" if compras.ventas != 1 }}{% endif %}</span></span><span class="renglon-dato {{ "negativo" if compras.ganancia.valor < 0 else "positivo" }}">{{ compras.ganancia.texto }}</span></a></li>
+{% endif %}
+<li><a class="renglon" href="/compras/nueva">{{ icono("mas") }}<span class="renglon-texto"><strong>Registrar compra</strong><span class="data-xs">Anota lo que pagaste y después en cuánto lo vendiste.</span></span></a></li>
+</ul>
+</div>
+</section>
+
 <section class="bloque" aria-labelledby="estado">
 <div class="bloque-titulo"><h2 id="estado">Cómo va OIP</h2></div>
 <dl class="tarjeta dl-estado">

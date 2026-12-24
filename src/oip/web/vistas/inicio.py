@@ -189,4 +189,5 @@ def inicio(solicitud: Request) -> Response:
         descuentos=_descuentos(consultas.descubiertos(al)),
         solicitudes=consultas.solicitudes(FiltroSolicitudes(), al)[:_SOLICITUDES],
         pendientes=_pendientes(consultas, hoy, al),
+        compras=consultas.compras(al),
     )

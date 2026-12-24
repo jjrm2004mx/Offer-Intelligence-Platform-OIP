@@ -1,0 +1,38 @@
+{#- Lo que comparten Registrar compra, Registrar venta y sus vistas previas (DEC-370). -#}
+{% from "_macros.html" import icono %}
+
+{% macro barra(b) -%}
+<div class="cupo{% if b.peligro %} es-peligro{% endif %}">{{ icono("atencion" if b.peligro else "dinero", "icono-chico") }}<div>
+{% for frase in b.frases %}<p>{{ frase }}</p>
+{% endfor %}
+</div></div>
+{%- endmacro %}
+
+{#- Una cifra con su signo a la vista y su color. -#}
+{% macro signo(monto, clase="") -%}
+{%- if monto is none -%}<span class="ausente">{{ ausente }}</span>
+{%- else -%}<span class="{{ "negativo" if monto.valor < 0 else "positivo" if monto.valor else "" }}{% if clase %} {{ clase }}{% endif %}">{{ "+" if monto.valor > 0 }}{{ monto.texto }}</span>{%- endif -%}
+{%- endmacro %}
+
+{#- Lo que OIP calculó por pieza, para tenerlo a la vista al registrar. -#}
+{% macro calculado(calculos) -%}
+{% if calculos %}
+<ul class="lista-plana">
+{% for c in calculos %}<li><strong>{{ c.canal.texto }}</strong>: vender en {{ c.precio.texto }}, gastar {{ c.gastos.texto }} y ganar {{ c.ganancia.texto }} por pieza.</li>
+{% endfor %}
+</ul>
+{% else %}
+<p class="body-sm">OIP no pudo calcular la ganancia de esta oferta. Puedes registrarla: verás lo que ganas, sin comparación.</p>
+{% endif %}
+{%- endmacro %}
+
+{#- Botón que pide confirmar antes de quitar (popover, sin JavaScript). -#}
+{% macro quitar(id, accion, pregunta, nombre, campo="", valor="") -%}
+<div class="grupo-filtro">
+<button class="boton boton-mini boton-filtro" type="button" popovertarget="{{ id }}" aria-label="{{ nombre }}">{{ icono("borrar", "icono-chico") }}Quitar</button>
+<div class="menu confirmar" id="{{ id }}" popover>
+<p class="body-sm">{{ pregunta }}</p>
+<form method="post" action="{{ accion }}">{% if campo %}<input type="hidden" name="{{ campo }}" value="{{ valor }}">{% endif %}<button class="boton" type="submit">Sí, quitar</button></form>
+</div>
+</div>
+{%- endmacro %}

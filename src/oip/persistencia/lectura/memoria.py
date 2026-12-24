@@ -43,6 +43,7 @@ from oip.lectura.modelos import (
     CanalLeido,
     CapturasArticulo,
     ComparableLeido,
+    Compras,
     DemandaLeida,
     DescubiertoLeido,
     DetalleArticulo,
@@ -82,7 +83,9 @@ from oip.persistencia import tablas
 from oip.persistencia.adquisicion import tablas as tablas_a
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.avisos.memoria import RepositorioAvisosMemoria
+from oip.persistencia.compras import tablas as tablas_compras
 from oip.persistencia.lectura import _avisos, _descubiertos, _solicitudes
+from oip.persistencia.lectura._compras import armar_compras
 from oip.persistencia.lectura._hoy import (
     EN_CONTRA,
     armar_hoy,
@@ -223,7 +226,8 @@ class ConsultasLecturaMemoria:
     avisos y viajes (TAB-13 a TAB-19, T60); sin él, no hay viajes ni avisos que leer.
     ``adquisicion`` es el repositorio de la parte A (TAB-21 y TAB-29, T77); sin él, no hay
     descubiertos que leer. ``busqueda`` es el de la parte D (TAB-30 y TAB-31, T74); sin él, no
-    hay solicitudes que leer."""
+    hay solicitudes que leer. ``compras`` es ``RepositorioComprasMemoria`` (TAB-33 y TAB-34,
+    T85)."""
 
     def __init__(
         self,
@@ -234,6 +238,7 @@ class ConsultasLecturaMemoria:
         avisos: RepositorioAvisosMemoria | None = None,
         adquisicion: Any = None,
         busqueda: Any = None,
+        compras: Any = None,
     ) -> None:
         if not isinstance(repo, RepositorioMemoria):
             raise TypeError("repo: se esperaba un RepositorioMemoria")
@@ -243,6 +248,7 @@ class ConsultasLecturaMemoria:
         self._avisos = avisos
         self._adquisicion = adquisicion
         self._busqueda = busqueda
+        self._compras = compras
         self._config = config
         self._zona = ZoneInfo(zona) if isinstance(zona, str) else zona
 
@@ -472,6 +478,7 @@ class ConsultasLecturaMemoria:
             gtin=vista.gtin(e["product_id"]),
             titulo=None if oferta is None else oferta["title"],
             categoria=_codigo(vista.productos[e["product_id"]]["category"]),
+            costo_compra=_monto(e["purchase_cost"]),
         )
 
     def _canal(self, c: Fila, elegido: bool) -> CanalLeido:
@@ -1057,6 +1064,30 @@ class ConsultasLecturaMemoria:
         }
         filas = [f for f in self._repo.filas(tablas.opportunity_outcome) if f["captured_at"] <= al]
         return armar_resultados_reales(filas, canal_elegido, lambda m: self._momento(m, al))
+
+    def oferta(self, id_: UUID, al: datetime) -> FilaEvaluacion | None:
+        al = _con_zona(al, "al")
+        return self._filas_por_id({id_}, _Vista(self._repo, al)).get(id_)
+
+    def compras(self, al: datetime) -> Compras:
+        al = _con_zona(al, "al")
+
+        def vigentes(tabla: Any) -> list[Fila]:
+            filas = () if self._compras is None else self._compras.filas(tabla)
+            return [
+                f
+                for f in filas
+                if f["recorded_at"] <= al and (f["removed_at"] is None or f["removed_at"] > al)
+            ]
+
+        compras = vigentes(tablas_compras.purchase)
+        ids = {f["evaluation_id"] for f in compras}
+        return armar_compras(
+            compras,
+            vigentes(tablas_compras.purchase_sale),
+            self._filas_por_id(ids, _Vista(self._repo, al)) if ids else {},
+            lambda m: self._momento(m, al),
+        )
 
     def tiendas(self, al: datetime) -> tuple[TiendaLeida, ...]:
         al = _con_zona(al, "al")

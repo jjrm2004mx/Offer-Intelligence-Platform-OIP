@@ -25,6 +25,7 @@ from oip.configurable.servicio import Configurador
 from oip.lectura.filtros import FiltroInvalido
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia.busqueda.alta import RepositorioAltas
+from oip.persistencia.compras import RepositorioCompras
 from oip.web.acceso import exigir_acceso, montar_rutas_de_acceso
 from oip.web.ajustes import AjustesWeb
 from oip.web.api import ErrorApi, detalle_de_filtro, router
@@ -194,6 +195,7 @@ def crear_app(
     configurador: Configurador | None = None,
     al_dia: Callable[[datetime], object] | None = None,
     altas: RepositorioAltas | None = None,
+    compras: RepositorioCompras | None = None,
 ) -> FastAPI:
     """Arma la aplicación. Las dependencias se guardan en ``app.state`` para las rutas.
 
@@ -203,7 +205,8 @@ def crear_app(
     sin él, esas búsquedas no salen. ``configurador`` es lo que usan las pantallas de Configuración
     (DEC-361) y ``al_dia`` revisa, antes de cada solicitud, si la base tiene otra versión activa
     (``ConfiguracionVigente``). ``altas`` guarda las búsquedas de clientes que se piden en la
-    pantalla Solicitudes (DEC-364); sin él, solo se ven."""
+    pantalla Solicitudes (DEC-364) y ``compras``, las compras y ventas (DEC-370); sin ellos, solo se
+    ven."""
     app = FastAPI(
         docs_url=None,
         redoc_url=None,
@@ -220,6 +223,7 @@ def crear_app(
     app.state.configurador = configurador
     app.state.al_dia = al_dia
     app.state.altas = altas
+    app.state.compras = compras
     app.add_middleware(_CabecerasDeSeguridad)
     app.add_exception_handler(ErrorHttp, _http)
     app.add_exception_handler(RequestValidationError, _validacion)

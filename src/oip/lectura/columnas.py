@@ -21,15 +21,18 @@ from oip.lectura import textos as _textos
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
 from oip.lectura.modelos import (
     CanalLeido,
+    CompraLeida,
     DetalleSolicitud,
     FilaArticulo,
     FilaRevision,
     OpcionLeida,
+    VentaLeida,
 )
 
 __all__ = [
     "COLUMNAS_ARTICULOS",
     "COLUMNAS_CARGAS",
+    "COLUMNAS_COMPRAS",
     "COLUMNAS_EVALUACIONES",
     "COLUMNAS_RECHAZOS",
     "COLUMNAS_REVISION",
@@ -377,4 +380,42 @@ COLUMNAS_SOLICITUDES_OPCIONES: tuple[Columna, ...] = (
     _hoja_opcion("viaje", "Viaje"),
     _hoja_opcion("entrega", "Entrega"),
     _hoja_opcion("observaciones", "Observaciones"),
+)
+
+
+# --- Compras y ventas (T85; DEC-370) ---------------------------------------------------------
+
+#: Una fila por venta; una compra sin ventas da una fila con las columnas de la venta vacías.
+FilaCompraCsv = tuple[CompraLeida, VentaLeida | None]
+
+
+def _de_compra(atributo: str) -> Callable[[FilaCompraCsv], Any]:
+    return lambda fila: getattr(fila[0], atributo)
+
+
+def _de_venta(atributo: str) -> Callable[[FilaCompraCsv], Any]:
+    return lambda fila: None if fila[1] is None else getattr(fila[1], atributo)
+
+
+def _comercio_de_compra(fila: FilaCompraCsv) -> Any:
+    return None if fila[0].oferta is None else fila[0].oferta.comercio
+
+
+COLUMNAS_COMPRAS: tuple[Columna, ...] = (
+    Columna("producto", "Artículo", extraer=_de_compra("producto")),
+    Columna("comercio", "Comercio", extraer=_comercio_de_compra),
+    Columna("comprada", "Comprada", extraer=_de_compra("comprada")),
+    Columna("piezas", "Piezas compradas", extraer=_de_compra("unidades")),
+    Columna("total", "Pagado en total", extraer=_de_compra("total")),
+    Columna("quedan", "Sin vender", extraer=_de_compra("quedan")),
+    Columna("vendida", "Vendida", extraer=_de_venta("vendida")),
+    Columna("canal", "Canal", extraer=_de_venta("canal")),
+    Columna("piezas_vendidas", "Piezas vendidas", extraer=_de_venta("unidades")),
+    Columna("precio", "Precio de cada una", extraer=_de_venta("precio")),
+    Columna("costo", "Lo que costaron", extraer=_de_venta("costo")),
+    Columna("gastos", "Gastos de vender", extraer=_de_venta("gastos")),
+    Columna("ganancia", "Ganancia real", extraer=_de_venta("ganancia")),
+    Columna("calculada", "Ganancia calculada", extraer=_de_venta("calculada")),
+    Columna("diferencia", "Diferencia", extraer=_de_venta("diferencia")),
+    Columna("dias", "Días en venderse", extraer=_de_venta("dias")),
 )

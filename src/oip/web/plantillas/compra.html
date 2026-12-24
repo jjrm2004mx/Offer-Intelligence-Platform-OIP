@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icono, insignia, prenda, valor %}
+{% from "_solicitud_campos.html" import estado %}
+{% from "_compra_campos.html" import barra as pinta_barra, calculado, quitar, signo %}
+{% block titulo %}{{ c.producto }} · {{ titulos["compras"] }}{% endblock %}
+{% macro atributos(nombre, ayuda=true) -%}
+id="c-{{ nombre }}" name="{{ nombre }}" aria-describedby="c-{{ nombre }}-estado{% if ayuda %} c-{{ nombre }}-ayuda{% endif %}"{% if errores[nombre] %} aria-invalid="true"{% endif %}
+{%- endmacro %}
+{% block contenido %}
+<a class="migas" href="/compras">{{ icono("izquierda", "icono-chico") }}{{ titulos["compras"] }}</a>
+<section class="tarjeta heroe">
+<div class="heroe-arriba">
+<div class="heroe-producto">
+{{ prenda(o.categoria if o else none, "prenda-grande") }}
+<div>
+<h1>{{ c.producto }}</h1>
+{% if o and o.titulo and o.titulo != c.producto %}<p class="subtitulo">{{ o.titulo }}</p>{% endif %}
+<p class="linea-datos">{% if o %}<span class="punto">{{ o.comercio.texto }}{% if o.sucursal %} {{ o.sucursal }}{% endif %}</span>{% endif %}<span class="punto">Comprada el {{ t(c.comprada) }}</span></p>
+</div>
+</div>
+<div class="acciones-detalle">
+{% if o %}<a class="boton boton-mini" href="/evaluaciones/{{ o.id }}">{{ icono("balanza", "icono-chico") }}Lo que calculó OIP</a>{% endif %}
+{% if puede_guardar and not c.ventas %}
+{% if o %}<a class="boton boton-mini" href="/compras/nueva?corrige={{ c.id }}">{{ icono("editar", "icono-chico") }}Corregir</a>{% endif %}
+{{ quitar("quitar-compra", "/compras/" ~ c.id ~ "/quitar", "¿Quitar esta compra? Deja de contar en tus totales.", "Quitar esta compra") }}
+{% endif %}
+</div>
+</div>
+<div class="insignias">{% if c.quedan %}<span class="{{ clase(estado_de_compra) }} ins-grande">Por vender: {{ estado_de_compra.texto }}</span>{% else %}{{ insignia(estado_de_compra, "ins-grande") }}{% endif %}</div>
+<dl class="heroe-cifras">
+<div><dt>Ganancia real</dt><dd><span class="cifra-valor cifra-principal">{{ signo(c.ganancia) }}</span>{% if not c.ventas %}<span class="cifra-nota">todavía sin ventas</span>{% endif %}</dd></div>
+<div><dt>Contra lo calculado</dt><dd><span class="cifra-valor">{{ signo(c.diferencia) }}</span></dd></div>
+<div><dt>Pagaste</dt><dd><span class="cifra-valor">{{ c.total.texto }}</span><span class="cifra-nota">{{ c.unidades }} pieza{{ "s" if c.unidades != 1 }}{% if c.unidades > 1 %}, {{ c.por_pieza.texto }} cada una{% endif %}</span></dd></div>
+<div><dt>Sin vender</dt><dd><span class="cifra-valor">{{ c.quedan }} pieza{{ "s" if c.quedan != 1 }}</span>{% if c.quedan %}<span class="cifra-nota">te costaron {{ c.invertido.texto }}</span>{% endif %}</dd></div>
+</dl>
+</section>
+
+{% if por_vender %}
+<section class="bloque" aria-labelledby="vender">
+<h2 id="vender">{{ "Corregir venta" if corrige else "Registrar venta" }}</h2>
+<form id="formulario-venta" class="ajustes-de-seccion nueva-busqueda" method="post" action="/compras/{{ c.id }}/venta" autocomplete="off" novalidate{% if puede_guardar %} hx-post="/compras/{{ c.id }}/venta/vista-previa" hx-trigger="change, input changed delay:500ms" hx-target="#cupo" hx-swap="innerHTML" hx-sync="this:replace"{% endif %}>
+<input type="hidden" name="ficha" value="{{ ficha }}">
+{% if corrige %}<input type="hidden" name="corrige" value="{{ corrige.id }}">{% endif %}
+<fieldset class="sin-marco"{% if not puede_guardar %} disabled{% endif %}>
+<div class="tarjeta grupo-ajustes">
+<div class="ajuste-nada"><p class="body-sm">Lo que OIP calculó:</p>{{ calculado(calculos) }}</div>
+<ul class="ajustes">
+<li class="ajuste ajuste-ancho">
+<div class="ajuste-texto"><span class="ajuste-nombre">Dónde la vendiste</span>
+{{ estado("canal", errores, {}) }}</div>
+<div class="casillas" role="radiogroup" aria-label="Dónde la vendiste" aria-describedby="c-canal-estado">
+{% for k in canales %}
+<label class="boton boton-filtro filtro-casilla"><input type="radio" name="canal" value="{{ k.codigo }}"{% if k.codigo == e.canal %} checked{% endif %}>{{ k.texto }}</label>
+{% endfor %}
+</div>
+</li>
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-unidades">Cuántas piezas</label>
+<span class="ajuste-ayuda" id="c-unidades-ayuda">{{ "Queda" if por_vender == 1 else "Quedan" }} {{ por_vender }} sin vender. Si las vendiste a distinto precio, registra una venta por cada precio.</span>
+{{ estado("unidades", errores, {}) }}</div>
+<span class="con-unidad"><input class="largo-5" type="text" inputmode="numeric" value="{{ e.unidades }}" maxlength="4" {{ atributos("unidades") }}></span>
+</li>
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-precio">En cuánto vendiste cada una</label>
+<span class="ajuste-ayuda" id="c-precio-ayuda">Lo que pagó el comprador por una pieza, en dólares.</span>
+{{ estado("precio", errores, {}) }}</div>
+<span class="con-unidad"><span class="unidad" aria-hidden="true">$</span><input class="largo-8" type="text" inputmode="decimal" value="{{ e.precio }}" maxlength="12" required {{ atributos("precio") }}></span>
+</li>
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-gastos">Cuánto gastaste en venderlas</label>
+<span class="ajuste-ayuda" id="c-gastos-ayuda">Comisión, envío y gasolina, por todas las piezas de esta venta. Si no gastaste nada, escribe 0.</span>
+{{ estado("gastos", errores, {}) }}</div>
+<span class="con-unidad"><span class="unidad" aria-hidden="true">$</span><input class="largo-8" type="text" inputmode="decimal" value="{{ e.gastos }}" maxlength="12" required {{ atributos("gastos") }}></span>
+</li>
+<li class="ajuste">
+<div class="ajuste-texto"><label class="ajuste-nombre" for="c-fecha">Cuándo</label>
+{{ estado("fecha", errores, {}) }}</div>
+<input type="date" value="{{ e.fecha }}" min="{{ c.comprada.isoformat() }}" max="{{ hoy }}" {{ atributos("fecha", false) }}>
+</li>
+</ul>
+</div>
+</fieldset>
+{% if puede_guardar %}
+<div class="guardar">
+<div class="impacto" id="cupo" aria-live="polite">{{ pinta_barra(barra) }}</div>
+<div class="guardar-acciones">
+{% if corrige %}<a class="boton" href="/compras/{{ c.id }}">Cancelar</a>{% endif %}
+<button class="boton boton-primario" type="submit">{{ icono("guardar", "icono-chico") }}Guardar venta</button>
+</div>
+</div>
+{% endif %}
+</form>
+</section>
+{% endif %}
+
+{% if c.ventas %}
+<section class="bloque" aria-labelledby="ventas">
+<h2 id="ventas">Ventas</h2>
+<div class="rejilla rejilla-2">
+{% for v in c.ventas | reverse %}
+<article class="tarjeta" aria-labelledby="venta-{{ v.id }}">
+<div class="bloque-titulo"><h3 id="venta-{{ v.id }}">{{ v.unidades }} pieza{{ "s" if v.unidades != 1 }} en {{ v.canal.texto }}</h3>
+{% if puede_guardar %}<div class="acciones-detalle"><a class="boton boton-mini" href="/compras/{{ c.id }}?corrige={{ v.id }}">{{ icono("editar", "icono-chico") }}Corregir</a>
+{{ quitar("quitar-" ~ v.id, "/compras/" ~ c.id ~ "/quitar-venta", "¿Quitar esta venta? Sus piezas vuelven a quedar por vender.", "Quitar esta venta", "venta", v.id) }}</div>{% endif %}</div>
+<p class="linea-datos"><span class="punto">{{ t(v.vendida) }}</span><span class="punto">{% if v.dias %}{{ v.dias }} día{{ "s" if v.dias != 1 }} después de comprarla{% else %}El mismo día{% endif %}</span></p>
+<table class="simple comparacion">
+<thead><tr><th scope="col">{% if v.unidades > 1 %}Por las {{ v.unidades }} piezas{% else %}Por la pieza{% endif %}</th><th scope="col" class="num">OIP calculó</th><th scope="col" class="num">Fue</th></tr></thead>
+<tbody>
+{% for r in v.renglones %}
+<tr{% if loop.last %} class="total"{% endif %}><th scope="row">{{ r.concepto }}</th><td class="num">{{ valor(r.calculado) }}</td><td class="num">{% if loop.last %}{{ signo(r.real) }}{% else %}{{ r.real.texto }}{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% if v.diferencia is none %}<p class="body-sm">OIP no calculó este canal: no hay contra qué comparar.</p>
+{% else %}<p class="body-sm">Diferencia: {{ signo(v.diferencia, "data-strong") }}{% if v.canal_distinto %}. OIP recomendaba {{ o.canal_elegido.texto }}{% endif %}.</p>{% endif %}
+</article>
+{% endfor %}
+</div>
+</section>
+{% endif %}
+{% endblock %}

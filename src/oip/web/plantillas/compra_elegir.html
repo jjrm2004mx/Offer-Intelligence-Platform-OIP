@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import buscador, hace, icono, prenda, vacio %}
+{% block titulo %}Registrar compra · {{ titulos["compras"] }}{% endblock %}
+{% block contenido %}
+<a class="migas" href="/compras">{{ icono("izquierda", "icono-chico") }}{{ titulos["compras"] }}</a>
+<div class="cabecera-pantalla">
+<div>
+<h1>¿Qué compraste?</h1>
+<p class="subtitulo">Elige la oferta. Solo salen las que OIP ya evaluó, porque con esa cuenta se compara tu ganancia.</p>
+</div>
+</div>
+<form class="filtros" method="get" action="/compras/nueva" hx-get="/compras/nueva" hx-target="#resultados" hx-select="#resultados" hx-swap="outerHTML" hx-trigger="submit, input changed delay:350ms from:find input[type=search]" hx-replace-url="true" hx-sync="this:replace" aria-label="Buscar la oferta">
+{{ buscador(q, "Marca, modelo, código o comercio") }}
+<button class="boton-primario sin-scripts" type="submit">Buscar</button>
+</form>
+<div id="resultados" class="nueva-busqueda" aria-live="polite">
+{% if ofertas %}
+<ul class="lista-plana por-elegir">
+{% for o in ofertas %}
+<li>
+{{ prenda(o.categoria) }}
+<div class="por-elegir-texto">
+<p class="data-strong">{{ o.producto }}</p>
+{% if o.titulo and o.titulo != o.producto %}<p class="body-sm">{{ o.titulo }}</p>{% endif %}
+<p class="linea-datos"><span class="punto">{{ o.comercio.texto }}{% if o.sucursal %} {{ o.sucursal }}{% endif %}</span><span class="punto">{{ hace(o.evaluada) }}</span></p>
+</div>
+<span class="num data-strong">{{ t(o.precio) }}</span>
+<a class="boton" href="/compras/nueva?de={{ o.id }}" aria-label="Compré este: {{ o.producto }}, {{ o.comercio.texto }}">Compré este</a>
+</li>
+{% endfor %}
+</ul>
+{% if cuantas > ofertas | length %}<p class="data-xs pie-de-lista">Se ven {{ ofertas | length }} de {{ t(cuantas) }}. Escribe algo más para encontrar la tuya.</p>{% endif %}
+{% else %}
+{{ vacio("buscar", "No hay ofertas con eso" if q else "Todavía no hay ofertas evaluadas", "Prueba con menos palabras o con el modelo." if q else "Aquí saldrán cuando OIP evalúe la primera.") }}
+{% endif %}
+</div>
+{% endblock %}

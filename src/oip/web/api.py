@@ -35,6 +35,7 @@ from oip.catalogos import (
 from oip.lectura.columnas import (
     COLUMNAS_ARTICULOS,
     COLUMNAS_CARGAS,
+    COLUMNAS_COMPRAS,
     COLUMNAS_EVALUACIONES,
     COLUMNAS_RECHAZOS,
     COLUMNAS_REVISION,
@@ -657,6 +658,24 @@ def solicitud_detalle(solicitud: Request, numero_texto: str) -> Response:
         nombre = f"solicitud-{detalle.numero}"
         return _csv(nombre, COLUMNAS_SOLICITUDES_OPCIONES, filas, al, maximo)
     return _json({"al": a_json(al), **_sin_datos_del_cliente(detalle)})
+
+
+# --- Compras y ventas (T85; DEC-370) ---------------------------------------------------------
+
+
+@router.get("/compras")
+def compras(solicitud: Request) -> Response:
+    """Las compras con sus ventas, comparadas con lo calculado; ``formato=csv`` da una fila por
+    venta (o una por compra sin ventas)."""
+    parametros = _Parametros(solicitud, frozenset({"al", "formato"}))
+    al = parametros.al(solicitud)
+    formato = parametros.formato()
+    dato = _consultas(solicitud).compras(al)
+    if formato == "csv":
+        maximo = solicitud.app.state.ajustes.csv_max_filas
+        filas = [(c, v) for c in dato.compras for v in (c.ventas or (None,))]
+        return _csv("compras", COLUMNAS_COMPRAS, filas, al, maximo)
+    return _json({"al": a_json(al), **a_json(dato)})
 
 
 @router.get("/configuraciones/{id_texto}")

@@ -5,5 +5,5 @@
 {% if ultimo_dato %}<span class="al-dia">{{ icono("reloj", "icono-chico") }}Último dato {{ hace(ultimo_dato) }}</span>{% endif %}
 {% if actualizar %}{{ accion(actualizar, "actualizar", "Actualizar") }}{% endif %}
 {% if exportar %}{{ exportar_csv(exportar) }}{% endif %}
-{% if nueva %}<a class="boton boton-primario" href="{{ nueva }}">{{ icono("mas", "icono-chico") }}Nueva búsqueda</a>{% endif %}
+{% if nueva %}<a class="boton boton-primario" href="{{ nueva }}">{{ icono("mas", "icono-chico") }}{{ nueva_texto or "Nueva búsqueda" }}</a>{% endif %}
 </div>

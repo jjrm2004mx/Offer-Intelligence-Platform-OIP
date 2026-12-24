@@ -51,6 +51,7 @@
 <div class="acciones-detalle">
 {% if enlace %}<a class="boton boton-primario" href="{{ enlace }}" rel="noopener noreferrer" target="_blank">Ver en el comercio ↗</a>{% endif %}
 {% if enlace_amazon %}<a class="boton" href="{{ enlace_amazon }}" rel="noopener noreferrer" target="_blank">Ver en Amazon ↗</a>{% endif %}
+<a class="boton" href="/compras/nueva?de={{ d.id }}">{{ icono("carrito", "icono-chico") }}Ya lo compré</a>
 {% if d.id_producto %}<a class="boton" href="/articulos/{{ d.id_producto }}">{{ icono("grafica", "icono-chico") }}Historial de precio</a>{% endif %}
 </div>
 </div>

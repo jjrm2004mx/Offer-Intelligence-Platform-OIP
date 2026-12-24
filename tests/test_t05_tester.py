@@ -40,6 +40,7 @@ from oip.persistencia import tablas
 from oip.persistencia.adquisicion import tablas as tablas_adquisicion
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.busqueda import tablas as tablas_busqueda
+from oip.persistencia.compras import tablas as tablas_compras
 from oip.persistencia.configurable import tablas as tablas_config
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -631,6 +632,7 @@ def _limpiar(motor) -> None:
             *tablas_adquisicion.metadata.tables,
             *tablas_busqueda.metadata.tables,
             *tablas_config.metadata.tables,
+            *tablas_compras.metadata.tables,
             "alembic_version",
         ]
     )
