@@ -447,13 +447,14 @@ def test_resultados_con_api_no_cuentan_en_la_tasa_ni_en_el_tope(ing):
     assert {f["access_mode"] for f in ing.bitacora()} == {"api"}
 
 
-def test_presupuesto_agotado_falla_sin_reintento_y_vuelve_otro_dia(ing):
-    assert "PRESUPUESTO_AGOTADO" in CODIGOS_SIN_CONSULTA
+@pytest.mark.parametrize("codigo", ["PRESUPUESTO_AGOTADO", "RESERVADO_CLIENTES"])
+def test_presupuesto_agotado_falla_sin_reintento_y_vuelve_otro_dia(ing, codigo):
+    assert codigo in CODIGOS_SIN_CONSULTA
     ing.descubrir()
     ing.servicio.tick(T)
     assert ing.latir().status_code == 200
     id_ = ing.post("/v1/trabajos/tomar", {"retailer": HD}).json()["crawlJobId"]
-    r = ing.entregar(id_, "ERROR", accessMode="api", errorCode="PRESUPUESTO_AGOTADO")
+    r = ing.entregar(id_, "ERROR", accessMode="api", errorCode=codigo)
     assert r.status_code == 200
     assert ing.adq.leer_trabajo(id_).estado is EstadoTrabajo.FALLIDO
     ing.servicio.tick(T + MIN)

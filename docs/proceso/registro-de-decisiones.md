@@ -724,6 +724,14 @@ Origen: Jesús pidió poder hacerlo desde la pantalla; hasta hoy pedía `oip adq
 |---|---|---|---|---|
 | DEC-375 | **Un comercio en pausa por bloqueo se reanuda en el tablero**, en **Comercios en pausa** (`/pausas`), a la que llevan Inicio, Configuración › Comercios y el aviso 🛑. (1) Hace lo mismo que el comando, que sigue sirviendo: anota quién y cuándo. La única condición sigue siendo que haya una pausa vigente; también se puede adelantar una que termina sola. (2) **Antes de reanudar dice** desde cuándo está en pausa, cuántas consultas se bloquearon y qué pausa vendría si vuelve a bloquear (RN-010 §4.3). (3) El botón reanuda **esa** pausa: uno viejo no quita otra que empezó después. (4) **No enciende** un comercio apagado, no quita el tope del día ni cambia la escalera de pausas, y no consulta nada desde el tablero. (5) Pide la sesión de Jesús; un token solo lee. **Ningún agente reanuda un comercio.** (6) El rol `oip_config` solo puede anotar la autorización (MIG-0017). El `ALTO` del descubrimiento es otra cosa y se sigue quitando en la PC (CTR-35) | VIGENTE (Claude por encargo de Jesús, 2026-12-24; en firme con su G4) | Lo de todos los días no debe pedir una terminal, y reanudar sin ver qué pasó arriesga la conexión de la casa | `persistencia/adquisicion/reanudar.py`, `web/vistas/pausas.py`, MIG-0017; `design.md` §21 de la parte C; T90; runbook §1.28 |
 
+## 9.52 Proteger las consultas de clientes (2026-12-24)
+
+Origen: el 23-dic, 10 muestras de SerpApi agotaron el tope diario de 12 del Worker y una búsqueda de cliente quedó sin consultar. Jesús pidió corregirlo el 2026-12-24. Los detalles los tomó Claude y quedan en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-376 | **Las consultas diarias reservadas a clientes solo las gasta una búsqueda de cliente, también en el Worker.** (1) `parametros.toml` `[serpapi] clientes = 4`, igual a `client_reserve`. El seguimiento, el descubrimiento y las muestras (`oip-worker serpapi muestras`) caben en lo demás: 8 de 12. Lo que los clientes ya gastaron sale primero de su reserva. (2) Las muestras ya no pasan el tope del día: las que no caben no se bajan y el comando dice cómo pedirlas otro día. Lo que gastan se le quita ese día al seguimiento. (3) Cuando al Worker solo le queda la reserva, entrega `RESERVADO_CLIENTES` y no `PRESUPUESTO_AGOTADO`, para que OIP siga aceptando búsquedas de clientes. (4) Los topes no suben: 12 al día y 250 al mes. **La reserva es por día, no por mes:** si se acaban las 250, tampoco hay para clientes. **Precisa DEC-369** | VIGENTE (Claude por encargo de Jesús, 2026-12-24; en firme con su G4) | La reserva solo existía en el Core, que no ve lo que el Worker gasta por su cuenta | `oip-worker` `consulta/serpapi.py`; `adquisicion/tipos.py`; CTR-24; `design.md` §14 de la parte D; T91 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

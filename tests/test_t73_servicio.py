@@ -525,6 +525,15 @@ def test_un_request_fallido_deja_el_comercio_sin_resultado_por_error(e):
     assert EstadoComercio.ERROR_CONSULTA.texto == "sin resultado (error de consulta)"
 
 
+def test_reservado_a_clientes_no_cierra_las_busquedas_del_dia(e):
+    # El seguimiento se quedó sin cupo, pero las de clientes siguen ahí (DEC-376).
+    e.solicitud()
+    e.servicio.tick(T)
+    trabajos = {t.comercio: t for t in e.repo.trabajos(1)}
+    e.entregar(trabajos[TP], outcome="ERROR", error="RESERVADO_CLIENTES", ahora=T + MIN)
+    assert e.adq.sin_presupuesto(T, T + 2 * MIN) == frozenset()
+
+
 def test_sin_presupuesto_en_el_worker_sale_tope_diario_y_no_error(e):
     e.solicitud()
     e.servicio.tick(T)
