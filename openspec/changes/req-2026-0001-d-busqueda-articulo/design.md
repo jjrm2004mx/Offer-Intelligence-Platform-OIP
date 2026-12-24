@@ -198,6 +198,8 @@ client_search:                      # PAR-18 [RN-011 v2]
 3. `DetalleSolicitud.por_elegir` junta una por producto y `POST /solicitudes/{n}/elegir` guarda la solicitud del modelo exacto con CTR-37.
 4. La búsqueda nueva usa lo ya consultado (menos de 1 h, en línea y en cada tienda del pedido). `ya_consultado` deja 5 minutos de margen para que siga vigente cuando `oip-ingesta` la planee.
 
+5. Cada artículo de "¿Cuál es?" dice si hay existencia, con la regla de RN-011 v2 §4.1, y lo disponible va primero (82.4). Home Depot a veces no da existencia de un artículo: se puede elegir, pero no se recomienda.
+
 **Límite:** un comercio cuyo buscador no da modelo ni código de barras no permite elegir. Las candidatas quedan como publicaciones, igual que en T75, y el seguimiento diario las puede consultar.
 
 ### 14. Cuando el Worker ya no tiene consultas (T84; DEC-369)

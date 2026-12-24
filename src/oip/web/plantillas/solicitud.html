@@ -75,13 +75,14 @@
 {% if d.por_elegir %}
 <section class="tarjeta bloque" aria-labelledby="por-elegir">
 <h2 id="por-elegir">¿Cuál es?</h2>
-<p class="body-sm">Esto es lo que encontramos con lo que escribiste. Di cuál quiere tu cliente y OIP revisa dónde conviene comprar ese modelo exacto.</p>
+<p class="body-sm">Esto es lo que encontramos con lo que escribiste. Di cuál quiere tu cliente y OIP revisa dónde conviene comprar ese modelo exacto.{% if d.por_elegir | rejectattr("existencia.codigo", "equalto", "in_stock") | list %} Si la existencia no está confirmada, OIP no lo puede recomendar: revísalo antes en el comercio.{% endif %}</p>
 <ul class="lista-plana por-elegir">
 {% for o in d.por_elegir %}
 <li>
 <div class="por-elegir-texto">
 <p class="data-strong">{{ o.titulo or o.modelo or o.gtin }}</p>
 <p class="linea-datos">{% if o.marca %}<span class="punto">{{ o.marca }}</span>{% endif %}<span class="punto">{% if o.modelo %}Modelo {{ o.modelo }}{% else %}Código {{ o.gtin }}{% endif %}</span><span class="punto">{{ o.cadena.texto }}</span></p>
+<p>{{ insignia(o.existencia) }}</p>
 {{ enlaces(o) }}
 </div>
 <span class="num data-strong">{{ o.precio.texto }}</span>
