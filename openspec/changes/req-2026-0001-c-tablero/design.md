@@ -394,6 +394,21 @@ Sección nueva **Comercios** del catálogo (CMP-88), en el tema "Qué se busca".
 
 El planificador lee la configuración activa en cada vuelta (§17): apagado, no crea ni entrega trabajos de ese comercio; lo ya descubierto se queda.
 
+### 19. Compras y ventas (T85; DEC-370)
+
+| ID | Pieza | Qué hace |
+|---|---|---|
+| CMP-101 | `oip/registros/compras.py` | Puro: revisa lo escrito, reparte lo pagado entre las piezas y compara lo real con lo calculado. Las partes son diferencias de acumulados redondeados: al vender todo suman lo pagado |
+| CMP-102 | `oip/persistencia/compras/` | `RepositorioCompras` (CTR-38) en memoria y PostgreSQL |
+| CMP-103 | `oip/persistencia/lectura/_compras.py` | `compras(al) -> Compras` y `oferta(id, al)` en el puerto de lectura, para los dos adaptadores |
+| CMP-104 | `oip/web/vistas/compras.py` y plantillas | `/compras`, `/compras/nueva`, `/compras/{id}` y sus vistas previas; "Ya lo compré" en el Detalle; bloque en Inicio; `GET /api/v1/compras` en JSON y CSV |
+
+- **CTR-38:** `comprar`, `vender`, `quitar_compra` y `quitar_venta`, cada uno en una transacción y con un candado por compra: dos ventas a la vez no pasan de lo comprado (`NoAlcanzan`). El `id` lo pone el formulario: enviarlo dos veces guarda una vez, y dos ventas iguales el mismo día son dos. `corrige` quita y guarda juntos.
+- **TAB-33 `purchase`:** `evaluation_id`, `units`, `total_paid`, `purchased_on`. **TAB-34 `purchase_sale`:** `purchase_id`, `channel`, `units`, `unit_price`, `selling_costs`, `sold_on`. Las dos llevan `recorded_at/by` y `removed_at/by`.
+- **TAB-09:** cada venta crea su `load_run` (archivo `tablero`) y su `opportunity_outcome` con el `id` de la venta y el costo de compra por pieza. El motor no cambia.
+- **MIG-0016 `0016_compras`:** crea las tablas; `oip_config` lee y agrega en ellas, solo cambia `removed_at` y `removed_by`, y en TAB-09 agrega y quita sin poder leer más que el `id`; `oip_lector` las lee. Bajarla borra las compras y deja los resultados reales.
+- **Límites:** solo se registra lo que OIP evaluó. Una evaluación rechazada no tiene cuenta con qué comparar, así que no ofrece el botón.
+
 ## Risks / Trade-offs
 
 - **R-C1:** el REQ v2.10 nombra a Metabase (§3.3 punto 5, §6, §8, §10). DEC-336 lo resuelve sin nueva versión; el REQ se actualiza después, solo si hace falta. El acceso del REQ §10 ("usuario de Metabase") se lee como "usuario del tablero".

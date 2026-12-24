@@ -619,6 +619,7 @@ Los nombres son **propuesta**; los fija el `design.md` de cada parte del REQ.
 | `evaluation`, `evaluation_channel` | Registro de cada evaluación: valores por canal, estado del canal, calidad del precio, marcas, motivos, motivo principal, `nivel_calculado`, canal elegido, resultado y versiones de RN y configuración (REQ-2026-0001 §7) |
 | `opportunity` | Oportunidad vigente de un producto, con su estado (nueva / alertada / descartada / comprada / vendida) |
 | `opportunity_outcome` | Resultado real (precio de compra y de venta, canal, días para vender): **calibra el motor** |
+| `purchase`, `purchase_sale` | Compras y ventas registradas en el tablero (DEC-370); cada venta tiene también su `opportunity_outcome` |
 | `store_visit` | Resultado de cada visita o llamada a tienda |
 | `private_listing` | Publicación de particular capturada por Jesús, **sin datos personales del vendedor** |
 | `local_comparable`, `local_estimate`, `local_demand` | Comparables y estimados de venta local, y demanda local por categoría |
