@@ -48,6 +48,7 @@ HORA = dt.timedelta(hours=1)
 T = dt.datetime(2026, 12, 16, 10, 0, tzinfo=TIJUANA)
 HD = "homedepot"
 EQUIPO = "PC-JESUS"
+URL = "https://oip.ejemplo.test"
 HOY = dt.date(2026, 12, 1)
 
 
@@ -410,7 +411,7 @@ def _avisos(adquisicion, guion, desarrollo=False):
         emisor,
         ReConsultaSinParteA(),
         "America/Tijuana",
-        url_tablero="https://oip.ejemplo.test",
+        url_tablero=URL,
         desarrollo=desarrollo,
         desde=T - HORA,
         operativos=adquisicion,
@@ -431,7 +432,8 @@ def test_oip_avisos_manda_los_avisos_pendientes_y_los_marca(sin_red):
     assert [html for html, _ in emisor.enviados] == [
         "🛑 <b>Comercio en pausa</b> · Home Depot\n"
         "3 de 10 consultas bloqueadas en la última hora\n"
-        "Sigue en pausa hasta que la autorices: <code>oip adquisicion autorizar homedepot</code>",
+        "No se consulta hasta que lo reanudes.\n"
+        '<a href="https://oip.ejemplo.test/pausas">Ver la pausa en OIP</a>',
         "🛑 <b>Worker caído</b>\nSin latido en 30 min y hay trabajos esperando.\n"
         "No se consulta ningún comercio hasta que vuelva.",
     ]
@@ -485,14 +487,14 @@ def test_el_aviso_de_pausa_con_fin_dice_cuando_se_reanuda_y_el_modo_desarrollo_s
 
 
 def test_el_mensaje_operativo_no_lleva_ip_equipo_ni_html_sin_escapar():
-    html = mensaje_operativo(AvisoOperativo("PAUSA", "<b>x</b>", 1, 10))
+    html = mensaje_operativo(AvisoOperativo("PAUSA", "<b>x</b>", 1, 10), url_tablero=URL)
     assert "&lt;b&gt;x&lt;/b&gt;" in html
     for clase in ("WORKER_CAIDO", "IDENTIDAD"):
-        assert EQUIPO not in mensaje_operativo(AvisoOperativo(clase))
+        assert EQUIPO not in mensaje_operativo(AvisoOperativo(clase), url_tablero=URL)
     with pytest.raises(ValueError):
-        mensaje_operativo(AvisoOperativo("OTRA"))
+        mensaje_operativo(AvisoOperativo("OTRA"), url_tablero=URL)
     with pytest.raises(ValueError):
-        mensaje_operativo(AvisoOperativo("PAUSA"))
+        mensaje_operativo(AvisoOperativo("PAUSA"), url_tablero=URL)
 
 
 def test_sin_fuente_de_avisos_operativos_oip_avisos_sigue_como_antes():

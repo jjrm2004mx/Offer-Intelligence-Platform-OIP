@@ -95,14 +95,12 @@ def _pendientes(consultas: Any, hoy: Hoy, al: datetime) -> list[Pendiente]:
         )
     for pausa in hoy.pausas:
         cuando = (
-            f"Se reanuda el {pausa.hasta.texto}."
+            f"Se reanuda el {pausa.hasta.texto}. Puedes adelantarlo."
             if pausa.hasta is not None
-            else "Sigue en pausa hasta que la autorices."
+            else "No se consulta hasta que lo reanudes."
         )
         lista.append(
-            Pendiente(
-                "espera", "aviso", f"{pausa.comercio.texto} está en pausa", cuando, "/descubiertos"
-            )
+            Pendiente("espera", "aviso", f"{pausa.comercio.texto} está en pausa", cuando, "/pausas")
         )
     if not hoy.worker_activo:
         visto = hoy.worker_visto

@@ -1089,7 +1089,7 @@ class Servicio:
                 self._operativos.marcar_aviso(pendiente.id, pendiente.id)
                 continue
             cuerpo = mensaje_operativo(
-                self._texto_operativo(pendiente), desarrollo=self._desarrollo
+                self._texto_operativo(pendiente), url_tablero=self._url, desarrollo=self._desarrollo
             )
             aviso = Aviso(pendiente.id, ClaseAviso.OPERATIVO, ahora, cuerpo=cuerpo)
             self._avisos.guardar_aviso(aviso)

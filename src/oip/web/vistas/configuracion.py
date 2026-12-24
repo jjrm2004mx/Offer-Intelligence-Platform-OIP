@@ -722,6 +722,10 @@ def _pintar(
         grupos=hoja.grupos(),
         meses=MESES,
         puede_guardar=_config(solicitud).puede_guardar,
+        # Encender un comercio no quita su pausa (DEC-375): se dice donde está el interruptor.
+        pausas=solicitud.app.state.consultas.hoy(_ahora(solicitud)).pausas
+        if hoja.seccion.slug == "comercios"
+        else (),
         max_nota=MAX_NOTA,
         **{**base, **contexto},
     )

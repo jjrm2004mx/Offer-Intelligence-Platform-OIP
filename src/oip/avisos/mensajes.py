@@ -386,7 +386,7 @@ MOTIVOS_ALTO = {
 }
 
 
-def mensaje_operativo(aviso: AvisoOperativo, *, desarrollo: bool = False) -> str:
+def mensaje_operativo(aviso: AvisoOperativo, *, url_tablero: str, desarrollo: bool = False) -> str:
     """El 🛑 de un problema operativo de la parte A (guía §10.1): un comercio en pausa por
     bloqueo, el Worker caído, un latido con una identidad no autorizada o el descubrimiento
     detenido por un ``ALTO`` de la fuente externa (DEC-355; T77). No cuenta en la
@@ -399,12 +399,10 @@ def mensaje_operativo(aviso: AvisoOperativo, *, desarrollo: bool = False) -> str
             f"{aviso.bloqueadas} de {aviso.total} consultas bloqueadas en la última hora",
         ]
         if aviso.hasta is None:
-            lineas.append(
-                "Sigue en pausa hasta que la autorices: "
-                f"<code>oip adquisicion autorizar {escape(aviso.comercio)}</code>"
-            )
+            lineas.append("No se consulta hasta que lo reanudes.")
         else:
             lineas.append(f"Se reanuda el {escape(aviso.hasta)}")
+        lineas.append(_enlace(f"{_url_base(url_tablero)}/pausas", "Ver la pausa en OIP"))
     elif aviso.clase == "WORKER_CAIDO":
         minutos = "" if aviso.silencio_min is None else f" en {aviso.silencio_min} min"
         lineas = [

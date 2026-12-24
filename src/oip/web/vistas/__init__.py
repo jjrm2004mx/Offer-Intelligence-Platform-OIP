@@ -1,4 +1,5 @@
-"""Pantallas del tablero (CMP-38; design.md §10): Inicio (DEC-360), Oportunidades, Detalle "cómo
+"""Pantallas del tablero (CMP-38; design.md §10): Inicio (DEC-360), Comercios en pausa
+(DEC-375), Oportunidades, Detalle "cómo
 se evaluó", Artículos, Viajes y Tiendas (T60), Descubiertos (T77), Solicitudes (T74), Compras y
 ventas (T85), Revisión manual, Cargas y Configuración (DEC-361).
 
@@ -20,17 +21,27 @@ from oip.web.vistas import (
     detalle,
     inicio,
     oportunidades,
+    pausas,
     revision,
     solicitudes,
     viajes,
 )
-from oip.web.vistas._comun import _ENTORNO, avance, clase_de, icono_de, texto_de, tiempo_de
+from oip.web.vistas._comun import (
+    _ENTORNO,
+    avance,
+    clase_de,
+    en_horas_y_minutos,
+    icono_de,
+    texto_de,
+    tiempo_de,
+)
 
 __all__ = ["router"]
 
 router = APIRouter()
 for modulo in (
     inicio,
+    pausas,
     oportunidades,
     detalle,
     articulos,
@@ -58,6 +69,7 @@ _ENTORNO.globals.update(
     icono_de=icono_de,
     avance=avance,
     tiempo=tiempo_de,
+    minutos=en_horas_y_minutos,
     ausente=textos.AUSENTE,
     hoja_de_estilos=HOJA_DE_ESTILOS,
 )

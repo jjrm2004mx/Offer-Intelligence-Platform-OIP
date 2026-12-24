@@ -527,6 +527,7 @@ def _web(
 ) -> int:
     from oip.configurable.servicio import Configurador
     from oip.configurable.vigente import ConfiguracionVigente
+    from oip.persistencia.adquisicion.reanudar import RepositorioReanudarPostgres
     from oip.persistencia.busqueda.alta import RepositorioAltasPostgres
     from oip.persistencia.compras import RepositorioComprasPostgres
     from oip.persistencia.configurable import (
@@ -562,7 +563,8 @@ def _web(
     try:
         motor = crear_motor_lectura(entorno, archivo_secreto=secretos / "oip_lector_password")
         # Sin la conexión de oip_config el tablero funciona igual, pero solo se lee: ni
-        # Configuración ni las búsquedas de clientes ni las compras se pueden guardar.
+        # Configuración ni las búsquedas de clientes ni las compras se pueden guardar, ni se puede
+        # reanudar un comercio.
         escritor = (
             crear_motor_config(entorno, archivo_secreto=secretos / "oip_config_password")
             if (entorno.get(VARIABLE_URL_CONFIG) or "").strip()
@@ -589,6 +591,7 @@ def _web(
                 al_dia=vigente.al_dia,
                 altas=RepositorioAltasPostgres(escritor),
                 compras=RepositorioComprasPostgres(escritor),
+                reanudar=RepositorioReanudarPostgres(escritor),
             ),
             ajustes.host,
             ajustes.puerto,

@@ -36,6 +36,7 @@ __all__ = [
     "Pausa",
     "autorizar",
     "contar_bloqueo",
+    "duracion_si_repite",
     "en_pausa",
     "revisar_bloqueo",
 ]
@@ -146,6 +147,21 @@ def en_pausa(pausas: Iterable[Pausa], ahora: datetime) -> bool:
     return any(p.vigente(ahora) for p in pausas)
 
 
+def _duracion(escalon: int, fase: int, cfg: Adquisicion) -> timedelta | None:
+    """Lo que dura la pausa de ese escalón; ``None`` si queda hasta autorizar."""
+    if fase == 1 and escalon == 1 and cfg.block.phase1_first_step_until_authorized:
+        return None
+    pasos = cfg.block.steps_hours
+    return timedelta(hours=pasos[escalon - 1]) if escalon <= len(pasos) else None
+
+
+def duracion_si_repite(pausa: Pausa, fase: int, cfg: Adquisicion) -> timedelta | None:
+    """Lo que duraría la pausa siguiente si el comercio vuelve a bloquear dentro de
+    ``block.escalation_days`` desde que se reanude ``pausa``; ``None`` si quedaría hasta
+    autorizar."""
+    return _duracion(pausa.escalon + 1, fase, cfg)
+
+
 def revisar_bloqueo(
     consultas_ultima_hora: Iterable[Consulta],
     pausas_previas: Sequence[Pausa],
@@ -177,15 +193,9 @@ def revisar_bloqueo(
             days=cfg.block.escalation_days
         ):
             escalon = ultima.escalon + 1
-    pasos = cfg.block.steps_hours
-    escalon = min(escalon, len(pasos) + 1)
-    hasta: datetime | None
-    if fase == 1 and escalon == 1 and cfg.block.phase1_first_step_until_authorized:
-        hasta = None
-    elif escalon <= len(pasos):
-        hasta = ahora + timedelta(hours=pasos[escalon - 1])
-    else:
-        hasta = None
+    escalon = min(escalon, len(cfg.block.steps_hours) + 1)
+    dura = _duracion(escalon, fase, cfg)
+    hasta = None if dura is None else ahora + dura
     return DecisionPausa(True, MotivoPausa.PAUSA, bloqueadas, total, escalon, hasta)
 
 
