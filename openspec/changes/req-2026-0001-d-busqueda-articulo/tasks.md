@@ -123,6 +123,18 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - [x] 84.2 El resto del día, avisar en Nueva búsqueda y en Inicio, y no pedirle más búsquedas de clientes
 - [ ] 84.3 Instalar en Rocky (sin migración)
 
+## 91. T91 — Que nada más gaste las consultas de clientes (DEC-376)
+
+- **Objetivo:** que las muestras de SerpApi y el seguimiento no dejen sin consultas a un cliente. **Repos:** `oip-worker` y el Core.
+- **Capacidad:** `opciones-por-articulo`. **Escenarios:** ninguno nuevo del REQ.
+- **Construye (design.md §14, punto 4):** `[serpapi] clientes` en el Worker y el código `RESERVADO_CLIENTES` de CTR-24. Los topes de 12 al día y 250 al mes no cambian.
+- **Pruebas que escribe:** en el Worker, `tests/test_t69_serpapi.py`, `test_t75_busqueda.py` y `test_t81_comercios.py`; en el Core, `tests/test_t73_servicio.py` y `test_t77_descubiertos.py`.
+- **Depende de:** T81, T84.
+
+- [x] 91.1 Reserva en el contador del Worker, también para `serpapi muestras`
+- [x] 91.2 `RESERVADO_CLIENTES` en el Core, sin cerrar las búsquedas del día
+- [ ] 91.3 Instalar: primero `oip-ingesta` en Rocky (sin migración) y después el Worker en la PC
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

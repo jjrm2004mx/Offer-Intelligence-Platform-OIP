@@ -208,6 +208,8 @@ El Worker lleva su propia cuenta de SerpApi, que incluye lo que OIP no pidió (l
 2. Al armar, un comercio cuyos trabajos salieron todos así queda `TOPE_DIARIO`, no `ERROR_CONSULTA`.
 3. Con uno en el día de PAR-01, `planear` ya no le pide búsquedas a ese comercio ni a los que usan el mismo servicio (`sin_cupo_externo`), salvo que los datos de hace menos de 1 h alcancen. `Hoy` lo dice con `ConsultasDeHoy.agotadas`.
 
+4. El Worker guarda la misma reserva que `client_reserve` (`[serpapi] clientes`; T91, DEC-376). Cuando solo queda ella, lo que no es de un cliente sale `RESERVADO_CLIENTES`: tampoco es consulta ni se reintenta, pero no cierra las búsquedas del día (punto 3).
+
 **Límites:** el primer `PRESUPUESTO_AGOTADO` del día no se puede prever, porque el latido de CTR-24 no trae la cuenta del Worker. El código es el mismo para el tope del mes: ahí el aviso "Mañana se renuevan" no se cumple y se repite cada día. Subir el tope del Worker a medio día no se nota hasta el siguiente.
 
 ## Risks / Trade-offs

@@ -92,6 +92,9 @@ CODIGOS_SIN_CONSULTA = frozenset(
         # DEC-355 (T77): el Worker llegó al presupuesto del día o del mes de SerpApi y no llamó.
         # No se reintenta: el planificador vuelve a crear el TRACK otro día (design.md §13.3).
         "PRESUPUESTO_AGOTADO",
+        # DEC-376 (T91): al Worker solo le quedan las consultas del día reservadas a clientes. No
+        # es ``PRESUPUESTO_AGOTADO``: una búsqueda de cliente todavía se puede hacer hoy.
+        "RESERVADO_CLIENTES",
     }
 )
 
