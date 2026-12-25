@@ -98,6 +98,7 @@ El Worker, no la fuente, lleva el estado: `nao` por categoría (no se reinicia c
 - Un documento para una URL que la página **no dio** en esta corrida, o fuera de horario, se rechaza entero (`FUERA_DE_CORRIDA`) y no avanza el estado.
 - Después de la última página que abre el comercio (`nao_max`, 720 en Home Depot) → `nao` = 0 y la categoría sigue desde el principio.
 - `VACIA` → `nao` = 0 y la categoría queda terminada por hoy.
+- `OMITIDA` → la página deja la lista en esta hora y las demás de su categoría siguen. Cuenta en `paginas_por_categoria`, `max_paginas_corrida` y `max_paginas_dia_total` (se abrió), pero **no** en `max_paginas_dia` (no se leyó). No avanza `nao`: vuelve en la siguiente corrida, salvo que en la misma hora se lea bien una página posterior de la categoría; entonces la categoría sigue adelante y la omitida vuelve en la siguiente vuelta.
 - **`ALTO`** con `motivo` en `CAPTCHA`, `ACCESO_NEGADO`, `PAGINA_EN_BLANCO`, `ERROR_DE_PAGINA`, `TIENDA_DISTINTA` u `OTRO`: el Worker **detiene todo el descubrimiento** de ese comercio (no solo la categoría) hasta que Jesús corra `oip-worker descubrimiento reanudar --por <nombre>`; lo entrega al Core para la bitácora y el aviso 🛑. La fuente `navegador` manda como `OMITIDA` la primera página de una corrida con el error genérico del comercio ("Oops!! Something went wrong") y como `ALTO` con `ERROR_DE_PAGINA` la segunda.
 
 ## 4. `descubrimiento.toml`
