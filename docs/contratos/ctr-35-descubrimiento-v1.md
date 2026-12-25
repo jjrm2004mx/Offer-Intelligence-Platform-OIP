@@ -97,7 +97,7 @@ El Worker, no la fuente, lleva el estado: `nao` por categoría (no se reinicia c
 - Solo da URLs que **robots.txt** permite al agente `*` (el Worker lee robots.txt del comercio una vez al día con `consulta/robots.py`; sin copia de los últimos 7 días, no da URLs).
 - Un documento para una URL que la página **no dio** en esta corrida, o fuera de horario, se rechaza entero (`FUERA_DE_CORRIDA`) y no avanza el estado.
 - `VACIA` → `nao` = 0 y la categoría queda terminada por hoy.
-- **`ALTO`** con `motivo` en `CAPTCHA`, `ACCESO_NEGADO`, `PAGINA_EN_BLANCO`, `ERROR_DE_PAGINA`, `TIENDA_DISTINTA` u `OTRO`: el Worker **detiene todo el descubrimiento** de ese comercio (no solo la categoría) hasta que Jesús corra `oip-worker descubrimiento reanudar --por <nombre>`; lo entrega al Core para la bitácora y el aviso 🛑.
+- **`ALTO`** con `motivo` en `CAPTCHA`, `ACCESO_NEGADO`, `PAGINA_EN_BLANCO`, `ERROR_DE_PAGINA`, `TIENDA_DISTINTA` u `OTRO`: el Worker **detiene todo el descubrimiento** de ese comercio (no solo la categoría) hasta que Jesús corra `oip-worker descubrimiento reanudar --por <nombre>`; lo entrega al Core para la bitácora y el aviso 🛑. La fuente `navegador` manda como `OMITIDA` la primera página de una corrida con el error genérico del comercio ("Oops!! Something went wrong") y como `ALTO` con `ERROR_DE_PAGINA` la segunda.
 
 ## 4. `descubrimiento.toml`
 
