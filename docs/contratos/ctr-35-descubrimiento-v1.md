@@ -45,7 +45,7 @@ Una página de ofertas = un documento. UTF-8, sin BOM.
 | `pagina.categoria` | texto | Sí | Clave de una categoría de `descubrimiento.toml`; con `fuente: "api"`, la `category` de OIP |
 | `pagina.url` | texto | Sí | La URL que la página local dio para esta corrida, **idéntica** (con `Nao` si aplica). `https` y un dominio del comercio |
 | `pagina.nao` | entero ≥ 0 | Sí | El desplazamiento que dio la página local (0 si la categoría no tiene paginado) |
-| `pagina.tienda` | texto | Sí | La tienda que mostraba la página. Debe ser la de `descubrimiento.toml` (Otay Mesa = `1034`); si es otra, `estado` = `ALTO` con `motivo` = `TIENDA_DISTINTA` |
+| `pagina.tienda` | texto | Sí | La tienda que mostraba la página o, si no nombraba ninguna, la que mostró otra página de la misma corrida (la fuente no cambia de tienda; si ninguna la mostró, la página es `OMITIDA`). Debe ser la de `descubrimiento.toml` (Otay Mesa = `1034`); si es otra, `estado` = `ALTO` con `motivo` = `TIENDA_DISTINTA` |
 | `pagina.vistoEn` | fecha y hora ISO 8601 **con desfase** | Sí | Cuándo se leyó la página. Si va más de 5 minutos adelante del reloj de la PC, el Worker manda al Core la hora en que recibió el documento (el Core rechaza más de 10 minutos en el futuro) |
 | `pagina.estado` | texto | Sí | `OK` (con productos), `VACIA` (la página abrió sin productos: fin de la lista), `ALTO` (bloqueo o algo raro; ver §3) u `OMITIDA` (la página abrió bien pero sus tarjetas no se pudieron leer con certeza: se salta en esta hora, sin `ALTO`, sin avanzar `nao` y sin ir al Core) |
 | `pagina.motivo` | texto o `null` | Con `ALTO` y `OMITIDA` | Con `ALTO`, uno de §3; con `OMITIDA`, `LECTURA_DUDOSA`. `null` con `OK` y `VACIA` |
