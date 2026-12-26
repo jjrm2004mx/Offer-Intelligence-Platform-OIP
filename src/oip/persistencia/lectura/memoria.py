@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from oip.adquisicion.equipo import ReporteWorker
 from oip.adquisicion.tipos import PRESUPUESTO_AGOTADO
 from oip.catalogos import Canal, EstadoCanal, Motivo, Nivel, Resultado
 from oip.configuracion import ConfiguracionVersionada
@@ -81,6 +82,7 @@ from oip.lectura.modelos import (
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
 from oip.persistencia.adquisicion import tablas as tablas_a
+from oip.persistencia.adquisicion._filas import reporte_de_fila
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.avisos.memoria import RepositorioAvisosMemoria
 from oip.persistencia.compras import tablas as tablas_compras
@@ -295,6 +297,10 @@ class ConsultasLecturaMemoria:
         )
         filas = (vista.por_id[id_] for id_ in en_contra)
         return contar_motivos((e["result"], e["reasons"], 1) for e in filas)
+
+    def reporte_worker(self) -> ReporteWorker | None:
+        filas = () if self._adquisicion is None else self._adquisicion.filas(tablas_a.worker_report)
+        return reporte_de_fila(filas[0]) if filas else None
 
     def hoy(self, al: datetime) -> Hoy:
         al = _con_zona(al, "al")

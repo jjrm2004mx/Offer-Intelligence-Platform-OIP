@@ -107,7 +107,11 @@ def _como_en_0009(nombre: str, renglones: frozenset[str]) -> frozenset[str]:
 def test_0009_crea_las_mismas_tablas_e_indices_que_el_modelo(sql_0009):
     generadas = tm._create_tables(sql_0009)
     assert set(generadas) == set(tablas.TABLAS)
-    assert set(tablas.metadata.tables) == {*tablas.TABLAS, *tablas.TABLAS_0010}
+    assert set(tablas.metadata.tables) == {
+        *tablas.TABLAS,
+        *tablas.TABLAS_0010,
+        *tablas.TABLAS_0019,
+    }
     for nombre in tablas.TABLAS:
         _, esperado = tm._cuerpo(
             str(CreateTable(tablas.metadata.tables[nombre]).compile(dialect=DIALECTO))

@@ -23,6 +23,7 @@
 {% for p in pausas %}
 <div class="mensaje mensaje-aviso">{{ icono("espera") }}<p><strong>{{ p.comercio.texto }} está en pausa por bloqueo.</strong> Su interruptor no quita la pausa. <a href="/pausas">Ver la pausa y reanudarlo</a></p></div>
 {% endfor %}
+{% if es_tu_pc %}{% include "_config_pc.html" %}{% endif %}
 {% include "_config_guardado.html" %}
 {% include "_config_avance.html" %}
 <div class="con-indice">

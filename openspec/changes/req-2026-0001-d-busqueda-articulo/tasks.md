@@ -146,7 +146,7 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 
 - [x] 92.1 Topes guardados en el contador, fijos o solo por el mes
 - [x] 92.2 Página `/consultas` con lo usado y los avisos
-- [ ] 92.3 Instalar en la PC
+- [x] 92.3 Instalar en la PC (2026-12-25; la página la reemplaza T93)
 
 ## Matriz de cobertura
 

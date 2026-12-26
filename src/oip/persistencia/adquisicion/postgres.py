@@ -23,6 +23,7 @@ from sqlalchemy import Connection, Engine, Table, case, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 
+from oip.adquisicion.equipo import ReporteWorker
 from oip.adquisicion.pausas import Consulta, Pausa
 from oip.adquisicion.planificador import (
     Catalogo,
@@ -316,6 +317,10 @@ class RepositorioAdquisicionPostgres:
         exigir_tipo(aceptado, bool, "aceptado")
         filas = self._correr(lambda c: _leer(c, _H, _H.c.accepted.is_(aceptado)))
         return _filas.latido_de_fila(filas[0]) if filas else None
+
+    def guardar_reporte(self, reporte: ReporteWorker) -> None:
+        fila = _filas.fila_reporte(reporte)
+        self._correr(lambda c: _guardar(c, tablas.worker_report, fila))
 
     def guardar_recibo(self, recibo: Recibo) -> None:
         fila = _filas.fila_recibo(recibo)

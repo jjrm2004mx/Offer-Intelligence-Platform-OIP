@@ -352,6 +352,19 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 - [x] 90.2 Pantalla, Inicio, Configuración, Nueva búsqueda y aviso 🛑
 - [ ] 90.3 Instalar en Rocky (runbook §1.28)
 
+## 93. T93 — La PC se ajusta desde el tablero (`tablero`; DEC-378; revisión: seguridad)
+
+- **Objetivo:** que Jesús cambie las consultas de SerpApi y el horario de la PC en el tablero, sin una segunda página con otro diseño. **Repos:** Core y `oip-worker`.
+- **Capacidad:** `tablero`. **Escenarios:** ninguno nuevo del REQ.
+- **Alcance:** design §22. **Fuera de alcance:** `/descubrimiento` (CTR-35) y el ritmo de RN-010.
+- **Comportamientos esperados:** la PC toma un cambio en un minuto o dos; sin VPN o con un Core anterior sigue con lo suyo; un valor que no vale no cambia nada; el Core nunca llama a la PC.
+- **Pruebas que escribe:** `tests/test_t93_tu_pc.py`; en el Worker, `tests/test_t93_ajustes.py`.
+- **Depende de:** T79, T92. **Estimación:** 8 h.
+
+- [x] 93.1 Sección "Tu PC", MIG-0019 y `POST /v1/ajustes`
+- [x] 93.2 El Worker toma los valores y retira `/consultas` y `/horario`
+- [ ] 93.3 Instalar: primero Rocky (runbook §1.29) y después la PC
+
 ## Matriz de cobertura
 
 | Escenario del REQ | Capacidad | Requisito (spec) | Tarea | RN |

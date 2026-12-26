@@ -437,6 +437,17 @@ El planificador lee la configuración activa en cada vuelta (§17): apagado, no 
 - **MIG-0017 `0017_reanudar_comercio`:** solo permisos de `oip_config` sobre `retailer_pause`: leer `retailer`, `started_at`, `until` y `authorized_at`, y cambiar `authorized_at` y `authorized_by`. Bajarla no borra lo autorizado.
 - `oip-ingesta` no cambia: lee las pausas en cada vuelta y las consultas anteriores a la reanudación ya no cuentan en la tasa.
 
+### 22. La PC se ajusta desde el tablero (T93; DEC-378)
+
+| ID | Pieza | Qué hace |
+|---|---|---|
+| CMP-111 | `oip/adquisicion/equipo.py` | Lo que la PC debe usar según la configuración activa, si ya lo tomó y qué día se acaban las consultas |
+
+- **Sección "Tu PC"** (`/configuracion/pc`): los tres valores de `acquisition.worker` con el historial, deshacer y vista previa de siempre, y arriba lo que la PC reporta.
+- **CTR-24 v1.4, `POST /v1/ajustes`** (mismo token): el Worker manda `{"consultas": {"dia", "usadasHoy", "usadasMes", "diario", "clientes", "mensual"} | null, "horario": {"desde", "hasta"} | null}` y recibe `{"consultas": {"diario", "clientes", "mensual"} | null, "horario": {"desde", "hasta"} | null}`. `null` (también en `mensual`) = la PC conserva lo suyo. `hasta` es excluida; 24 = medianoche.
+- **TAB-36 `worker_report`:** un solo renglón, el último reporte. Sin IP ni nombre del equipo.
+- **MIG-0019 `0019_reporte_worker`:** crea la tabla; `oip_ingesta` la escribe y `oip_lector` la lee.
+
 ## Risks / Trade-offs
 
 - **R-C1:** el REQ v2.10 nombra a Metabase (§3.3 punto 5, §6, §8, §10). DEC-336 lo resuelve sin nueva versión; el REQ se actualiza después, solo si hace falta. El acceso del REQ §10 ("usuario de Metabase") se lee como "usuario del tablero".
