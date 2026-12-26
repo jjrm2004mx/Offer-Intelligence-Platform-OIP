@@ -297,6 +297,13 @@ class RepositorioAdquisicion(Protocol):
         """Cuántos de ``items`` ya tienen fila en TAB-29 para ``comercio`` y ``tienda``."""
         ...
 
+    def categorias_descubiertas(
+        self, comercio: str, tienda: str, items: Iterable[str]
+    ) -> dict[str, str]:
+        """La ``category`` de OIP que ya tiene cada uno de ``items`` en TAB-29 (T94); los que no
+        están o no la tienen, fuera."""
+        ...
+
     def descubiertos_pendientes(self) -> tuple[DescubiertoPendiente, ...]:
         """Los productos de TAB-29 que pasaron el filtro previo la última vez, con
         ``categoria_oip``, sin publicación enlazada y sin un ``TRACK`` ``HECHO`` de su URL
@@ -314,7 +321,8 @@ class RepositorioAdquisicion(Protocol):
         """Lo que se sigue a ``ahora`` (CMP-63): cada publicación de la parte B (por primera
         vez vista y ``id``) con el instante de su último precio, la ``category`` de su
         producto y si tiene una oportunidad abierta a ``ahora`` (T77), y cada producto con una
-        observación ``confirmed`` (por ``id``) con el de su última ficha de Amazon. Nada
+        observación ``confirmed`` (por ``id``) con el de su última ficha de Amazon, y por comercio
+        y ``category`` la última página ``OK`` que leyó la fuente externa (TAB-28; T94). Nada
         posterior a ``ahora``."""
         ...
 

@@ -237,7 +237,10 @@ class ServicioAdquisicion:
             and url_del_comercio(d.url, self._cfg.retailers[d.comercio].domains)
         )
         return Catalogo(
-            publicaciones=aceptadas, productos=catalogo.productos, descubiertos=descubiertos
+            publicaciones=aceptadas,
+            productos=catalogo.productos,
+            descubiertos=descubiertos,
+            paginas_externas=catalogo.paginas_externas,
         )
 
     # --- El ciclo -----------------------------------------------------------------------

@@ -25,6 +25,8 @@ minuto>``), ``pagina.categoriaOip`` (texto o ``null``) y ``productos[].urlCanoni
   redondear) llega a ``prefilter_min_discount_pct``. La lista de marcas reconocidas por
   categoría (S-04) aún no está en la configuración: sin ella no se filtra por marca. El filtro
   no califica la oferta: solo decide qué se sigue con SerpApi.
+- Una página sin ``categoriaOip`` ("Toda la liquidación") no le quita su ``category`` a un
+  producto que ya la tenía por otra página: la conserva y se filtra con ella (DEC-379).
 """
 
 from __future__ import annotations
@@ -309,7 +311,9 @@ def leer_documento(datos: dict[str, Any], cfg: Configuracion, ahora: dt.datetime
     )
 
 
-def pasa_filtro(documento: Documento, producto: Producto, cfg: Configuracion) -> bool:
+def pasa_filtro(
+    comercio: str, categoria: Categoria | None, producto: Producto, cfg: Configuracion
+) -> bool:
     """El filtro previo (A7): ``category`` acordada y descuento anunciado ≥ el mínimo."""
     anunciado = descuento_anunciado(producto.precio_anterior, producto.precio_actual)
-    return cumple_filtro_previo(cfg, documento.comercio, documento.categoria_oip, anunciado)
+    return cumple_filtro_previo(cfg, comercio, categoria, anunciado)

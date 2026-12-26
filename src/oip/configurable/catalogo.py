@@ -1756,7 +1756,16 @@ def _como_se_descubre(c: Configuracion, codigo: str, d: Descubrimiento) -> str:
         if d.source == "serpapi"
         else "La tarea de Chrome lee las páginas de ofertas"
     )
-    return f"{quien}; aquí decides cuáles vale la pena seguir." + _si_esta_apagado(c, codigo)
+    respaldo = (
+        ""
+        if d.backup_from_hour is None
+        else " Si hoy no leyó una categoría, SerpApi la busca una vez."
+    )
+    return (
+        f"{quien}; aquí decides cuáles vale la pena seguir."
+        + respaldo
+        + _si_esta_apagado(c, codigo)
+    )
 
 
 def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
@@ -1782,6 +1791,23 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
                         "Lo demás se guarda como descubierto, sin seguimiento.",
                         opciones=tuple((k, t) for k, t in _de_enum(Categoria) if k in c.categories),
                         contexto=comercio,
+                    ),
+                    *(
+                        ()
+                        if d.backup_from_hour is None
+                        else (
+                            Campo(
+                                ("acquisition", "discovery", codigo, "backup_from_hour"),
+                                "SerpApi busca lo que falte desde las",
+                                Tipo.ENTERO,
+                                "De 0 a 23. Antes de esa hora se apartan esas consultas y no se "
+                                "usan para ratificar precios.",
+                                "h",
+                                minimo=Decimal(0),
+                                maximo=Decimal(23),
+                                contexto=comercio,
+                            ),
+                        )
                     ),
                 ),
                 "RN-003, RN-010",
