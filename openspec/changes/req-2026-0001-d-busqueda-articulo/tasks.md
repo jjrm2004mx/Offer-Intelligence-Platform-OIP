@@ -134,7 +134,19 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 
 - [x] 91.1 Reserva en el contador del Worker, también para `serpapi muestras`
 - [x] 91.2 `RESERVADO_CLIENTES` en el Core, sin cerrar las búsquedas del día
-- [ ] 91.3 Instalar: primero `oip-ingesta` en Rocky (sin migración) y después el Worker en la PC
+- [x] 91.3 Instalar: primero `oip-ingesta` en Rocky (sin migración) y después el Worker en la PC
+
+## 92. T92 — Cambiar el tope de SerpApi desde la PC (DEC-377)
+
+- **Objetivo:** que Jesús suba o baje las consultas de SerpApi sin PR ni reinicio. **Repo:** `oip-worker`.
+- **Capacidad:** `opciones-por-articulo`. **Escenarios:** ninguno nuevo del REQ.
+- **Construye:** `GET` y `POST /consultas` de CTR-35 §2 y los topes guardados en el contador del Worker.
+- **Pruebas que escribe:** en el Worker, `tests/test_t92_consultas.py`.
+- **Depende de:** T91.
+
+- [x] 92.1 Topes guardados en el contador, fijos o solo por el mes
+- [x] 92.2 Página `/consultas` con lo usado y los avisos
+- [ ] 92.3 Instalar en la PC
 
 ## Matriz de cobertura
 

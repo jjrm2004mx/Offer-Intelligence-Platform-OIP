@@ -740,6 +740,14 @@ Origen: el 23-dic, 10 muestras de SerpApi agotaron el tope diario de 12 del Work
 |---|---|---|---|---|
 | DEC-376 | **Las consultas diarias reservadas a clientes solo las gasta una búsqueda de cliente, también en el Worker.** (1) `parametros.toml` `[serpapi] clientes = 4`, igual a `client_reserve`. El seguimiento, el descubrimiento y las muestras (`oip-worker serpapi muestras`) caben en lo demás: 8 de 12. Lo que los clientes ya gastaron sale primero de su reserva. (2) Las muestras ya no pasan el tope del día: las que no caben no se bajan y el comando dice cómo pedirlas otro día. Lo que gastan se le quita ese día al seguimiento. (3) Cuando al Worker solo le queda la reserva, entrega `RESERVADO_CLIENTES` y no `PRESUPUESTO_AGOTADO`, para que OIP siga aceptando búsquedas de clientes. (4) Los topes no suben: 12 al día y 250 al mes. **La reserva es por día, no por mes:** si se acaban las 250, tampoco hay para clientes. **Precisa DEC-369** | VIGENTE (Claude por encargo de Jesús, 2026-12-24; en firme con su G4) | La reserva solo existía en el Core, que no ve lo que el Worker gasta por su cuenta | `oip-worker` `consulta/serpapi.py`; `adquisicion/tipos.py`; CTR-24; `design.md` §14 de la parte D; T91 |
 
+## 9.53 Cambiar el tope de SerpApi desde la PC (2026-12-25)
+
+Origen: Jesús siguió con el plan gratis, encendió Target y preguntó dónde se mueve el tope diario; no estaba en ninguna pantalla. Pidió la página el 2026-12-25. Los detalles los tomó Claude y quedan en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-377 | **Jesús cambia los topes de SerpApi del Worker en la página local, `http://127.0.0.1:8491/consultas`**, sin PR ni reinicio. (1) Son tres: consultas al día, reservadas para clientes (DEC-376) y consultas al mes del plan. Se guardan en el contador de la PC (`serpapi.sqlite3`) y mandan sobre `[serpapi]` de `parametros.toml`, que queda como valor inicial. (2) Pueden valer **solo por el mes en curso**: el día 1 vuelven los fijos. (3) La página muestra lo usado hoy y en el mes, y avisa si lo guardado no alcanza hasta fin de mes o en un mes completo. No impide guardarlo; el tope del mes sigue deteniendo al Worker. (4) El reparto por comercio (`daily_cap` y `client_reserve`) sigue en el tablero y no se mueve solo. (5) El ritmo y lo demás de RN-010 siguen en `parametros.toml`, por PR. Los valores del 2026-12-25 son 8 al día (Home Depot 5, Target 3), 3 para clientes y 250 al mes. **Precisa DEC-376 puntos 1 y 4** | VIGENTE (Claude por encargo de Jesús, 2026-12-25; en firme con su G4) | Cambiar el tope pedía un PR y actualizar la PC; lo de todos los días se hace desde la pantalla | `oip-worker` `descubrimiento/consultas.py` y `consulta/serpapi.py`; CTR-35 §2; T92 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

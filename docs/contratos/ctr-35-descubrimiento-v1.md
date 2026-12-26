@@ -78,6 +78,7 @@ Servida por `oip-worker descubrimiento servir` (CTR-28), **solo en `127.0.0.1`**
 | `GET /descubrimiento/corrida.json` | Lo mismo que la lista, en JSON: `{"activo": true, "motivo": null, "pausaSegundos": 30, "paginas": [{"categoria": "...", "url": "...", "nao": 0}]}` |
 | `POST /descubrimiento/pagina` | Recibe **un** documento de §1 (del formulario o como `application/json`). Responde `200 {"aceptados": N, "rechazados": [{"itemId": "...", "motivo": "..."}], "siguiente": "<url o null>"}` o `422 {"error": "<código>", "campo": "<ruta>"}` si el documento entero no vale |
 | `GET /horario` y `POST /horario` | Pantalla para Jesús (la fuente no la usa): cambia `hora_inicio` y `hora_fin` de `descubrimiento.toml` y nada más. El `POST` solo llega del formulario (`desde` de 0 a 23, `hasta` de 1 a 24, excluida); si no vale, `422` y el archivo queda igual |
+| `GET /consultas` y `POST /consultas` | Pantalla para Jesús (la fuente no la usa; DEC-377): muestra las búsquedas de SerpApi usadas hoy y en el mes, y cambia `diario`, `clientes` y `mensual` para siempre o solo por el mes en curso. El `POST` solo llega del formulario; si no vale, `422` y nada cambia. Se guardan en el contador (`serpapi.sqlite3`), que manda sobre `parametros.toml`; `oip-worker correr` los toma en la búsqueda siguiente, sin reiniciar |
 
 Seguridad de la página:
 
