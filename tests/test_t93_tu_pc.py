@@ -257,6 +257,24 @@ def test_guardar_y_regresar_el_horario_a_la_pc(sitio):
     assert ajustes(guardada) == Ajustes(Topes(8, 3, 1000), None)
 
 
+def test_los_campos_salen_llenos_con_lo_que_tiene_la_pc(sitio):
+    claves = [f"acquisition.worker.{x}" for x in ("monthly_cap", "start_hour", "end_hour")]
+
+    def campos() -> list[str]:
+        formulario = sitio.llenar("pc")
+        return [formulario[c][0] for c in claves]
+
+    assert campos() == ["", "", ""]
+    sitio.reportar()
+    assert campos() == ["250", "9", "24"]
+    # Cambiar una sola hora basta: la otra ya va escrita.
+    sitio.guardar("pc", acquisition__worker__end_hour="22")
+    guardada = sitio.t.repo.version_configuracion_activa(sitio.ahora).configuracion.contenido
+    assert ajustes(guardada) == Ajustes(Topes(8, 3, 250), (9, 22))
+    sitio.reportar(Topes(8, 3, 100), horario=(1, 2))  # lo guardado manda sobre lo que diga la PC
+    assert campos() == ["250", "9", "22"]
+
+
 @pytest.mark.parametrize(
     ("desde", "hasta", "mensaje"),
     [

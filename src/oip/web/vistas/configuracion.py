@@ -156,16 +156,21 @@ class _Hoja:
         guardada: Configuracion,
         escrito: Formulario | None = None,
         errores: Mapping[str, str] | None = None,
+        propuestos: Mapping[str, str] | None = None,
     ) -> None:
+        """``propuestos``: con qué se llena un campo que todavía no tiene nada guardado."""
         self.seccion = seccion
         self._datos = datos_de_configuracion(guardada)
         self._escrito = escrito or {}
         self._errores = errores or {}
+        self._propuestos = propuestos or {}
 
     def control(self, campo: Campo) -> Control:
         actual = valor_en(self._datos, campo.ruta)
         escrito = escrito_en(self._escrito, campo)
         textos = como_texto(campo, actual) if escrito is None else tuple(t for t in escrito if t)
+        if escrito is None and actual is None and campo.clave in self._propuestos:
+            textos = (self._propuestos[campo.clave],)
         cambio = escrito is not None and es_distinto(campo, escrito, actual)
         return Control(
             campo,
@@ -727,6 +732,17 @@ class _TuPc:
     acabadas: bool
 
 
+def _lo_de_la_pc(solicitud: Request) -> dict[str, str]:
+    """Lo que tiene la PC, para llenar los campos que Jesús todavía no guarda en el tablero."""
+    r: ReporteWorker | None = solicitud.app.state.consultas.reporte_worker()
+    valores: dict[str, int | None] = {}
+    if r is not None and r.topes is not None:
+        valores["monthly_cap"] = r.topes.mensual
+    if r is not None and r.horario is not None:
+        valores["start_hour"], valores["end_hour"] = r.horario
+    return {f"acquisition.worker.{k}": str(v) for k, v in valores.items() if v is not None}
+
+
 def _tu_pc(solicitud: Request, activa: VersionConfiguracion) -> _TuPc | None:
     """``None`` si la PC todavía no manda sus datos (Worker anterior a T93)."""
     r: ReporteWorker | None = solicitud.app.state.consultas.reporte_worker()
@@ -823,7 +839,11 @@ def seccion(solicitud: Request, slug: str) -> Response:
     p = _Formulario(solicitud, frozenset({"guardado", "sin_cambios"}))
     config = _config(solicitud)
     activa = config.activa(_ahora(solicitud))
-    hoja = _Hoja(config.seccion(activa, slug), activa.configuracion.contenido)
+    hoja = _Hoja(
+        config.seccion(activa, slug),
+        activa.configuracion.contenido,
+        propuestos=_lo_de_la_pc(solicitud) if slug == "pc" else None,
+    )
     guardado = _lo_guardado(solicitud, activa, p.uno("guardado"))
     cambio = config.ultimo_cambio(_ahora(solicitud))
     return _pintar(
