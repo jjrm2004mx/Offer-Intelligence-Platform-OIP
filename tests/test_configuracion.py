@@ -404,6 +404,8 @@ _OPCIONALES = {
     "ProductoRef.model",
     # Fuente de la ficha de Amazon (DEC-359, T70): ausente = sin servicio externo.
     "FichaAmazonAdquisicion.source",
+    # Respaldo de lo que no leyó la fuente externa (DEC-379, T94): ausente = sin respaldo.
+    "Descubrimiento.backup_from_hour",
     # Lo que Jesús decide de su PC (DEC-378, T93): ausente = se queda como lo tiene la PC.
     "Adquisicion.worker",
     "EquipoWorker.monthly_cap",

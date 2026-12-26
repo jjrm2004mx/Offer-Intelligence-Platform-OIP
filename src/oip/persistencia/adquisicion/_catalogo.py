@@ -81,11 +81,16 @@ def armar(
     categorias: Mapping[UUID, str | None] | None = None,
     abiertas: Collection[UUID] = (),
     descubiertos: tuple[DescubiertoPendiente, ...] = (),
+    paginas: Iterable[Mapping[str, Any]] = (),
 ) -> Catalogo:
     """``publicaciones``, ``precios`` y ``fichas`` ya filtradas a lo que existía a ``ahora``;
     ``categorias`` es la ``category`` de cada producto y ``abiertas``, las publicaciones con
-    oportunidad abierta a ``ahora``."""
+    oportunidad abierta a ``ahora``. ``paginas``: las de TAB-28 que leyó la fuente externa."""
     categorias = categorias or {}
+    externas: dict[tuple[str, str], dt.datetime] = {}
+    for f in paginas:
+        clave = (f["retailer"], f["oip_category"])
+        externas[clave] = max(externas.get(clave, f["seen_at"]), f["seen_at"])
     ultimo_precio: dict[UUID, dt.datetime] = {}
     confirmados: set[UUID] = set()
     for f in precios:
@@ -109,7 +114,12 @@ def armar(
     productos = tuple(
         ProductoConfirmado(str(p), ultima_ficha.get(p)) for p in sorted(confirmados, key=str)
     )
-    return Catalogo(publicaciones=seguidas, productos=productos, descubiertos=descubiertos)
+    return Catalogo(
+        publicaciones=seguidas,
+        productos=productos,
+        descubiertos=descubiertos,
+        paginas_externas=externas,
+    )
 
 
 def ficha(

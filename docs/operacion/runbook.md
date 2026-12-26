@@ -1963,6 +1963,29 @@ cd ~/oip-pruebas
 deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade 0018_precios_locales
 ```
 
+### 1.30 Target por su tarea de Chrome (parte A; T94)
+
+Sin migración, secretos, puertos ni contenedores nuevos. **Primero Rocky y después la PC:** con la
+configuración anterior, el Core rechaza lo que entregue la tarea de Chrome de Target.
+
+**1. Imagen.** Se sigue §1.5 y se reinician los tres servicios, como en §1.29 paso 2.
+
+**2. Configuración**, con la imagen nueva ya puesta (la anterior no conoce `backup_from_hour`):
+
+```bash
+cd ~/oip-pruebas
+cp config/*.yaml ~/oip/config/
+deploy/oip-contenedor.sh oip config cargar /app/config/oip-config.yaml --conservar-tablero   # "created": true
+```
+
+Conserva lo que Jesús cambió en el tablero (topes, categorías, descuentos y Target encendido). En
+Configuración › Búsqueda automática, Target debe decir "La tarea de Chrome lee las páginas de ofertas".
+
+**3. PC.** Actualizar el Worker y seguir `docs/runbook/descubrimiento.md` §2.1 de `oip-worker`.
+
+**4. Vuelta atrás.** Cargar primero, con otra `version`, un archivo con `source: serpapi` y sin
+`backup_from_hour` para Target; después, la imagen anterior (§1.10).
+
 ## 2. Trampas conocidas
 
 Tomadas del insumo `docs/arquitectura/insumos/referencia-stack-tickets.md` (T-01 a T-15). Las

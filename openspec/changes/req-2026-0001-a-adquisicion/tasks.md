@@ -149,6 +149,19 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [x] 81.3 Muestras reales (2026-12-23): lectores corregidos, Best Buy con la tienda 188, y GameStop y Nintendo Store sin preparar (DEC-368)
 - [ ] 81.4 Encender el primero (G5): términos, plan de SerpApi, tope del Worker y Configuración › Comercios (DEC-367)
 
+## 94. T94 — Target por su tarea de Chrome, con SerpApi de respaldo (DEC-379)
+
+- **Objetivo:** que Target se descubra igual que Home Depot y no dependa de una sola fuente. **Repos:** `oip-worker` y el Core.
+- **Construye:** design §16; en el Worker, página local por comercio, `descubrimiento-target.toml` y la tarea con su lector.
+- **Comportamientos esperados:** una página de Chrome cubre su categoría del día; lo que falte a la hora fijada lo busca SerpApi una vez, dentro del tope; un `ALTO` de Target no detiene Home Depot; un artículo no pierde su categoría.
+- **Pruebas:** `tests/test_t94_target_chrome.py` en los dos repos, con páginas **sintéticas**. El lector se corrió además, sin red, con la página que guardó Jesús (24 artículos de 30 tarjetas; 6 patrocinadas fuera).
+- **Depende de:** T69, T77, T81. **Estimación:** 12 h.
+
+- [x] 94.1 Worker: página local por comercio, lector y tarea de Chrome
+- [x] 94.2 Core: respaldo por categoría y categoría conservada
+- [ ] 94.3 Instalar (runbook §1.30) y crear la tarea de Chrome (Jesús)
+- [ ] 94.4 Primera corrida real revisada, incluida la segunda página (`Nao=24`)
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

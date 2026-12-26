@@ -79,6 +79,7 @@ from oip.adquisicion.tipos import (
     a_utc,
 )
 from oip.busqueda.servicio import tiendas_del_pedido
+from oip.catalogos import Categoria
 from oip.configuracion import Configuracion, ModoAcceso
 from oip.entradas._archivos import CAMPO_TIPO, Renglon
 from oip.entradas.cargador import cargar_renglones, clave_idempotencia
@@ -528,6 +529,17 @@ class RecepcionIngesta:
             return self._respuesta_pagina(previa)
         validos = [p for p in documento.productos if p.motivo_rechazo is None]
         id_pagina = self._nuevo_id()
+        ya_tenian: dict[str, str] = {}
+        if documento.categoria_oip is None:
+            ya_tenian = self._adq.categorias_descubiertas(
+                documento.comercio, documento.tienda, (p.item_id for p in validos)
+            )
+        categorias = {
+            p.item_id: Categoria(ya_tenian[p.item_id])
+            if p.item_id in ya_tenian
+            else documento.categoria_oip
+            for p in validos
+        }
         productos = [
             ProductoDescubierto(
                 comercio=documento.comercio,
@@ -539,9 +551,9 @@ class RecepcionIngesta:
                 precio_anterior=p.precio_anterior,
                 precio_actual=p.precio_actual,
                 categoria=documento.categoria,
-                categoria_oip=None if documento.categoria_oip is None else documento.categoria_oip,
+                categoria_oip=categorias[p.item_id],
                 visto_en=documento.visto_en,
-                pasa_filtro=pasa_filtro(documento, p, self._cfg),
+                pasa_filtro=pasa_filtro(documento.comercio, categorias[p.item_id], p, self._cfg),
                 pagina=id_pagina,
             )
             for p in validos

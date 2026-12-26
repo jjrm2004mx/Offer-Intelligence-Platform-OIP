@@ -31,7 +31,9 @@ from oip.adquisicion.reintentos import SiguienteIntento
 from oip.adquisicion.tipos import (
     MODOS_SIN_TASA,
     PRESUPUESTO_AGOTADO,
+    EstadoPagina,
     EstadoTrabajo,
+    FuenteDescubrimiento,
     hubo_consulta,
 )
 from oip.catalogos import Resultado as ResultadoEvaluacion
@@ -389,6 +391,16 @@ class RepositorioAdquisicionMemoria:
             propias = self._filas["discovered_item"]
             return sum(1 for i in set(items) if (comercio, i, tienda) in propias)
 
+    def categorias_descubiertas(
+        self, comercio: str, tienda: str, items: Iterable[str]
+    ) -> dict[str, str]:
+        exigir_tipo(comercio, str, "comercio")
+        exigir_tipo(tienda, str, "tienda")
+        with self._mutex:
+            propias = self._filas["discovered_item"]
+            filas = {i: propias.get((comercio, i, tienda)) for i in set(items)}
+            return {i: f["oip_category"] for i, f in filas.items() if f and f["oip_category"]}
+
     def descubiertos_pendientes(self) -> tuple[DescubiertoPendiente, ...]:
         return _catalogo.pendientes(self._de(tablas.discovered_item), self._de(tablas.crawl_job))
 
@@ -438,6 +450,14 @@ class RepositorioAdquisicionMemoria:
             categorias=categorias,
             abiertas=abiertas,
             descubiertos=self.descubiertos_pendientes(),
+            paginas=[
+                f
+                for f in self._de(tablas.discovery_page)
+                if f["source"] == FuenteDescubrimiento.NAVEGADOR.value
+                and f["state"] == EstadoPagina.OK.value
+                and f["oip_category"] is not None
+                and f["seen_at"] <= limite
+            ],
         )
 
     def datos_ficha(self, producto: UUID, comercio: str, metodo: str) -> DatosFicha | None:

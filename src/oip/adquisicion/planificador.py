@@ -16,7 +16,10 @@
 **Esquema mixto (DEC-355, design.md §13.5; T77):**
 
 - Un comercio con ``discovery.<c>.source: external`` no tiene ``DISCOVER``: sus páginas llegan
-  por ``POST /v1/descubrimientos`` desde la fuente externa.
+  por ``POST /v1/descubrimientos`` desde la fuente externa. Con ``backup_from_hour`` (DEC-379;
+  T94), desde esa hora local tiene uno por cada categoría de la que hoy no llegó ninguna página
+  leída por la fuente externa. Antes de esa hora se apartan esas búsquedas, para que los
+  ``TRACK`` no se las gasten; al llegar la página, quedan libres.
 - Con ``source: serpapi`` (DEC-365; T81) sí lo tiene: uno al día por categoría, en la primera
   tienda de ``store_codes``. Cada uno gasta una búsqueda de ``daily_cap`` y se aparta antes que
   los ``TRACK``; sin cupo, no se crea.
@@ -187,6 +190,8 @@ class Catalogo:
     publicaciones: Sequence[PublicacionSeguida] = field(default_factory=tuple)
     productos: Sequence[ProductoConfirmado] = field(default_factory=tuple)
     descubiertos: Sequence[DescubiertoPendiente] = field(default_factory=tuple)
+    #: ``(comercio, category)`` → la última página leída por la fuente externa (DEC-379).
+    paginas_externas: Mapping[tuple[str, str], datetime] = field(default_factory=dict)
 
 
 def _adquisicion(cfg: Configuracion) -> Adquisicion:
@@ -453,10 +458,19 @@ def planificar(
         reservado = max(pedidos_cliente, externo.client_reserve or 0)
         cupo = externo.daily_cap - sum(gastado.values()) - reservado
         propio = adquisicion.discovery.get(comercio)
-        if propio is not None and propio.source == "serpapi":
+        if propio is not None and (
+            propio.source == "serpapi" or propio.backup_from_hour is not None
+        ):
             for categoria in propio.categories:
                 if cupo <= 0 or (comercio, categoria.value) in descubiertos_hoy:
                     continue
+                if propio.backup_from_hour is not None:
+                    leida = catalogo.paginas_externas.get((comercio, categoria.value))
+                    if leida is not None and _dia_local(leida, cfg) == hoy:
+                        continue
+                    if ahora.astimezone(_zona(cfg)).hour < propio.backup_from_hour:
+                        cupo -= 1  # apartada para el respaldo
+                        continue
                 agregar(
                     TrabajoNuevo(
                         comercio, TipoTrabajo.DISCOVER, categoria.value, externo.store_codes[0]

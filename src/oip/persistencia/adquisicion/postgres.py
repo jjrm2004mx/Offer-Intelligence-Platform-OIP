@@ -36,7 +36,9 @@ from oip.adquisicion.tipos import (
     CODIGOS_SIN_CONSULTA,
     MODOS_SIN_TASA,
     PRESUPUESTO_AGOTADO,
+    EstadoPagina,
     EstadoTrabajo,
+    FuenteDescubrimiento,
     TipoTrabajo,
 )
 from oip.catalogos import Resultado as ResultadoEvaluacion
@@ -405,6 +407,26 @@ class RepositorioAdquisicionPostgres:
             ).scalar_one()
         )
 
+    def categorias_descubiertas(
+        self, comercio: str, tienda: str, items: Iterable[str]
+    ) -> dict[str, str]:
+        exigir_tipo(comercio, str, "comercio")
+        exigir_tipo(tienda, str, "tienda")
+        unicos = sorted(set(items))
+        if not unicos:
+            return {}
+        filas = self._correr(
+            lambda c: c.execute(
+                select(_DI.c.item_id, _DI.c.oip_category).where(
+                    _DI.c.retailer == comercio,
+                    _DI.c.store_code == tienda,
+                    _DI.c.item_id.in_(unicos),
+                    _DI.c.oip_category.is_not(None),
+                )
+            ).all()
+        )
+        return {f.item_id: f.oip_category for f in filas}
+
     def descubiertos_pendientes(self) -> tuple[DescubiertoPendiente, ...]:
         def tx(c: Connection) -> tuple[list[Fila], list[Fila]]:
             descubiertos = _leer(
@@ -528,9 +550,26 @@ class RepositorioAdquisicionPostgres:
             )
             pr = tablas_b.product
             categorias = {r.id: r.category for r in c.execute(select(pr.c.id, pr.c.category))}
-            return publicaciones, precios, fichas, abiertas, categorias
+            paginas = [
+                dict(r._mapping)
+                for r in c.execute(
+                    select(
+                        _DP.c.retailer,
+                        _DP.c.oip_category,
+                        func.max(_DP.c.seen_at).label("seen_at"),
+                    )
+                    .where(
+                        _DP.c.source == FuenteDescubrimiento.NAVEGADOR.value,
+                        _DP.c.state == EstadoPagina.OK.value,
+                        _DP.c.oip_category.is_not(None),
+                        _DP.c.seen_at <= limite,
+                    )
+                    .group_by(_DP.c.retailer, _DP.c.oip_category)
+                )
+            ]
+            return publicaciones, precios, fichas, abiertas, categorias, paginas
 
-        publicaciones, precios, fichas, abiertas, categorias = self._correr(tx)
+        publicaciones, precios, fichas, abiertas, categorias, paginas = self._correr(tx)
         return _catalogo.armar(
             publicaciones,
             precios,
@@ -538,6 +577,7 @@ class RepositorioAdquisicionPostgres:
             categorias=categorias,
             abiertas=abiertas,
             descubiertos=self.descubiertos_pendientes(),
+            paginas=paginas,
         )
 
     def datos_ficha(self, producto: UUID, comercio: str, metodo: str) -> DatosFicha | None:

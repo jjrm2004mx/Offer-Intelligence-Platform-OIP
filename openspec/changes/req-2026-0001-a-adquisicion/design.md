@@ -348,3 +348,13 @@ La respuesta usa `POST /v1/resultados` sin cambios.
 - **ID:** 9 dígitos en Home Depot y de 5 a 15 en los demás; en Target el enlace termina en `A-<itemId>`. MIG-0015 amplía el `CHECK` de TAB-29.
 - **CTR-24 v1.3** (en el Worker): `DISCOVER` lleva `storeCode`; sin campos nuevos.
 - **Encender uno** (G5 de Jesús): términos revisados, plan de SerpApi, `parametros.toml` del Worker con más presupuesto, y Configuración › Comercios (DEC-367). Pasos en el runbook, §1.21 y §1.22.
+
+### 16. Target por su tarea de Chrome, con SerpApi de respaldo (DEC-379; T94)
+
+**Flujo.** Una tarea de Chrome aparte lee las liquidaciones de Target y las entrega por `/descubrimiento/target` del Worker (CTR-35), con su archivo, su tienda, su `ALTO` y sus topes. SerpApi ratifica precios y cubre lo que la tarea no leyó.
+
+- **Configuración:** `discovery.target.source: external` y `backup_from_hour` (0 a 23, opcional; exige `external` y `tracking.sources.<c>`). Se cambia en Configuración › Búsqueda automática.
+- **Respaldo, por categoría:** desde esa hora local, el planificador crea un `DISCOVER` por cada categoría acordada de la que hoy no llegó una página `OK` leída por el navegador. Cubre dos casos: la tarea no corrió, o Target no tiene página de liquidación de esa categoría. Un `ALTO` y una página de SerpApi no cuentan como leídas.
+- **Tope:** antes de esa hora, las búsquedas de esas categorías se apartan de `daily_cap`, para que los `TRACK` de la madrugada no las gasten; al llegar la página quedan libres.
+- **Categoría:** una página sin `categoriaOip` no se la quita a un producto que ya la tenía en TAB-29; se filtra con la que tenía. Vale para todos los comercios.
+- Sin migración, sin rutas nuevas en `oip-ingesta` y sin permisos nuevos.

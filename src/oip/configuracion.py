@@ -1021,12 +1021,17 @@ class Descubrimiento(_Seccion):
     el filtro previo lo aplica el Core al recibirlas. ``source: serpapi`` (DEC-365; T81): el
     planificador crea un ``DISCOVER`` al día por categoría, que el Worker resuelve con una búsqueda
     del servicio de ``tracking.sources`` y entrega por la misma vía. Ausente, el Worker descubre
-    (T69 directo, en espera)."""
+    (T69 directo, en espera).
+
+    ``backup_from_hour`` (DEC-379; T94; opcional, solo con ``external``): desde esa hora local,
+    cada categoría de la que hoy no llegó ninguna página de la fuente externa se busca una vez
+    con el servicio de ``tracking.sources``. Ausente, no hay respaldo."""
 
     categories: Annotated[_tupla(Categoria), Field(min_length=1), AfterValidator(_sin_repetidas)]
     prefilter_min_discount_pct: Porcentaje
     urls: _tabla(Categoria, Annotated[_tupla(UrlHttps), Field(min_length=1)])
     source: Literal["external", "serpapi"] | None = None
+    backup_from_hour: Annotated[int, Strict(), Field(ge=0, le=23)] | None = None
 
 
 class Adquisicion(_Seccion):
@@ -1226,6 +1231,16 @@ class Configuracion(_Seccion):
                     (
                         f"{ruta}.source",
                         "serpapi exige acquisition.tracking.sources del comercio",
+                    )
+                )
+            if descubrimiento.backup_from_hour is not None and (
+                descubrimiento.source != "external"
+                or codigo not in (adquisicion.tracking.sources or {})
+            ):
+                errores.append(
+                    (
+                        f"{ruta}.backup_from_hour",
+                        "exige source: external y acquisition.tracking.sources del comercio",
                     )
                 )
             for categoria, urls in descubrimiento.urls.items():
