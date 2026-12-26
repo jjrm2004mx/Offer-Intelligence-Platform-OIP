@@ -353,7 +353,9 @@ def es_distinto(campo: Campo, textos: Sequence[str], actual: Any) -> bool:
 
 def _poner(datos: Any, ruta: Ruta, valor: Any) -> None:
     for parte in ruta[:-1]:
-        datos = datos[parte] if isinstance(datos, list) else datos.setdefault(parte, {})
+        if isinstance(datos, dict) and datos.get(parte) is None:
+            datos[parte] = {}  # una sección opcional que todavía no estaba
+        datos = datos[parte]
     if valor is None and isinstance(datos, dict):
         datos.pop(ruta[-1], None)  # opcional sin valor: la clave se omite (DEC-234 punto 7)
     else:
@@ -428,6 +430,8 @@ class _Orden:
 
 _CONFIANZA = "levels.confidence"
 _RANKING = "amazon.sale_days_by_rank"
+
+_EMPIEZA, _TERMINA = "acquisition.worker.start_hour", "acquisition.worker.end_hour"
 
 _ORDENES: tuple[_Orden, ...] = (
     _Orden(
@@ -516,6 +520,13 @@ _ORDENES: tuple[_Orden, ...] = (
         "la ganancia con confianza media",
         "la que pide llamar siempre",
     ),
+    _Orden(
+        _EMPIEZA,
+        _TERMINA,
+        "la hora en que empieza",
+        "la hora en que termina",
+        estricto=True,
+    ),
 )
 
 
@@ -578,6 +589,10 @@ def _incoherencias(
             yield orden.menor, f"Debe ser {igual}menor que {orden.de_mayor} ({b})."
         else:
             yield orden.mayor, f"Debe ser {igual}mayor que {orden.de_menor} ({a})."
+    if _EMPIEZA in campos:  # el horario de la PC va completo o vacío
+        horas = {k: valor_en(datos, campos[k].ruta) for k in (_EMPIEZA, _TERMINA)}
+        if len(vacias := [k for k, hora in horas.items() if hora is None]) == 1:
+            yield vacias[0], "Falta esta hora. Para no cambiar el horario, deja vacías las dos."
     pesos = valor_en(datos, ("shipping", "weight_bands")) or []
     for i in range(1, len(pesos)):
         anterior, este = (f"shipping.weight_bands.{n}.max_kg" for n in (i - 1, i))

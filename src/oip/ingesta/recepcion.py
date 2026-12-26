@@ -10,6 +10,8 @@ y en PostgreSQL. Reglas (design.md §3 y §9; DEC-248, DEC-349 10):
   CTR-24 y nada más (un campo de más es un error del Worker que conviene ver pronto).
 - **Latido** (``POST /v1/latido``): ``ServicioAdquisicion.latido``; con fase o equipo distintos
   de ``acquisition`` responde ``IDENTIDAD`` (409) y deja el aviso 🛑 (A6 b).
+- **Ajustes** (``POST /v1/ajustes``; CTR-24 v1.4, DEC-378): guarda en TAB-36 lo que la PC dice
+  que tiene (consultas usadas, topes y horario) y responde lo que Jesús puso en el tablero.
 - **Tomar** (``POST /v1/trabajos/tomar``): ``ServicioAdquisicion.tomar`` (pausas, horario y tope
   de la fase 1, prioridad y latido vigente); el trabajo sale con los campos de CTR-24 y el
   ``accessMode`` del comercio en la configuración (``null`` si no lo tiene). Desde CTR-24 v1.1
@@ -64,6 +66,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
+from oip.adquisicion.equipo import ReporteWorker, Topes, ajustes
 from oip.adquisicion.planificador import Trabajo, dias_de_historial
 from oip.adquisicion.servicio import ServicioAdquisicion, url_del_comercio
 from oip.adquisicion.tipos import (
@@ -117,6 +120,11 @@ _EQUIPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:_-]{0,252}")
 _COMERCIO = re.compile(r"[a-z0-9]+(?:[_-][a-z0-9]+)*")
 
 _CAMPOS_LATIDO = frozenset({"phase", "host"})
+_CAMPOS_AJUSTES = frozenset({"consultas", "horario"})
+_CAMPOS_CONSULTAS = frozenset({"dia", "usadasHoy", "usadasMes", "diario", "clientes", "mensual"})
+_CAMPOS_HORARIO = frozenset({"desde", "hasta"})
+_DIA = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_MAX_CONSULTAS = 1_000_000
 _CAMPOS_TOMAR = frozenset({"retailer"})
 _CAMPOS_RESULTADO = frozenset(
     {
@@ -208,6 +216,15 @@ def _texto(valor: Any, campo: str, patron: re.Pattern[str]) -> str:
     return valor
 
 
+def _objeto(valor: Any, campo: str, campos: frozenset[str]) -> dict[str, Any] | None:
+    """Un objeto con esos campos y ninguno más, o ``None``."""
+    if valor is None:
+        return None
+    if not isinstance(valor, dict) or valor.keys() != campos:
+        raise CuerpoInvalido(campo)
+    return valor
+
+
 def _iso(instante: dt.datetime | None) -> str | None:
     if instante is None:
         return None
@@ -259,6 +276,43 @@ class RecepcionIngesta:
         fase = _entero(datos.get("phase"), "phase", 1, 2)
         equipo = _texto(datos.get("host"), "host", _EQUIPO)
         return self._servicio.latido(fase, equipo, ahora)
+
+    # --- Ajustes de la PC (CTR-24 v1.4; DEC-378) ----------------------------------------
+
+    def ajustes(self, cuerpo: bytes, ahora: dt.datetime) -> dict[str, Any]:
+        """Guarda lo que la PC dice que tiene y responde lo que debe tener."""
+        datos = leer_json(cuerpo)
+        _solo(datos, _CAMPOS_AJUSTES)
+        consultas = _objeto(datos.get("consultas"), "consultas", _CAMPOS_CONSULTAS)
+        horario = _objeto(datos.get("horario"), "horario", _CAMPOS_HORARIO)
+        dia, hoy, mes, topes, horas = None, 0, 0, None, None
+        if consultas is not None:
+
+            def n(campo: str, minimo: int = 0) -> int:
+                return _entero(consultas.get(campo), f"consultas.{campo}", minimo, _MAX_CONSULTAS)
+
+            try:
+                dia = dt.date.fromisoformat(_texto(consultas.get("dia"), "consultas.dia", _DIA))
+            except CuerpoInvalido:
+                raise
+            except ValueError:
+                raise CuerpoInvalido("consultas.dia") from None
+            hoy, mes = n("usadasHoy"), n("usadasMes")
+            topes = Topes(n("diario", 1), n("clientes"), n("mensual", 1))
+        if horario is not None:
+            horas = (
+                _entero(horario.get("desde"), "horario.desde", 0, 23),
+                _entero(horario.get("hasta"), "horario.hasta", 1, 24),
+            )
+        self._adq.guardar_reporte(ReporteWorker(a_utc(ahora, "ahora"), dia, hoy, mes, topes, horas))
+        pide = ajustes(self._cfg)
+        t, h = pide.topes, pide.horario
+        return {
+            "consultas": None
+            if t is None
+            else {"diario": t.diario, "clientes": t.clientes, "mensual": t.mensual},
+            "horario": None if h is None else {"desde": h[0], "hasta": h[1]},
+        }
 
     # --- Tomar --------------------------------------------------------------------------
 

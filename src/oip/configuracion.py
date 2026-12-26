@@ -968,6 +968,26 @@ class Seguimiento(_Seccion):
     sources: _tabla(Codigo, SeguimientoExterno) | None = None
 
 
+class EquipoWorker(_Seccion):
+    """Lo que Jesús decide de su PC en el tablero y el Worker toma por ``POST /v1/ajustes``
+    (DEC-378; T93; CTR-24 v1.4). Todo es opcional: lo que falta se queda como lo tiene la PC.
+    ``monthly_cap``: las consultas al mes del plan de SerpApi. ``start_hour`` y ``end_hour``: el
+    horario de la PC, en horas completas de ``general.timezone`` (fin excluido; 24 = medianoche).
+    El tope diario no está aquí: es la suma de ``tracking.sources`` de lo encendido."""
+
+    monthly_cap: EnteroPositivo | None = None
+    start_hour: Annotated[int, Strict(), Field(ge=0, le=23)] | None = None
+    end_hour: Annotated[int, Strict(), Field(ge=1, le=24)] | None = None
+
+    @model_validator(mode="after")
+    def _horario_completo(self) -> EquipoWorker:
+        if (self.start_hour is None) != (self.end_hour is None):
+            raise ValueError("start_hour y end_hour: van los dos o ninguno")
+        if self.start_hour is not None and self.start_hour >= (self.end_hour or 0):
+            raise ValueError("start_hour: debe ser menor que end_hour")
+        return self
+
+
 class FuenteFichaAmazon(_Seccion):
     """De dónde sale la ficha de Amazon (DEC-359; T70): hoy solo ``keepa``, un servicio de
     terceros que el Worker consulta por código de barras o por marca + modelo.
@@ -1027,6 +1047,7 @@ class Adquisicion(_Seccion):
     worker_silence_minutes: EnteroPositivo
     recheck_timeout_s: EnteroPositivo
     discovery: _tabla(Codigo, Descubrimiento)
+    worker: EquipoWorker | None = None
 
     @model_validator(mode="after")
     def _urls_de_sus_categorias(self) -> Adquisicion:

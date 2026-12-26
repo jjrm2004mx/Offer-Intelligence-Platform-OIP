@@ -199,7 +199,7 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
      migraciones se lanzan a mano, **después del respaldo** del paso 3.
 
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
-   (debe decir `0018_precios_locales (head)` con las migraciones de hoy).
+   (debe decir `0019_reporte_worker (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
 
 Ninguna migración se edita ni se reemplaza por un `ALTER` manual (DEC-179). Desde el primer
@@ -233,7 +233,7 @@ cd ~/oip-pruebas
   $A current                                                      # 0001_esquema
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 0
   $A upgrade head
-  $A current                                                      # 0018_precios_locales (head)
+  $A current                                                      # 0019_reporte_worker (head)
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 3
   podman exec oip-db dropdb -U oip oip_poc_migraciones
 )
@@ -590,7 +590,7 @@ construir, respaldo y su prueba, `systemctl --user restart oip-migraciones`). De
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 mkdir -p ~/oip/config
 cp config/*.yaml ~/oip/config/
 ls -l ~/oip/config
@@ -876,7 +876,7 @@ su prueba, migración si hace falta) y se copia `config/` como en §1.12, paso 1
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 cp config/*.yaml ~/oip/config/
 ```
 
@@ -1186,7 +1186,7 @@ respaldo y su prueba, migración):
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 file deploy/quadlet/oip-bot.container deploy/oip-salida.sh      # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
 ```
@@ -1266,7 +1266,7 @@ cola queda vacía mientras los comercios sigan con `active: false`.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 podman exec oip-db psql -U oip -d oip -tAc \
   "SELECT rolcanlogin, rolconnlimit FROM pg_roles WHERE rolname = 'oip_ingesta'"   # f|3
 ```
@@ -1307,7 +1307,7 @@ carga sus observaciones con el cargador de la parte B y da una vuelta del planif
 cd ~/oip-pruebas
 ss -ltn | grep -c ':8481 '                                      # 0: libre
 podman ps --format '{{.Names}} {{.Ports}}' | grep -c 8481       # 0
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 cp config/*.yaml ~/oip/config/
 file deploy/quadlet/oip-ingesta.container deploy/oip-salida.sh  # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
@@ -1441,7 +1441,7 @@ construir, migrar). La imagen nueva también lee la configuración "3": se insta
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 systemctl --user restart oip-ingesta oip-avisos oip-web
 systemctl --user is-active oip-ingesta oip-avisos oip-web      # active (tres veces)
 ~/oip/bin/oip-salida.sh mostrar oip-ingesta                    # la tabla inet oip_salida
@@ -1593,7 +1593,7 @@ Inicio de la imagen nueva falla. La imagen anterior sí trabaja con el esquema n
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 ```
 
 **2. `LOGIN` y contraseña de `oip_config`**, como `oip_avisos` en §1.13, paso 2: el secreto,
@@ -1750,7 +1750,7 @@ migrar). **Se migra antes de reiniciar**: sin MIG-0014 el botón no puede guarda
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 ```
 
 **2. Reiniciar los tres servicios** (los tres leen el resultado nuevo, "elige el artículo") y
@@ -1786,7 +1786,7 @@ se crea ningún trabajo para ellos.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 ```
 
 **2. Reiniciar** `oip-web`, `oip-ingesta` y `oip-avisos`, y comprobar que los tres quedan `active`.
@@ -1835,7 +1835,7 @@ puertos, contenedores ni configuración nueva; el motor no cambia.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 ```
 
 **2. Reiniciar solo `oip-web`** y comprobar:
@@ -1867,7 +1867,7 @@ instalados. Sin secretos, puertos, contenedores ni configuración nueva.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 ```
 
 **2. Reiniciar `oip-web` y `oip-ingesta`**, que es quien vuelve a calcular las ofertas, y comprobar:
@@ -1901,7 +1901,7 @@ puertos ni configuración nueva.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0018_precios_locales (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
 ```
 
 **2. Reiniciar `oip-web` y `oip-avisos`** (el aviso 🛑 ahora enlaza a la pantalla) y comprobar:
@@ -1923,6 +1923,44 @@ permisos, lo autorizado se queda:
 ```bash
 cd ~/oip-pruebas
 deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade 0016_compras
+```
+
+### 1.29 La PC se ajusta desde el tablero (parte C; T93)
+
+Agrega una tabla de un renglón y sus permisos a `oip_ingesta` y `oip_lector`. Sin secretos, puertos
+ni contenedores nuevos. **Primero Rocky y después la PC:** un Worker anterior sigue igual con este
+Core, y un Worker nuevo con el Core anterior conserva lo suyo.
+
+**1. Imagen y esquema.** Se sigue §1.5 y **se migra antes de reiniciar**:
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+```
+
+**2. Reiniciar los tres servicios** (todos leen la configuración, que acepta campos nuevos) y comprobar:
+
+```bash
+cd ~/oip-pruebas
+systemctl --user restart oip-web oip-ingesta oip-avisos
+systemctl --user is-active oip-web oip-ingesta oip-avisos               # active, tres veces
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8480/entrar   # 200
+```
+
+**3. Antes de actualizar la PC**, revisar en Configuración › Búsqueda automática el reparto por
+comercio: al actualizarse, la PC toma esa suma como tope del día, aunque tuviera otro.
+
+**4. Actualizar el Worker** (`docs/runbook/pc-sola.md` de `oip-worker`). En un minuto o dos,
+Configuración › Tu PC debe mostrar lo usado hoy y en el mes. Si a los 5 minutos no hay reporte, revisar
+la VPN y la ventana "OIP servir".
+
+**5. Vuelta atrás.** Primero, si ya se guardó algo en "Tu PC", dejar vacíos esos valores: el código
+anterior no los conoce. Después, la imagen anterior (§1.10). La tabla puede quedarse; bajarla solo
+pierde el último reporte. La PC conserva los últimos valores que tomó:
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade 0018_precios_locales
 ```
 
 ## 2. Trampas conocidas

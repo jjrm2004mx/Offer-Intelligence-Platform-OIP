@@ -77,8 +77,7 @@ Servida por `oip-worker descubrimiento servir` (CTR-28), **solo en `127.0.0.1`**
 | `GET /descubrimiento` | HTML con: si el descubrimiento está **activo**, la hora local, el horario, la pausa entre páginas y la **lista de la corrida**: una fila por página que toca ahora, con la categoría y la **URL exacta** que hay que abrir (ya con `Nao`). Si no toca nada (fuera de horario, apagado, detenido por un `ALTO`, topes cumplidos), lo dice en una línea y la lista va vacía. Trae un formulario con un cuadro de texto para pegar el JSON y un botón **Enviar** |
 | `GET /descubrimiento/corrida.json` | Lo mismo que la lista, en JSON: `{"activo": true, "motivo": null, "pausaSegundos": 30, "paginas": [{"categoria": "...", "url": "...", "nao": 0}]}` |
 | `POST /descubrimiento/pagina` | Recibe **un** documento de §1 (del formulario o como `application/json`). Responde `200 {"aceptados": N, "rechazados": [{"itemId": "...", "motivo": "..."}], "siguiente": "<url o null>"}` o `422 {"error": "<código>", "campo": "<ruta>"}` si el documento entero no vale |
-| `GET /horario` y `POST /horario` | Pantalla para Jesús (la fuente no la usa): cambia `hora_inicio` y `hora_fin` de `descubrimiento.toml` y nada más. El `POST` solo llega del formulario (`desde` de 0 a 23, `hasta` de 1 a 24, excluida); si no vale, `422` y el archivo queda igual |
-| `GET /consultas` y `POST /consultas` | Pantalla para Jesús (la fuente no la usa; DEC-377): muestra las búsquedas de SerpApi usadas hoy y en el mes, y cambia `diario`, `clientes` y `mensual` para siempre o solo por el mes en curso. El `POST` solo llega del formulario; si no vale, `422` y nada cambia. Se guardan en el contador (`serpapi.sqlite3`), que manda sobre `parametros.toml`; `oip-worker correr` los toma en la búsqueda siguiente, sin reiniciar |
+| `GET /horario` y `GET /consultas` | `302` al tablero, Configuración › Tu PC (`http://127.0.0.1:8480/configuracion/pc`), donde se cambian desde DEC-378. Ya no aceptan `POST` |
 
 Seguridad de la página:
 
@@ -104,7 +103,7 @@ El Worker, no la fuente, lleva el estado: `nao` por categoría (no se reinicia c
 
 ## 4. `descubrimiento.toml`
 
-En la carpeta de configuración del Worker (`~/.oip-worker/descubrimiento.toml`), fuera del repo; el repo trae `descubrimiento.example.toml`. Lo edita Jesús (el horario, también desde `/horario`); el Worker lo relee en cada `GET` y, si no valida, no da URLs y muestra el error.
+En la carpeta de configuración del Worker (`~/.oip-worker/descubrimiento.toml`), fuera del repo; el repo trae `descubrimiento.example.toml`. Lo edita Jesús (el horario, desde el tablero: el Worker escribe `hora_inicio` y `hora_fin`, DEC-378); el Worker lo relee en cada `GET` y, si no valida, no da URLs y muestra el error.
 
 ```toml
 version = "2026-12-17.1"

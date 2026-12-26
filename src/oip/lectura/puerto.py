@@ -18,6 +18,7 @@ from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
 
+from oip.adquisicion.equipo import ReporteWorker
 from oip.lectura.filtros import (
     FiltroArticulos,
     FiltroCargas,
@@ -73,6 +74,10 @@ class ConsultasLectura(Protocol):
         """Lo que la pantalla Inicio resume a ``al`` (DEC-360): oportunidades abiertas por
         nivel y su ganancia guardada, revisión manual, lo descubierto hoy, el Worker, las
         consultas del día a la fuente externa, las pausas y la configuración activa."""
+        ...
+
+    def reporte_worker(self) -> ReporteWorker | None:
+        """Lo último que dijo la PC de sus consultas y su horario (DEC-378)."""
         ...
 
     def no_convienen(self, al: datetime) -> NoConvienen:

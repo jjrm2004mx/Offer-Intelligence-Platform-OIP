@@ -1812,8 +1812,8 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
                 f"{base}.daily_cap",
                 f"Consultas al día en {comercio}",
                 "consultas",
-                "Las hace SerpApi. El plan gratis trae 250 al mes: 8 al día."
-                + _si_esta_apagado(c, codigo),
+                "Las hace SerpApi. El plan gratis trae 250 al mes: 8 al día. Tu PC toma la suma "
+                "de tus comercios encendidos." + _si_esta_apagado(c, codigo),
                 a=1000,
             )
         )
@@ -1899,7 +1899,79 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
     )
 
 
-# --- 11. Búsquedas de clientes ---------------------------------------------------------------
+# --- 11. Tu PC -------------------------------------------------------------------------------
+
+
+def _pc(c: Configuracion, a: Adquisicion) -> Seccion:
+    def campo(nombre: str, etiqueta: str, unidad: str, ayuda: str, de: int, hasta: int) -> Campo:
+        return dataclasses.replace(
+            _entero(f"acquisition.worker.{nombre}", etiqueta, unidad, ayuda, de=de, a=hasta),
+            opcional=True,
+        )
+
+    encendidos = [
+        (textos.comercio(k), f)
+        for k, f in (a.tracking.sources or {}).items()
+        if c.retailers[k].active
+    ]
+    reparto = "; ".join(f"{nombre}, {f.daily_cap}" for nombre, f in encendidos)
+    total = sum(f.daily_cap for _, f in encendidos)
+    de_clientes = sum(f.client_reserve or 0 for _, f in encendidos)
+    return Seccion(
+        "pc",
+        "Tu PC",
+        "Cuándo trabaja tu PC y cuántas consultas de SerpApi puede gastar.",
+        "robot",
+        _BUSCA,
+        "busqueda",
+        (
+            Grupo(
+                "Consultas de SerpApi",
+                f"Al día, tu PC usa la suma de tus comercios encendidos: {total} ({reparto}), y "
+                f"de esas aparta {de_clientes} para tus clientes. Se cambian en Búsqueda "
+                "automática."
+                if encendidos
+                else "Ningún comercio encendido usa SerpApi.",
+                (
+                    campo(
+                        "monthly_cap",
+                        "Consultas al mes de tu plan",
+                        "consultas",
+                        "El plan gratis trae 250. Al llegar a ellas, tu PC se detiene hasta el "
+                        "día 1. Vacío: se queda el que tiene tu PC.",
+                        1,
+                        100_000,
+                    ),
+                ),
+                "RN-010",
+            ),
+            Grupo(
+                "Horario",
+                "En estas horas se buscan ofertas y tu PC no se suspende, si está conectada a la "
+                "corriente. Vacío: se queda el que tiene tu PC.",
+                (
+                    campo(
+                        "start_hour",
+                        "Empieza a las",
+                        "h",
+                        "De 0 a 23. Tu PC despierta 5 minutos antes.",
+                        0,
+                        23,
+                    ),
+                    campo("end_hour", "Termina a las", "h", "De 1 a 24; 24 es medianoche.", 1, 24),
+                ),
+                "RN-010",
+            ),
+        ),
+        (
+            ("Consultas al mes", "acquisition.worker.monthly_cap"),
+            ("Empieza a las", "acquisition.worker.start_hour"),
+            ("Termina a las", "acquisition.worker.end_hour"),
+        ),
+    )
+
+
+# --- 12. Búsquedas de clientes ---------------------------------------------------------------
 
 
 def _clientes(s: BusquedaCliente) -> Seccion:
@@ -2024,7 +2096,7 @@ def _clientes(s: BusquedaCliente) -> Seccion:
     )
 
 
-# --- 12. Marcas y productos ------------------------------------------------------------------
+# --- 13. Marcas y productos ------------------------------------------------------------------
 
 
 def _listas(c: Configuracion) -> Seccion:
@@ -2132,6 +2204,7 @@ def secciones(configuracion: Configuracion) -> tuple[Seccion, ...]:
         if any(esta_preparado(c, k) for k in c.retailers):
             lista.append(_comercios(c, c.acquisition))
         lista.append(_busqueda(c, c.acquisition))
+        lista.append(_pc(c, c.acquisition))
     if c.client_search is not None:
         lista.append(_clientes(c.client_search))
     lista.append(_listas(c))

@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from uuid import UUID
 
 if TYPE_CHECKING:
+    from oip.adquisicion.equipo import ReporteWorker
     from oip.adquisicion.pausas import Consulta, Pausa
     from oip.adquisicion.planificador import (
         Catalogo,
@@ -261,6 +262,10 @@ class RepositorioAdquisicion(Protocol):
         ...
 
     def ultimo_latido(self, *, aceptado: bool) -> Latido | None: ...
+
+    def guardar_reporte(self, reporte: ReporteWorker) -> None:
+        """Reemplaza lo último que dijo la PC (TAB-36; DEC-378)."""
+        ...
 
     def guardar_recibo(self, recibo: Recibo) -> None:
         """Inserta un recibo; repetir trabajo y clave es ``ErrorDeIntegridad``."""

@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
 
+from oip.adquisicion.equipo import ReporteWorker, Topes
 from oip.adquisicion.pausas import Consulta, Pausa
 from oip.adquisicion.planificador import Trabajo
 from oip.adquisicion.tipos import EstadoTrabajo, Resultado, TipoTrabajo
@@ -42,6 +43,8 @@ __all__ = [
     "fila_trabajo",
     "id_de_trabajo",
     "latido_de_fila",
+    "fila_reporte",
+    "reporte_de_fila",
     "pausa_de_fila",
     "recibo_de_fila",
     "trabajo_de_fila",
@@ -205,6 +208,41 @@ def fila_latido(latido: Latido) -> Fila:
 
 def latido_de_fila(f: Mapping[str, Any]) -> Latido:
     return Latido(f["accepted"], f["phase"], f["seen_at"])
+
+
+def fila_reporte(r: ReporteWorker) -> Fila:
+    if not isinstance(r, ReporteWorker):
+        raise TypeError("reporte: se esperaba un ReporteWorker")
+    t = r.topes
+    desde, hasta = r.horario or (None, None)
+    return normalizar(
+        tablas.worker_report,
+        {
+            "id": 1,
+            "received_at": r.recibido_en,
+            "day": r.dia,
+            "used_today": r.usadas_hoy,
+            "used_month": r.usadas_mes,
+            "daily_cap": None if t is None else t.diario,
+            "client_reserve": None if t is None else t.clientes,
+            "monthly_cap": None if t is None else t.mensual,
+            "start_hour": desde,
+            "end_hour": hasta,
+        },
+    )
+
+
+def reporte_de_fila(f: Mapping[str, Any]) -> ReporteWorker:
+    return ReporteWorker(
+        recibido_en=f["received_at"],
+        dia=f["day"],
+        usadas_hoy=f["used_today"],
+        usadas_mes=f["used_month"],
+        topes=None
+        if f["daily_cap"] is None
+        else Topes(f["daily_cap"], f["client_reserve"], f["monthly_cap"]),
+        horario=None if f["start_hour"] is None else (f["start_hour"], f["end_hour"]),
+    )
 
 
 def fila_recibo(r: Recibo) -> Fila:

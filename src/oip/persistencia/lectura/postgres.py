@@ -37,6 +37,7 @@ from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
+from oip.adquisicion.equipo import ReporteWorker
 from oip.adquisicion.tipos import PRESUPUESTO_AGOTADO
 from oip.catalogos import Canal, EstadoCanal, Motivo, Nivel, Resultado
 from oip.configuracion import ConfiguracionVersionada
@@ -94,6 +95,7 @@ from oip.lectura.modelos import (
 from oip.lectura.puerto import DemasiadasFilas
 from oip.persistencia import tablas
 from oip.persistencia.adquisicion import tablas as tablas_a
+from oip.persistencia.adquisicion._filas import reporte_de_fila
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.compras import tablas as tablas_compras
 from oip.persistencia.lectura import _avisos, _solicitudes
@@ -402,6 +404,10 @@ class ConsultasLecturaPostgres:
         )
         filas = self._correr(lambda c: c.execute(consulta).all())
         return contar_motivos((f[0], f[1], f[2]) for f in filas)
+
+    def reporte_worker(self) -> ReporteWorker | None:
+        filas = self._correr(lambda c: _filas(c, select(tablas_a.worker_report)))
+        return reporte_de_fila(filas[0]) if filas else None
 
     def hoy(self, al: datetime) -> Hoy:
         al = _con_zona(al, "al")

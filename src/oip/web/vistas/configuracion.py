@@ -17,12 +17,20 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from oip.adquisicion.equipo import (
+    ReporteWorker,
+    Topes,
+    ajustes,
+    dia_en_que_se_acaban,
+    ya_los_tomo,
+)
 from oip.catalogos import Nivel
 from oip.configurable.archivo import AUTOR_DE_ARCHIVO
 from oip.configurable.cambios import Cambio
@@ -350,6 +358,11 @@ _CUANDO = (
         "Se usa desde la próxima búsqueda; las que ya terminaron se quedan igual.",
     ),
     (
+        ("acquisition.worker.",),
+        "Tu PC lo toma en un par de minutos si está encendida y con la VPN conectada; si no, "
+        "cuando vuelva.",
+    ),
+    (
         ("acquisition.tracking.", "acquisition.amazon.", "acquisition.worker_silence_minutes"),
         "Se usa desde la siguiente vuelta, en un par de minutos.",
     ),
@@ -363,8 +376,8 @@ _DIAS_DEL_MES = 30
 
 def _consultas_de_serpapi(c: Configuracion) -> int:
     """Lo más que pediría al día con lo que está encendido."""
-    fuentes = (c.acquisition.tracking.sources if c.acquisition is not None else None) or {}
-    return sum(f.daily_cap for codigo, f in fuentes.items() if c.retailers[codigo].active)
+    topes = ajustes(c).topes
+    return 0 if topes is None else topes.diario
 
 
 def _frases_de_comercios(antes: Configuracion, despues: Configuracion) -> list[str]:
@@ -384,12 +397,15 @@ def _frases_de_comercios(antes: Configuracion, despues: Configuracion) -> list[s
     hoy, nuevas = _consultas_de_serpapi(antes), _consultas_de_serpapi(despues)
     if nuevas > hoy:
         al_mes = nuevas * _DIAS_DEL_MES
+        propio = None if (t := ajustes(despues).topes) is None else t.mensual
+        plan = propio or _GRATIS_AL_MES
         frases.append(
             f"SerpApi: de {hoy:,} a {nuevas:,} consultas al día como máximo, unas {al_mes:,} al "
             "mes."
             + (
-                f" El plan gratis trae {_GRATIS_AL_MES}, y tu PC se detiene al llegar a su tope."
-                if al_mes > _GRATIS_AL_MES
+                f" {'Tu plan' if propio else 'El plan gratis'} trae {plan:,}, y tu PC se detiene "
+                "al llegar a su tope."
+                if al_mes > plan
                 else ""
             )
         )
@@ -692,6 +708,56 @@ async def enviar_regresar(solicitud: Request) -> Response:
     return await _con_formulario(solicitud, _regresar)
 
 
+# --- Tu PC (DEC-378) -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _TuPc:
+    """Lo último que dijo la PC, y si ya usa lo que pide el tablero."""
+
+    visto: Momento
+    al_corriente: bool
+    responde: bool
+    topes: Topes | None
+    usadas_hoy: int
+    usadas_mes: int
+    quedan: int
+    horario: str | None
+    se_acaban: str | None
+    acabadas: bool
+
+
+def _tu_pc(solicitud: Request, activa: VersionConfiguracion) -> _TuPc | None:
+    """``None`` si la PC todavía no manda sus datos (Worker anterior a T93)."""
+    r: ReporteWorker | None = solicitud.app.state.consultas.reporte_worker()
+    c = activa.configuracion.contenido
+    if r is None or c.acquisition is None:
+        return None
+    ahora = _ahora(solicitud)
+    hoy = ahora.astimezone(ZoneInfo(c.general.timezone)).date()
+    # Un reporte de ayer ya no cuenta para hoy; uno del mes pasado, tampoco para este mes.
+    del_dia = r.dia == hoy
+    del_mes = r.dia is not None and (r.dia.year, r.dia.month) == (hoy.year, hoy.month)
+    usadas_hoy, usadas_mes = r.usadas_hoy * del_dia, r.usadas_mes * del_mes
+    acaban = quedan = None
+    if r.topes is not None and r.topes.mensual is not None:
+        quedan = max(0, r.topes.mensual - usadas_mes)
+        acaban = dia_en_que_se_acaban(hoy, usadas_hoy, usadas_mes, r.topes.diario, r.topes.mensual)
+    silencio = timedelta(minutes=c.acquisition.worker_silence_minutes)
+    return _TuPc(
+        visto=_momento(solicitud, activa, r.recibido_en),
+        al_corriente=ya_los_tomo(r, ajustes(c)),
+        responde=ahora - r.recibido_en < silencio,
+        topes=r.topes,
+        usadas_hoy=usadas_hoy,
+        usadas_mes=usadas_mes,
+        quedan=quedan or 0,
+        horario=None if r.horario is None else f"{r.horario[0]}:00 a {r.horario[1]}:00",
+        se_acaban=None if acaban is None else f"{acaban.day} de {MESES[acaban.month - 1]}",
+        acabadas=acaban == hoy,
+    )
+
+
 # --- Una sección -----------------------------------------------------------------------------
 
 
@@ -726,6 +792,8 @@ def _pintar(
         pausas=solicitud.app.state.consultas.hoy(_ahora(solicitud)).pausas
         if hoja.seccion.slug == "comercios"
         else (),
+        es_tu_pc=hoja.seccion.slug == "pc",
+        pc=_tu_pc(solicitud, activa) if hoja.seccion.slug == "pc" else None,
         max_nota=MAX_NOTA,
         **{**base, **contexto},
     )

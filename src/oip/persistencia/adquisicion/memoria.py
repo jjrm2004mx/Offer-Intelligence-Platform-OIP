@@ -19,6 +19,7 @@ from uuid import UUID
 
 from sqlalchemy import Table
 
+from oip.adquisicion.equipo import ReporteWorker
 from oip.adquisicion.pausas import Consulta, Pausa
 from oip.adquisicion.planificador import (
     Catalogo,
@@ -322,6 +323,9 @@ class RepositorioAdquisicionMemoria:
         with self._mutex:
             fila = self._filas["worker_heartbeat"].get((aceptado,))
         return None if fila is None else _filas.latido_de_fila(fila)
+
+    def guardar_reporte(self, reporte: ReporteWorker) -> None:
+        self._escribir((tablas.worker_report, _filas.fila_reporte(reporte), True))
 
     def guardar_recibo(self, recibo: Recibo) -> None:
         self._escribir((tablas.worker_receipt, _filas.fila_recibo(recibo), False))

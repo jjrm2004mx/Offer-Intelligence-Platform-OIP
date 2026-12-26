@@ -76,10 +76,11 @@ def _create_tables(sql: str) -> dict[str, frozenset[str]]:
     return tablas_sql
 
 
-def test_revisiones_0001_a_0018_en_cadena():
+def test_revisiones_0001_a_0019_en_cadena():
     config, _ = _config()
     guion = ScriptDirectory.from_config(config)
-    assert guion.get_heads() == ["0018_precios_locales"]
+    assert guion.get_heads() == ["0019_reporte_worker"]
+    assert guion.get_revision("0019_reporte_worker").down_revision == "0018_precios_locales"
     assert guion.get_revision("0018_precios_locales").down_revision == "0017_reanudar_comercio"
     assert guion.get_revision("0017_reanudar_comercio").down_revision == "0016_compras"
     assert guion.get_revision("0016_compras").down_revision == "0015_descubiertos_comercios"
@@ -309,6 +310,7 @@ def test_0004_no_se_edita_0001_ni_0003():
     guion = ScriptDirectory.from_config(config)
     revisiones = [r.revision for r in guion.walk_revisions("base", "heads")]
     assert revisiones == [
+        "0019_reporte_worker",
         "0018_precios_locales",
         "0017_reanudar_comercio",
         "0016_compras",
