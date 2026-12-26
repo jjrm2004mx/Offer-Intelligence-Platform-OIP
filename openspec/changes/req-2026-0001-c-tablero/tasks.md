@@ -363,7 +363,8 @@ Las pruebas marcadas `integracion` se corren en Rocky con el runbook §1.8 (el p
 
 - [x] 93.1 Sección "Tu PC", MIG-0019 y `POST /v1/ajustes`
 - [x] 93.2 El Worker toma los valores y retira `/consultas` y `/horario`
-- [ ] 93.3 Instalar: primero Rocky (runbook §1.29) y después la PC
+- [x] 93.3 Instalar: primero Rocky (runbook §1.29) y después la PC (2026-12-26)
+- [x] 93.4 Campos sin guardar: salen llenos con lo que reporta la PC
 
 ## Matriz de cobertura
 

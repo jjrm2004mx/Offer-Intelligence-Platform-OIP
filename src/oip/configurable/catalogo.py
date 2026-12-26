@@ -1938,7 +1938,7 @@ def _pc(c: Configuracion, a: Adquisicion) -> Seccion:
                         "Consultas al mes de tu plan",
                         "consultas",
                         "El plan gratis trae 250. Al llegar a ellas, tu PC se detiene hasta el "
-                        "día 1. Vacío: se queda el que tiene tu PC.",
+                        "día 1. Si no has guardado otro, ves el que ya tiene tu PC.",
                         1,
                         100_000,
                     ),
@@ -1948,7 +1948,7 @@ def _pc(c: Configuracion, a: Adquisicion) -> Seccion:
             Grupo(
                 "Horario",
                 "En estas horas se buscan ofertas y tu PC no se suspende, si está conectada a la "
-                "corriente. Vacío: se queda el que tiene tu PC.",
+                "corriente. Si no has guardado otro, ves el que ya tiene tu PC.",
                 (
                     campo(
                         "start_hour",
