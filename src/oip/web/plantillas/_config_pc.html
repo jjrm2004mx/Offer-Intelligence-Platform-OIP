@@ -1,0 +1,26 @@
+{#- Lo que dice la PC de Jesús ahora mismo (DEC-378; TAB-36). ``pc`` es ``_TuPc`` o nada. -#}
+{% from "_macros.html" import hace, icono with context %}
+{% if pc is none %}
+<div class="mensaje mensaje-aviso">{{ icono("info") }}<p><strong>Tu PC todavía no manda sus datos aquí.</strong> Aparecen cuando su Worker esté actualizado, abierto y con la VPN conectada.</p></div>
+{% else %}
+<section class="tarjeta heroe bloque-chico" aria-labelledby="pc-ahora">
+<div class="heroe-arriba">
+<div>
+<h2 id="pc-ahora">Tu PC ahora</h2>
+<p class="subtitulo">{% if not pc.responde %}No responde: esto es lo último que dijo.{% elif pc.al_corriente %}Ya usa los valores de esta pantalla.{% else %}Todavía no toma los últimos cambios. Tarda un par de minutos.{% endif %} Última señal: {{ hace(pc.visto) }}.</p>
+</div>
+</div>
+<dl class="heroe-cifras">
+{% if pc.topes %}
+<div><dt>Consultas de hoy</dt><dd><span class="cifra-valor">{{ "{:,}".format(pc.usadas_hoy) }} de {{ "{:,}".format(pc.topes.diario) }}</span><span class="cifra-nota">{{ "{:,}".format(pc.topes.clientes) }} apartadas para clientes</span></dd></div>
+<div><dt>Consultas del mes</dt><dd><span class="cifra-valor">{{ "{:,}".format(pc.usadas_mes) }} de {{ "{:,}".format(pc.topes.mensual) }}</span><span class="cifra-nota">quedan {{ "{:,}".format(pc.quedan) }}</span></dd></div>
+{% endif %}
+{% if pc.horario %}<div><dt>Horario</dt><dd><span class="cifra-valor">{{ pc.horario }}</span><span class="cifra-nota">todos los días</span></dd></div>{% endif %}
+</dl>
+{% if pc.topes and pc.acabadas %}
+<p class="body-sm"><strong>Ya no quedan consultas de este mes:</strong> OIP no ratifica precios ni atiende búsquedas de clientes hasta el día 1.</p>
+{% elif pc.topes and pc.se_acaban %}
+<p class="body-sm"><strong>Si se usan todas, las de este mes se acaban antes del {{ pc.se_acaban }}.</strong> Desde ese día tampoco habría para búsquedas de clientes. Para que alcancen, baja las de cada comercio en <a href="/configuracion/busqueda">Búsqueda automática</a>.</p>
+{% endif %}
+</section>
+{% endif %}

@@ -32,6 +32,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    Date,
     ForeignKey,
     Index,
     Integer,
@@ -61,6 +62,7 @@ __all__ = [
     "MODOS_BITACORA",
     "TABLAS",
     "TABLAS_0010",
+    "TABLAS_0019",
     "acquisition_notice",
     "crawl_job",
     "crawl_log",
@@ -70,6 +72,7 @@ __all__ = [
     "retailer_pause",
     "worker_heartbeat",
     "worker_receipt",
+    "worker_report",
 ]
 
 metadata = MetaData(naming_convention=CONVENCION_NOMBRES)
@@ -240,6 +243,32 @@ worker_heartbeat = _tabla(
     md=metadata,
 )
 
+# --- TAB-36 worker_report (T93) --------------------------------------------------------
+# Lo último que dijo la PC de sus consultas y su horario (DEC-378): un solo renglón.
+
+worker_report = _tabla(
+    "worker_report",
+    Column("id", SmallInteger, primary_key=True, autoincrement=False),
+    Column("received_at", TIEMPO, nullable=False),
+    Column("day", Date),
+    Column("used_today", Integer, nullable=False),
+    Column("used_month", Integer, nullable=False),
+    Column("daily_cap", Integer),
+    Column("client_reserve", Integer),
+    Column("monthly_cap", Integer),
+    Column("start_hour", SmallInteger),
+    Column("end_hour", SmallInteger),
+    CheckConstraint("id = 1", name="un_renglon"),
+    CheckConstraint("used_today >= 0 AND used_month >= 0", name="usadas_no_negativas"),
+    CheckConstraint(
+        "(daily_cap IS NULL) = (client_reserve IS NULL)"
+        " AND (daily_cap IS NULL) = (monthly_cap IS NULL)",
+        name="topes_completos",
+    ),
+    CheckConstraint("(start_hour IS NULL) = (end_hour IS NULL)", name="horario_completo"),
+    md=metadata,
+)
+
 # --- TAB-28 discovery_page (T77) ------------------------------------------------------
 
 discovery_page = _tabla(
@@ -324,6 +353,7 @@ TABLAS = (
     "worker_heartbeat",
 )
 #: TAB-28 y TAB-29 (MIG-0010), en el orden en que se crean.
+TABLAS_0019 = ("worker_report",)
 TABLAS_0010 = ("discovery_page", "discovered_item")
 #: Columnas y ``CHECK`` de TAB-21 que agrega ``0011_busqueda`` (parte D, T73).
 COLUMNAS_0011 = ("search_id", "query")

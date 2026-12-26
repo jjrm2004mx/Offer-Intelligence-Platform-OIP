@@ -280,26 +280,32 @@ def test_cada_orden_es_de_dos_campos_de_la_misma_seccion():
 @pytest.mark.parametrize(("slug", "orden"), _ordenes())
 def test_dos_valores_que_van_en_orden_no_se_cruzan(slug, orden):
     """Al cambiar uno, el mensaje queda en ese y nombra al otro con su valor."""
-    seccion = _seccion(slug)
+    base = BASE
+    if orden.menor == "acquisition.worker.start_hour":  # opcionales: hay que ponerlas antes
+        horas = _editar(
+            slug, acquisition__worker__start_hour="8", acquisition__worker__end_hour="20"
+        )
+        base = horas.configuracion.contenido
+    seccion = _seccion(slug, base)
     campos = {c.clave: c for c in seccion.campos()}
-    datos = datos_de_configuracion(BASE)
+    datos = datos_de_configuracion(base)
     menor, mayor = campos[orden.menor], campos[orden.mayor]
     valor_menor, valor_mayor = (valor_en(datos, c.ruta) for c in (menor, mayor))
 
     def escrito(campo: Campo, valor) -> str:
         return format(D(valor), "f")
 
-    pasado = editar(seccion, BASE, {menor.clave: [escrito(menor, valor_mayor + 1)]}, "v", "tablero")
+    pasado = editar(seccion, base, {menor.clave: [escrito(menor, valor_mayor + 1)]}, "v", "tablero")
     mensaje = pasado.errores[menor.clave]
     assert mensaje.startswith("Debe ser ") and orden.de_mayor in mensaje
     assert leido(mayor, valor_mayor) in mensaje and mayor.clave not in pasado.errores
     if valor_menor - 1 >= mayor.minimo:
         corto = editar(
-            seccion, BASE, {mayor.clave: [escrito(mayor, valor_menor - 1)]}, "v", "tablero"
+            seccion, base, {mayor.clave: [escrito(mayor, valor_menor - 1)]}, "v", "tablero"
         )
         assert orden.de_menor in corto.errores[mayor.clave]
     # Iguales: solo si no es estricto.
-    iguales = editar(seccion, BASE, {menor.clave: [escrito(menor, valor_mayor)]}, "v", "tablero")
+    iguales = editar(seccion, base, {menor.clave: [escrito(menor, valor_mayor)]}, "v", "tablero")
     assert (menor.clave in iguales.errores) == orden.estricto
 
 

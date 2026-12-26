@@ -98,7 +98,7 @@ def _hojas(valor, ruta=()):
 # --- Qué trae --------------------------------------------------------------------------------
 
 
-def test_las_secciones_son_trece_y_estan_agrupadas_por_tema():
+def test_las_secciones_son_catorce_y_estan_agrupadas_por_tema():
     lista = secciones(CONFIGURACIONES["produccion"])
     assert [s.titulo for s in lista] == [
         "Qué comprar",
@@ -112,6 +112,7 @@ def test_las_secciones_son_trece_y_estan_agrupadas_por_tema():
         "Avisos",
         "Comercios",
         "Búsqueda automática",
+        "Tu PC",
         "Búsquedas de clientes",
         "Marcas y productos",
     ]
@@ -262,7 +263,10 @@ def test_los_limites_caben_en_el_esquema_y_un_paso_afuera_se_explica(slug, campo
         edicion = _escribir(slug, campo, limite)
         assert edicion.generales == ()
         for mensaje in edicion.errores.values():
-            assert mensaje.startswith(("Debe ser", "No puede pedir")), (campo.clave, mensaje)
+            assert mensaje.startswith(("Debe ser", "No puede pedir", "Falta esta hora")), (
+                campo.clave,
+                mensaje,
+            )
     paso = Decimal(1) if campo.tipo is Tipo.ENTERO else Decimal("0.01")
     for afuera in (campo.minimo - paso, campo.maximo + paso):
         mensaje = _escribir(slug, campo, afuera).errores[campo.clave]
