@@ -358,3 +358,12 @@ La respuesta usa `POST /v1/resultados` sin cambios.
 - **Tope:** antes de esa hora, las búsquedas de esas categorías se apartan de `daily_cap`, para que los `TRACK` de la madrugada no las gasten; al llegar la página quedan libres.
 - **Categoría:** una página sin `categoriaOip` no se la quita a un producto que ya la tenía en TAB-29; se filtra con la que tenía. Vale para todos los comercios.
 - Sin migración, sin rutas nuevas en `oip-ingesta` y sin permisos nuevos.
+
+### 17. Best Buy por su tarea de Chrome, con SerpApi de respaldo (DEC-380; T95)
+
+Mismo flujo, respaldo y tope que Target (§16): `discovery.bestbuy.source: external` y `backup_from_hour: 12`, sin código, migración ni permisos nuevos en el Core. Lo propio está en el Worker:
+
+- **Paginado:** Best Buy numera páginas (`cp=2`), no artículos. `nao` sigue contando artículos ya pasados (de 18 en 18, hasta la página 100) y `parametro_pagina` dice cómo se escribe la URL (CTR-35 §4).
+- **URL:** `searchpage.jsp` con el código de la lista. La dirección del menú no cambia al pasar de página.
+- **Qué queda fuera:** patrocinado, Open-Box, reacondicionado y lo que no se puede agregar al carrito. La tarjeta no dice el vendedor.
+- **robots.txt:** si no permite esas direcciones o no se puede leer, el Worker no da páginas y queda SerpApi.

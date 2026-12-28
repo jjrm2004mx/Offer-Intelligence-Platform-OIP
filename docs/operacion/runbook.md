@@ -1986,6 +1986,27 @@ Configuración › Búsqueda automática, Target debe decir "La tarea de Chrome 
 **4. Vuelta atrás.** Cargar primero, con otra `version`, un archivo con `source: serpapi` y sin
 `backup_from_hour` para Target; después, la imagen anterior (§1.10).
 
+### 1.31 Best Buy por su tarea de Chrome (parte A; T95)
+
+Solo configuración: sin imagen, migración, secretos ni puertos nuevos. **Primero Rocky y después la
+PC**, como en §1.30: con la configuración anterior, el Core rechaza lo que entregue la tarea.
+
+**1. Configuración.**
+
+```bash
+cd ~/oip-pruebas
+cp config/*.yaml ~/oip/config/
+deploy/oip-contenedor.sh oip config cargar /app/config/oip-config.yaml --conservar-tablero   # "created": true
+```
+
+**2. PC.** Actualizar el Worker y seguir `docs/runbook/descubrimiento.md` §2.2 de `oip-worker`.
+
+**3. Encender** (G5 de Jesús): repartir las consultas de SerpApi en Configuración › Búsqueda
+automática y encender Best Buy en Configuración › Comercios. Mientras esté apagado, sus
+páginas se guardan pero no se confirma ningún precio.
+
+**4. Vuelta atrás.** Apagar Best Buy en el tablero y poner `activo = false` en su archivo de la PC.
+
 ## 2. Trampas conocidas
 
 Tomadas del insumo `docs/arquitectura/insumos/referencia-stack-tickets.md` (T-01 a T-15). Las
