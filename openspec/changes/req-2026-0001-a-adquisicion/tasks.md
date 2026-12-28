@@ -160,7 +160,21 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [x] 94.1 Worker: página local por comercio, lector y tarea de Chrome
 - [x] 94.2 Core: respaldo por categoría y categoría conservada
 - [x] 94.3 Instalar (runbook §1.30) y crear la tarea de Chrome (Jesús) — 2026-12-27; primera corrida: 70 artículos aceptados, 0 rechazados
-- [ ] 94.4 Primera corrida real revisada, incluida la segunda página (`Nao=24`)
+- [x] 94.4 Primera corrida real revisada, incluida la segunda página (`Nao=24`) — 2026-12-28; 113 ofertas en 5 páginas, 3 de ellas la segunda
+
+## 95. T95 — Best Buy por su tarea de Chrome, con SerpApi de respaldo (DEC-380)
+
+- **Objetivo:** que Best Buy se descubra igual que Target. **Repos:** `oip-worker` y el Core.
+- **Construye:** design §17; en el Worker, el paginado por número de página, `descubrimiento-bestbuy.toml` y la tarea con su lector.
+- **Comportamientos esperados:** los de T94, y la URL avanza con `cp` hasta la página 100 y vuelve a la primera.
+- **Pruebas:** `tests/test_t95_bestbuy_chrome.py` en `oip-worker` y `tests/test_t94_target_chrome.py` en el Core, con páginas **sintéticas**. El lector se corrió además, sin red, con las páginas que guardó Jesús (página 2: 13 artículos de 18 tarjetas).
+- **Depende de:** T94. **Estimación:** 8 h.
+
+- [x] 95.1 Worker: paginado, lector y tarea de Chrome
+- [x] 95.2 Core: configuración
+- [ ] 95.3 robots.txt de Best Buy permite las direcciones
+- [ ] 95.4 Instalar (runbook §1.31), crear la tarea de Chrome y encender Best Buy (Jesús)
+- [ ] 95.5 Primera corrida real revisada, incluida la segunda página (`cp=2`)
 
 ## Matriz de cobertura
 

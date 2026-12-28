@@ -186,18 +186,48 @@ def test_igual_en_postgres(motor, prueba):
     prueba(ing)
 
 
+def test_best_buy_entra_igual_por_chrome():
+    """Con la configuración de producción y Best Buy encendido (DEC-380)."""
+    ing = t77.Ingesta77(
+        t81._config(
+            "bestbuy",
+            acquisition__discovery__bestbuy={
+                "categories": ["electronics", "video_games"],
+                "prefilter_min_discount_pct": 40,
+                "urls": {},
+                "source": "external",
+                "backup_from_hour": 12,
+            },
+        )
+    )
+    datos = t81._doc("bestbuy", "6500001")
+    datos["fuente"] = "navegador"
+    datos["pagina"] |= {
+        "categoria": "headphones",
+        "categoriaOip": "electronics",
+        "url": "https://www.bestbuy.com/site/searchpage.jsp?id=pcat17071&cp=2",
+        "nao": 18,
+    }
+    datos["idempotencyKey"] = f"bestbuy|{datos['pagina']['url']}|2026-12-16T09:58-08:00"
+    r = ing.descubrir(datos)
+    assert r.status_code == 200, r.text
+    assert r.json()["aTrack"] == 1
+    assert ing.adq.catalogo(AHORA).paginas_externas.keys() == {("bestbuy", "electronics")}
+
+
 # --- Configuración y tablero -----------------------------------------------------------------
 
 
-def test_en_produccion_target_va_por_chrome_con_respaldo():
+@pytest.mark.parametrize(("comercio", "nombre"), [(TARGET, "Target"), ("bestbuy", "Best Buy")])
+def test_en_produccion_va_por_chrome_con_respaldo(comercio, nombre):
     c = cargar_configuracion(PRODUCCION).contenido
-    target = c.acquisition.discovery[TARGET]
-    assert (target.source, target.backup_from_hour) == ("external", 12)
+    propio = c.acquisition.discovery[comercio]
+    assert (propio.source, propio.backup_from_hour) == ("external", 12)
     assert c.acquisition.discovery["homedepot"].backup_from_hour is None
     seccion = next(s for s in secciones(c) if s.slug == "busqueda")
     grupos = {g.titulo: g for g in seccion.grupos}
-    assert "La tarea de Chrome" in grupos["Descubrir ofertas en Target"].texto
-    assert "SerpApi la busca una vez" in grupos["Descubrir ofertas en Target"].texto
+    texto = grupos[f"Descubrir ofertas en {nombre}"].texto
+    assert "La tarea de Chrome" in texto and "SerpApi la busca una vez" in texto
     hora = "SerpApi busca lo que falte desde las"
     con_hora = [t for t, g in grupos.items() if any(p.etiqueta == hora for p in g.piezas)]
-    assert con_hora == ["Descubrir ofertas en Target"]
+    assert con_hora == ["Descubrir ofertas en Target", "Descubrir ofertas en Best Buy"]

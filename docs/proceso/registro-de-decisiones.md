@@ -764,6 +764,14 @@ Origen: Jesús pidió que en Target la primera opción sea igual que en Home Dep
 |---|---|---|---|---|
 | DEC-379 | **Target se descubre con su propia tarea de Chrome y SerpApi queda de respaldo.** (1) Tarea aparte de la de Home Depot, en el minuto 45, con su página local (`/descubrimiento/target`), su archivo y su `ALTO`: detener uno no detiene al otro. (2) El respaldo es **por categoría**: desde las 12:00 (se cambia en el tablero), SerpApi busca una vez cada categoría acordada que Chrome no leyó hoy, dentro de `daily_cap`; antes de esa hora esas consultas se apartan. (3) SerpApi sigue ratificando precios. (4) Se leen las liquidaciones: toda la liquidación, cocina y comedor, juguetes, belleza y hogar. Fuera Weekly Ad (no son tarjetas de producto con precio anterior, sin comprobar) y Top Deals (falta una página guardada). (5) Una página sin categoría no se la quita a un artículo que ya la tenía. (6) La tienda de Target es la **203, Chula Vista Broadway** (Jesús, 2026-12-26), en Chrome y en SerpApi; lo ya leído en la 1815 se queda como está. **Reemplaza DEC-365 punto 1 y su tienda en el punto 3, solo para Target** | VIGENTE (decisión de Jesús, 2026-12-26; detalles de Claude, en firme con su G4) | SerpApi trae pocos artículos por consulta y el plan gratis da 250 al mes; Chrome no las gasta | CTR-35; `oip/adquisicion/planificador.py`; `oip-worker` `descubrimiento/`; design §16 de la parte A; T94 |
 
+## 9.56 Best Buy se descubre primero con la tarea de Chrome (2026-12-28)
+
+Origen: Jesús pidió agregar Best Buy "como siempre", con su tarea de Chrome de primera opción y SerpApi de segunda. La tienda la eligió él; los demás detalles los tomó Claude y quedan en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-380 | **Best Buy se descubre con su propia tarea de Chrome y SerpApi queda de respaldo**, con las reglas de DEC-379 puntos 1, 2, 3 y 5. (1) Tarea en el minuto 30, con su página local (`/descubrimiento/bestbuy`), su archivo y su `ALTO`. (2) Listas: liquidación, videojuegos, audífonos, computadoras y tabletas, y TV. La liquidación mezcla categorías, así que va sin categoría: lo que solo salga ahí se guarda y no se evalúa. Fuera Outlet (mezcla reacondicionados), ofertas para miembros, Top Deals y Deal of the Day. (3) Tienda **188, Chula Vista** (Jesús). (4) El precio anterior es el `Comp. Value` que muestra Best Buy. (5) Si robots.txt no permite las listas, la tarea no se programa y Best Buy queda solo con SerpApi. (6) Encenderlo sigue siendo G5 de Jesús. **Reemplaza DEC-365 punto 1, solo para Best Buy** | VIGENTE (decisión de Jesús, 2026-12-28; detalles de Claude, en firme con su G4) | Las 250 consultas gratis de SerpApi al mes no alcanzan para descubrir en tres comercios | CTR-35; `config/oip-config.yaml`; `oip-worker` `descubrimiento/`; design §17 de la parte A; T95 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |
