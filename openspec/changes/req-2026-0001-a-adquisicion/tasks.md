@@ -159,7 +159,7 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 
 - [x] 94.1 Worker: página local por comercio, lector y tarea de Chrome
 - [x] 94.2 Core: respaldo por categoría y categoría conservada
-- [ ] 94.3 Instalar (runbook §1.30) y crear la tarea de Chrome (Jesús)
+- [x] 94.3 Instalar (runbook §1.30) y crear la tarea de Chrome (Jesús) — 2026-12-27; primera corrida: 70 artículos aceptados, 0 rechazados
 - [ ] 94.4 Primera corrida real revisada, incluida la segunda página (`Nao=24`)
 
 ## Matriz de cobertura
