@@ -174,7 +174,7 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [x] 95.2 Core: configuración
 - [x] 95.3 robots.txt de Best Buy permite las direcciones — 2026-12-28: páginas 1 a 5 sí; 6 a 20 no
 - [x] 95.4 Instalar (runbook §1.31), crear la tarea de Chrome y encender Best Buy (Jesús) — 2026-12-28
-- [ ] 95.5 Primera corrida real revisada, incluida la segunda página (`cp=2`) — 2026-12-28: 77 artículos en 5 páginas, 0 rechazados; falta la segunda página
+- [x] 95.5 Primera corrida real revisada, incluida la segunda página (`cp=2`) — 2026-12-28: 77 artículos en 5 páginas, 0 rechazados; segunda página: 66 artículos en 4 listas, 3 repetidos de la primera
 
 ## 96. T96 — Best Buy hasta la página 5 y Descubiertos por comercio (DEC-381)
 
@@ -185,7 +185,7 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 
 - [x] 96.1 Worker: última página y tarea de Chrome
 - [x] 96.2 Core: tope por comercio
-- [ ] 96.3 Instalar en Rocky (`oip-web`) y en la PC, y pegar el texto nuevo de la tarea (Jesús)
+- [x] 96.3 Instalar en Rocky (`oip-web`) y en la PC, y pegar el texto nuevo de la tarea (Jesús) — 2026-12-28
 
 ## Matriz de cobertura
 
