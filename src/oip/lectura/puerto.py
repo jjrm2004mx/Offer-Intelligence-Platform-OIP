@@ -211,9 +211,10 @@ class ConsultasLectura(Protocol):
         """Los avisos de tienda abiertos a ``al`` (precios distintos y sin distancia; C14)."""
         ...
 
-    def descubiertos(self, al: datetime) -> tuple[DescubiertoLeido, ...]:
-        """El catálogo de descubiertos (TAB-29; DEC-355, T77): lo último visto por comercio y
-        categoría, con el descuento anunciado y en qué va su seguimiento."""
+    def descubiertos(self, al: datetime, *, todos: bool = False) -> tuple[DescubiertoLeido, ...]:
+        """Los descubiertos (TAB-29; DEC-355, T77) que llegan al descuento mínimo de su comercio
+        (DEC-382): lo último visto, con el descuento anunciado y en qué va su seguimiento.
+        ``todos``: también los demás y sin tope."""
         ...
 
     # --- Solicitudes (T74; parte D, CTR-34) ---

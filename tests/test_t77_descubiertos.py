@@ -67,6 +67,23 @@ def _config(**cambios: Any):
     return configuracion_v3(**{k: v for k, v in juntos.items() if v is not ... or k not in base})
 
 
+def _con_minimo(minimo: int, **cambios: Any):
+    """Con ese descuento mínimo en Home Depot."""
+    descubrimiento = {
+        "categories": ["tools"],
+        "prefilter_min_discount_pct": minimo,
+        "urls": {},
+        "source": "external",
+        **cambios,
+    }
+    return _config(acquisition__discovery__homedepot=descubrimiento)
+
+
+def _dos_comercios():
+    otro = {"categories": ["tools"], "prefilter_min_discount_pct": 40, "urls": {}}
+    return _config(acquisition__discovery__target=otro)
+
+
 def _producto(item: str, antes: str | None, ahora: str, **cambios: Any) -> dict[str, Any]:
     datos = {
         "itemId": item,
@@ -148,8 +165,7 @@ def test_la_configuracion_de_produccion_trae_la_fuente_externa_y_el_g5_de_home_d
     # access_mode y active los cambió Jesús (G5 del 2026-12-16, DEC-195).
     assert contenido.retailers[HD].active is True
     assert contenido.retailers[HD].access_mode.value == "api"
-    # Filtro previo temporal de 5% para ver pantallas con datos reales (Jesús, 2026-12-17).
-    assert contenido.acquisition.discovery[HD].prefilter_min_discount_pct == 5
+    assert contenido.acquisition.discovery[HD].prefilter_min_discount_pct == 25  # DEC-382
 
 
 @pytest.mark.parametrize(
@@ -268,17 +284,18 @@ def test_a7_el_taladro_al_60_3_pasa_a_track_y_el_del_30_no(ing):
     )
 
 
-def test_sin_categoria_de_oip_se_guarda_y_no_pasa_a_track(ing):
+def test_sin_categoria_ni_la_de_omision_no_pasa_a_track(ing):
     r = ing.descubrir(categoria_oip=None, productos=[_producto("100000003", "500.00", "99.00")])
-    assert r.json() == {"aceptados": 1, "nuevos": 1, "aTrack": 0, "rejected": []}
-    assert ing.items()["100000003"]["passes_prefilter"] is False
+    assert r.json() == {"aceptados": 1, "nuevos": 1, "aTrack": 1, "rejected": []}
+    assert ing.items()["100000003"]["passes_prefilter"] is True
     ing.servicio.tick(T)
     assert ing.tracks() == []
 
 
-def test_categoria_de_oip_fuera_de_las_acordadas_no_pasa(ing):
+def test_una_categoria_que_serpapi_no_busca_tambien_pasa(ing):
     ing.descubrir(categoria_oip="toys", productos=[_producto("100000004", "500.00", "99.00")])
-    assert ing.items()["100000004"]["passes_prefilter"] is False
+    ing.servicio.tick(T)
+    assert [t.categoria for t in ing.tracks()] == ["toys"]
 
 
 def test_producto_con_url_de_otro_item_se_rechaza_solo(ing):
@@ -630,14 +647,19 @@ def test_lista_descubiertos_en_la_lectura_y_la_api(ing):
             _producto("100000002", "100.00", "70.00"),
         ]
     )
-    ing.descubrir(categoria_oip=None, nao=24, productos=[_producto("100000003", None, "9.97")])
+    ing.descubrir(
+        categoria_oip=None,
+        nao=24,
+        productos=[_producto("100000003", None, "9.97"), _producto("100000004", "90.00", "9.00")],
+    )
     ing.servicio.tick(T)
     lectura = ConsultasLecturaMemoria(ing.base, ing.config, "America/Tijuana", adquisicion=ing.adq)
-    filas = {d.item_id: d for d in lectura.descubiertos(T)}
+    assert {d.item_id for d in lectura.descubiertos(T)} == {"100000001", "100000004"}
+    filas = {d.item_id: d for d in lectura.descubiertos(T, todos=True)}
     assert filas["100000001"].seguimiento.texto == "En seguimiento"
     assert filas["100000001"].descuento.texto.startswith("60.3")
-    assert filas["100000002"].seguimiento.texto == "No pasa el filtro previo"
-    assert filas["100000003"].seguimiento.texto == "Sin categoría de OIP: no se evalúa"
+    assert filas["100000002"].seguimiento.texto == "No llega al descuento mínimo"
+    assert filas["100000004"].seguimiento.texto == "Sin categoría de OIP: no se evalúa"
     assert filas["100000003"].descuento is None
     assert lectura.descubiertos(T - dt.timedelta(hours=1)) == ()
     assert ConsultasLecturaMemoria(ing.base, ing.config, "America/Tijuana").descubiertos(T) == ()
@@ -646,7 +668,8 @@ def test_lista_descubiertos_en_la_lectura_y_la_api(ing):
 def _fila(comercio: str, n: int, visto: dt.datetime) -> dict[str, Any]:
     return {
         "retailer": comercio, "item_id": str(100000000 + n), "store_code": "1", "url": "https://x",
-        "model": None, "name": f"Artículo {n}", "price_was": None, "price_current": Decimal("9.97"),
+        "model": None, "name": f"Artículo {n}", "price_was": Decimal("99.70"),
+        "price_current": Decimal("9.97"),
         "category": "x", "oip_category": None, "passes_prefilter": False, "first_seen_at": visto,
         "last_seen_at": visto, "times_seen": 1, "listing_id": None,
     }  # fmt: skip
@@ -658,7 +681,9 @@ def test_el_comercio_que_mas_lee_no_saca_a_los_demas(monkeypatch):
     monkeypatch.setattr(_descubiertos, "MAX_DESCUBIERTOS", 3)
     filas = [_fila(HD, n, T - n * MIN) for n in range(5)]
     filas += [_fila("target", 50 + n, T - (60 + n) * MIN) for n in range(2)]
-    lista = _descubiertos.armar(filas, (), lambda m: Momento.desde(m, "UTC", T))
+    lista = _descubiertos.armar(
+        filas, (), lambda m: Momento.desde(m, "UTC", T), _dos_comercios().contenido
+    )
     assert [d.item_id for d in lista] == [
         "100000000", "100000001", "100000002", "100000050", "100000051",
     ]  # fmt: skip
@@ -748,7 +773,7 @@ def test_postgres_aplica_el_tope_por_comercio(motor, monkeypatch):
         )  # fmt: skip
         c.execute(tablas.discovered_item.insert(), [{**f, "last_page_id": pagina} for f in filas])
     monkeypatch.setattr(_descubiertos, "MAX_DESCUBIERTOS", 3)
-    lista = ConsultasLecturaPostgres(motor, _config(), "America/Tijuana").descubiertos(T)
+    lista = ConsultasLecturaPostgres(motor, _dos_comercios(), "America/Tijuana").descubiertos(T)
     assert [d.item_id for d in lista] == [
         "100000000", "100000001", "100000002", "100000050", "100000051",
     ]  # fmt: skip

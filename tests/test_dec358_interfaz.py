@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria
-from test_t77_descubiertos import MIN, Ingesta77, T, _producto
+from test_t77_descubiertos import MIN, Ingesta77, T, _con_minimo, _producto
 
 WEB = Path(__file__).parent.parent / "src" / "oip" / "web"
 
@@ -24,7 +24,7 @@ def cliente(tmp_path) -> TestClient:
     from oip.web.app import crear_app as crear_web
     from test_t42_api import ENTORNO, secretos_en
 
-    ing = Ingesta77()
+    ing = Ingesta77(_con_minimo(5))
     # Página "tool-deals" (tools): tres productos vistos hace 2 minutos.
     ing.descubrir(
         productos=[
@@ -33,7 +33,8 @@ def cliente(tmp_path) -> TestClient:
             _producto("100000003", None, "9.97"),  # sin descuento anunciado
         ]
     )
-    # Otra página, sin categoría de OIP, vista un minuto después: va arriba por omisión.
+    # Otra página, sin categoría de OIP, vista un minuto después: va arriba por omisión. El mínimo
+    # es 5 % (la configuración de abajo).
     ing.descubrir(
         categoria_oip=None,
         nao=24,
@@ -59,15 +60,15 @@ def test_por_omision_lo_visto_mas_reciente_va_arriba(cliente):
     html = cliente.get("/descubiertos").text
     assert _items(html)[0] == "100000004"
     assert 'data-clave="visto" aria-sort="descending"' in html
-    assert "4 de 4 descubiertos" in html
+    assert "3 de 3 descubiertos" in html  # el que no trae descuento no se muestra
 
 
 @pytest.mark.scenario("C12")
-def test_orden_por_descuento_mayor_y_menor_con_los_ausentes_al_final(cliente):
+def test_orden_por_descuento_mayor_y_menor(cliente):
     mayor = _items(cliente.get("/descubiertos?orden=-descuento").text)
     menor = _items(cliente.get("/descubiertos?orden=descuento").text)
-    assert mayor == ["100000001", "100000002", "100000004", "100000003"]
-    assert menor == ["100000004", "100000002", "100000001", "100000003"]
+    assert mayor == ["100000001", "100000002", "100000004"]
+    assert menor == ["100000004", "100000002", "100000001"]
 
 
 @pytest.mark.scenario("C12")
@@ -85,7 +86,7 @@ def test_cada_encabezado_ordena_y_el_activo_invierte(cliente):
     assert encabezados["descuento"] == "/descubiertos?pagina=tool-deals&amp;orden=descuento"
     assert encabezados["producto"] == "/descubiertos?pagina=tool-deals&amp;orden=producto"
     assert encabezados["ahora"] == "/descubiertos?pagina=tool-deals&amp;orden=-ahora"
-    assert _items(cliente.get("/descubiertos?orden=ahora").text)[0] == "100000003"
+    assert _items(cliente.get("/descubiertos?orden=ahora").text)[0] == "100000004"
 
 
 @pytest.mark.scenario("C12")
@@ -93,12 +94,12 @@ def test_filtros_por_categoria_pagina_y_busqueda(cliente):
     sin = _items(cliente.get("/descubiertos?categoria=ninguna").text)
     herramientas = _items(cliente.get("/descubiertos?categoria=tools&orden=-descuento").text)
     assert sin == ["100000004"]
-    assert herramientas == ["100000001", "100000002", "100000003"]
+    assert herramientas == ["100000001", "100000002"]
     assert _items(cliente.get("/descubiertos?q=mod-002").text) == ["100000002"]
     vacio = cliente.get("/descubiertos?seguimiento=CON_OBSERVACION")
     assert _items(vacio.text) == [] and "Sin descubiertos con estos filtros" in vacio.text
     # Un campo vacío del formulario es un campo sin usar.
-    assert len(_items(cliente.get("/descubiertos?categoria=&pagina=&orden=").text)) == 4
+    assert len(_items(cliente.get("/descubiertos?categoria=&pagina=&orden=").text)) == 3
 
 
 @pytest.mark.scenario("C12")
@@ -144,12 +145,12 @@ def test_ver_mas_alarga_la_misma_lista(cliente):
     """DEC-360: la lista se pinta por partes; los demás siguen contados."""
     html = cliente.get("/descubiertos?limite=2&orden=-descuento").text
     assert _items(html) == ["100000001", "100000002"]
-    assert "Se ven 2 de 4 descubiertos" in html
-    assert "Ver 2 más" in html
+    assert "Se ven 2 de 3 descubiertos" in html
+    assert "Ver 1 más" in html
     enlace = re.search(r'id="ver-mas" href="([^"]+)"', html).group(1).replace("&amp;", "&")
     mas = cliente.get(enlace).text
-    assert _items(mas) == ["100000001", "100000002", "100000004", "100000003"]
-    assert "ver-mas" not in mas and "4 de 4 descubiertos" in mas
+    assert _items(mas) == ["100000001", "100000002", "100000004"]
+    assert "ver-mas" not in mas and "3 de 3 descubiertos" in mas
 
 
 @pytest.mark.parametrize("limite", ["0", "-1", "x", "99999", "٥"])

@@ -62,6 +62,12 @@ _COLUMNAS = (
     ("visto", "Visto", False),
 )
 _MULTIPLES = (("categoria", "categorias"), ("comercio", "comercios"))
+# De dónde salió cada artículo (DEC-382). Sin elegir, las ofertas.
+_ORIGENES = (
+    ("ofertas", "Ofertas"),
+    ("clientes", "De tus clientes"),
+    ("todos", "Todos"),
+)
 _CASILLAS = (
     ("con_oportunidad", "Con oportunidad abierta"),
     ("en_revision", "En revisión manual"),
@@ -82,16 +88,25 @@ _RANGO_POR_OMISION = 60
 # --- Lista -----------------------------------------------------------------------------------
 
 
+def _leer_origen(crudo: str | None) -> str:
+    origen = crudo or _ORIGENES[0][0]
+    if origen not in {codigo for codigo, _ in _ORIGENES}:
+        raise FiltroInvalido("origen", "debe ser ofertas, clientes o todos")
+    return origen
+
+
 @router.get(_RUTA, include_in_schema=False)
 @_pantalla
 def articulos(solicitud: Request) -> Response:
     p = _Formulario(solicitud, _P_PANTALLA)
+    origen = _leer_origen(p.uno("origen"))
     filtro = FiltroArticulos(
         texto=p.uno("q"),
         categorias=p.varios("categoria"),
         comercios=p.varios("comercio"),
         con_oportunidad=p.booleano("con_oportunidad"),
         en_revision=p.booleano("en_revision"),
+        origen=None if origen == "todos" else origen,
     )
     orden = p.orden(ORDEN_ARTICULOS, CLAVES_ARTICULOS)
     pedido = p.pagina(solicitud)
@@ -117,8 +132,20 @@ def articulos(solicitud: Request) -> Response:
         _grupo_de_chips("categoria", "Categoría", _de_enum(Categoria), filtro.categorias),
         _grupo_de_chips("comercio", "Comercio", comercios, filtro.comercios),
     ]
+    con_origen = {**pares, "origen": [origen]}
+    # El CSV sale de la API, donde "todos" es no decir el origen.
+    de_api = pares if origen == "todos" else con_origen
     contexto: dict[str, Any] = {
         "fragmento": _es_fragmento(solicitud),
+        "pestanas": [
+            {
+                "texto": texto,
+                "href": _url(_RUTA, {**pares, "origen": [codigo]}, al=al),
+                "activa": codigo == origen,
+                "cuenta": None,
+            }
+            for codigo, texto in _ORIGENES
+        ],
         "titulos_de_tabla": _titulos_de(_COLUMNAS, orden),
         "filas": [
             {
@@ -129,7 +156,7 @@ def articulos(solicitud: Request) -> Response:
             for fila in pagina.filas
         ],
         "vacio_texto": _VACIO,
-        "siguiente_href": _url(_RUTA, pares, al=al, despues_de=pagina.siguiente)
+        "siguiente_href": _url(_RUTA, con_origen, al=al, despues_de=pagina.siguiente)
         if pagina.siguiente
         else None,
         "elegidos": _elegidos(
@@ -138,9 +165,10 @@ def articulos(solicitud: Request) -> Response:
             grupos,
             (("q", "“{}”"), *_CASILLAS),
             al=al,
+            origen=origen,
         ),
-        "limpiar": _RUTA,
-        "exportar": _url(_RUTA_API, pares, al=al, formato="csv"),
+        "limpiar": _url(_RUTA, {"origen": [origen]}),
+        "exportar": _url(_RUTA_API, de_api, al=al, formato="csv"),
     }
     if contexto["fragmento"]:
         respuesta = _responder(solicitud, "_articulos_resultados.html", **contexto)
@@ -151,6 +179,7 @@ def articulos(solicitud: Request) -> Response:
             activa="articulos",
             al=al,
             q=p.uno("q") or "",
+            origen=origen,
             grupos=grupos,
             casillas=[
                 {"parametro": nombre, "texto": texto, "marcada": p.uno(nombre) == "true"}

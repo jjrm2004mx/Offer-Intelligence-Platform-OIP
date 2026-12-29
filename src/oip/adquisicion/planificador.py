@@ -150,13 +150,13 @@ class PublicacionSeguida:
 
 @dataclass(frozen=True, slots=True)
 class DescubiertoPendiente:
-    """Un producto descubierto (TAB-29) que pasó el filtro previo y aún no tiene observación ni
-    un ``TRACK`` terminado (T77): su URL canónica, la ``category`` de OIP y el descuento
-    anunciado de la última vez que se vio, en puntos y sin redondear."""
+    """Un producto descubierto (TAB-29) con descuento que aún no tiene observación ni un ``TRACK``
+    terminado (T77): su URL canónica, la ``category`` de OIP (``None`` si la página no la dice) y
+    el descuento anunciado de la última vez que se vio, en puntos y sin redondear."""
 
     comercio: str
     url: str
-    categoria: str
+    categoria: str | None
     descuento: Decimal
 
 
@@ -349,16 +349,21 @@ def _candidatos_externos(
     adquisicion: Adquisicion,
 ) -> list[TrabajoNuevo]:
     """Los ``TRACK`` de un comercio seguido por un servicio externo, en el orden de
-    design.md §13.5 y sin tope (lo aplica ``planificar``). Sin ``category`` no hay ``TRACK``."""
+    design.md §13.5 y sin tope (lo aplica ``planificar``). Un descubierto sin ``category`` lleva
+    ``discovery.<c>.default_category`` (DEC-382); sin ella no hay ``TRACK``."""
     candidatos: list[TrabajoNuevo] = []
+    propio = adquisicion.discovery.get(comercio)
+    omision = None if propio is None else propio.default_category
     propios = sorted(
         (d for d in descubiertos if d.comercio == comercio and d.url not in pedidos_hoy),
         key=lambda d: (-d.descuento, d.url),
     )
     for d in propios:
-        candidatos += [
-            TrabajoNuevo(comercio, TipoTrabajo.TRACK, d.url, t, d.categoria) for t in tiendas
-        ]
+        categoria = d.categoria or (None if omision is None else omision.value)
+        if categoria is not None:
+            candidatos += [
+                TrabajoNuevo(comercio, TipoTrabajo.TRACK, d.url, t, categoria) for t in tiendas
+            ]
     tocan = [
         p
         for p in publicaciones

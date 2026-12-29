@@ -330,8 +330,8 @@ SEGUIMIENTO_DESCUBIERTO = MappingProxyType(
     {
         "CON_OBSERVACION": "Con observación",
         "EN_SEGUIMIENTO": "En seguimiento",
-        "PASA_FILTRO": "Pasa el filtro previo",
-        "NO_PASA": "No pasa el filtro previo",
+        "PASA_FILTRO": "Espera que SerpApi confirme su precio",
+        "NO_PASA": "No llega al descuento mínimo",
         "SIN_CATEGORIA": "Sin categoría de OIP: no se evalúa",
     }
 )

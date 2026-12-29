@@ -251,7 +251,6 @@ def pasan_el_filtro(descubiertos: Iterable[DescubiertoLeido], configuracion: Con
         cumple_filtro_previo(
             configuracion,
             d.comercio.codigo,
-            None if d.categoria_oip is None else d.categoria_oip.codigo,
             Decimal(0) if d.descuento is None else d.descuento.valor,
         )
         for d in descubiertos

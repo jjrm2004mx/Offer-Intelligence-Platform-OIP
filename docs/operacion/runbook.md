@@ -199,7 +199,7 @@ podman secret ls --filter name=oip_db_password   # solo muestra nombre y fechas
      migraciones se lanzan a mano, **después del respaldo** del paso 3.
 
 5. Comprobar la revisión: `deploy/oip-contenedor.sh alembic -c /app/alembic.ini current`
-   (debe decir `0019_reporte_worker (head)` con las migraciones de hoy).
+   (debe decir `0020_descuento_decide (head)` con las migraciones de hoy).
 6. `podman image prune -f` (trampa T-03).
 
 Ninguna migración se edita ni se reemplaza por un `ALTER` manual (DEC-179). Desde el primer
@@ -233,7 +233,7 @@ cd ~/oip-pruebas
   $A current                                                      # 0001_esquema
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 0
   $A upgrade head
-  $A current                                                      # 0019_reporte_worker (head)
+  $A current                                                      # 0020_descuento_decide (head)
   Q "SELECT count(*) FROM timescaledb_information.hypertables"     # 3
   podman exec oip-db dropdb -U oip oip_poc_migraciones
 )
@@ -590,7 +590,7 @@ construir, respaldo y su prueba, `systemctl --user restart oip-migraciones`). De
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 mkdir -p ~/oip/config
 cp config/*.yaml ~/oip/config/
 ls -l ~/oip/config
@@ -876,7 +876,7 @@ su prueba, migración si hace falta) y se copia `config/` como en §1.12, paso 1
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 cp config/*.yaml ~/oip/config/
 ```
 
@@ -1186,7 +1186,7 @@ respaldo y su prueba, migración):
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 file deploy/quadlet/oip-bot.container deploy/oip-salida.sh      # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
 ```
@@ -1266,7 +1266,7 @@ cola queda vacía mientras los comercios sigan con `active: false`.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 podman exec oip-db psql -U oip -d oip -tAc \
   "SELECT rolcanlogin, rolconnlimit FROM pg_roles WHERE rolname = 'oip_ingesta'"   # f|3
 ```
@@ -1307,7 +1307,7 @@ carga sus observaciones con el cargador de la parte B y da una vuelta del planif
 cd ~/oip-pruebas
 ss -ltn | grep -c ':8481 '                                      # 0: libre
 podman ps --format '{{.Names}} {{.Ports}}' | grep -c 8481       # 0
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 cp config/*.yaml ~/oip/config/
 file deploy/quadlet/oip-ingesta.container deploy/oip-salida.sh  # sin "with CRLF line terminators"
 install -m 755 deploy/oip-salida.sh ~/oip/bin/oip-salida.sh
@@ -1441,7 +1441,7 @@ construir, migrar). La imagen nueva también lee la configuración "3": se insta
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 systemctl --user restart oip-ingesta oip-avisos oip-web
 systemctl --user is-active oip-ingesta oip-avisos oip-web      # active (tres veces)
 ~/oip/bin/oip-salida.sh mostrar oip-ingesta                    # la tabla inet oip_salida
@@ -1593,7 +1593,7 @@ Inicio de la imagen nueva falla. La imagen anterior sí trabaja con el esquema n
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 ```
 
 **2. `LOGIN` y contraseña de `oip_config`**, como `oip_avisos` en §1.13, paso 2: el secreto,
@@ -1750,7 +1750,7 @@ migrar). **Se migra antes de reiniciar**: sin MIG-0014 el botón no puede guarda
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 ```
 
 **2. Reiniciar los tres servicios** (los tres leen el resultado nuevo, "elige el artículo") y
@@ -1786,7 +1786,7 @@ se crea ningún trabajo para ellos.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 ```
 
 **2. Reiniciar** `oip-web`, `oip-ingesta` y `oip-avisos`, y comprobar que los tres quedan `active`.
@@ -1835,7 +1835,7 @@ puertos, contenedores ni configuración nueva; el motor no cambia.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 ```
 
 **2. Reiniciar solo `oip-web`** y comprobar:
@@ -1867,7 +1867,7 @@ instalados. Sin secretos, puertos, contenedores ni configuración nueva.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 ```
 
 **2. Reiniciar `oip-web` y `oip-ingesta`**, que es quien vuelve a calcular las ofertas, y comprobar:
@@ -1901,7 +1901,7 @@ puertos ni configuración nueva.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 ```
 
 **2. Reiniciar `oip-web` y `oip-avisos`** (el aviso 🛑 ahora enlaza a la pantalla) y comprobar:
@@ -1935,7 +1935,7 @@ Core, y un Worker nuevo con el Core anterior conserva lo suyo.
 
 ```bash
 cd ~/oip-pruebas
-deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0019_reporte_worker (head)
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini current   # 0020_descuento_decide (head)
 ```
 
 **2. Reiniciar los tres servicios** (todos leen la configuración, que acepta campos nuevos) y comprobar:
@@ -2006,6 +2006,35 @@ automática y encender Best Buy en Configuración › Comercios. Mientras esté 
 páginas se guardan pero no se confirma ningún precio.
 
 **4. Vuelta atrás.** Apagar Best Buy en el tablero y poner `activo = false` en su archivo de la PC.
+
+### 1.32 Solo ofertas con descuento (parte A; T97)
+
+Una migración (`0020_descuento_decide`), sin secretos ni puertos nuevos. **Primero Rocky y después la PC.**
+
+**1. Respaldo, imagen y migración.** Se sigue §1.5; la base se migra **antes** de reiniciar los tres
+servicios, como en §1.29 paso 2. `alembic current` debe decir `0020_descuento_decide (head)`.
+
+**2. Configuración**, con la imagen nueva ya puesta (la anterior no conoce `default_category`):
+
+```bash
+cd ~/oip-pruebas
+cp config/*.yaml ~/oip/config/
+deploy/oip-contenedor.sh oip config cargar /app/config/oip-config.yaml --conservar-tablero   # "created": true
+```
+
+El descuento mínimo que Jesús puso en el tablero se conserva: para cambiarlo, Configuración ›
+Búsqueda automática. Ahí mismo, Target y Best Buy ya no deben tener hora de respaldo de SerpApi.
+
+**3. PC.** Actualizar el Worker (`docs/runbook/pc-sola.md` de `oip-worker`).
+
+**4. Vuelta atrás.** Cargar, con otra `version`, un archivo sin `default_category`; después, la
+imagen anterior (§1.10). La migración puede quedarse; bajarla marca como "no pasa" lo que no tiene
+categoría:
+
+```bash
+cd ~/oip-pruebas
+deploy/oip-contenedor.sh alembic -c /app/alembic.ini downgrade 0019_reporte_worker
+```
 
 ## 2. Trampas conocidas
 

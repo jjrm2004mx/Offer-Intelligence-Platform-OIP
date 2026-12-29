@@ -336,9 +336,6 @@ discovered_item = _tabla(
     CheckConstraint("price_was IS NULL OR price_was > 0", name="precio_anterior_positivo"),
     CheckConstraint("last_seen_at >= first_seen_at", name="vista_ordenada"),
     CheckConstraint("times_seen >= 1", name="vista_al_menos_una"),
-    CheckConstraint(
-        "NOT passes_prefilter OR oip_category IS NOT NULL", name="filtro_con_categoria"
-    ),
     md=metadata,
 )
 Index("ix_discovered_item_url", discovered_item.c.url)

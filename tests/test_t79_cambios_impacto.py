@@ -419,14 +419,14 @@ def test_cuantos_descubiertos_pasarian_el_filtro():
         }
         return pasan_el_filtro(lista, _con(**{clave: filtro}).contenido)
 
-    assert [cuantos(m) for m in (0, 39, 40, 41, 56)] == [4, 3, 2, 1, 0]
+    assert [cuantos(m) for m in (0, 39, 40, 41, 56)] == [5, 5, 4, 3, 2]
 
 
 def test_el_filtro_previo_es_uno_solo():
-    """``oip-ingesta`` y la vista previa usan la misma regla; sin categoría conocida no pasa."""
+    """``oip-ingesta`` y la vista previa usan la misma regla: solo el descuento (DEC-382)."""
     contenido = BASE.contenido
-    assert not cumple_filtro_previo(contenido, "walmart", "tools", D(90))
-    assert not cumple_filtro_previo(contenido, "homedepot", None, D(90))
+    assert not cumple_filtro_previo(contenido, "walmart", D(90))  # sin descubrimiento configurado
+    assert cumple_filtro_previo(contenido, "homedepot", D(90))
 
 
 def test_ninguna_tabla_se_queda_sin_nombre_de_renglon():

@@ -455,6 +455,7 @@ class ConsultasLecturaPostgres:
                     select(func.count())
                     .select_from(di)
                     .where(di.c.last_seen_at >= inicio, di.c.last_seen_at <= al)
+                    .where(di.c.passes_prefilter)
                 ),
                 ultima_pagina=uno(select(func.max(dp.c.received_at)).where(dp.c.received_at <= al)),
                 ultimo_dato=uno(select(func.max(_O.c.observed_at)).where(_O.c.observed_at <= al)),
@@ -1420,6 +1421,7 @@ class ConsultasLecturaPostgres:
             else []
         )
         return _MotorArticulos(
+            de_clientes=self._de_clientes(c, al) if con_vigentes else (),
             al=al,
             momento=self._momento,
             productos={p["id"]: p for p in _filas(c, de_productos)},
@@ -1430,6 +1432,31 @@ class ConsultasLecturaPostgres:
             evaluaciones=[] if evaluaciones == "ninguna" else _filas(c, propias),
             vigentes=vigentes,
         )
+
+    def _de_clientes(self, c: Connection, al: datetime) -> set[UUID]:
+        """Como en memoria: los productos con un precio que entregó un ``REQUEST`` y ninguna
+        publicación descubierta en una página de ofertas."""
+        from oip.adquisicion.tipos import TipoTrabajo
+
+        cj, wr, di = tablas_a.crawl_job, tablas_a.worker_receipt, tablas_a.discovered_item
+        pedidas = (
+            select(wr.c.load_run_id)
+            .join(cj, cj.c.id == wr.c.crawl_job_id)
+            .where(cj.c.kind == TipoTrabajo.REQUEST.value, wr.c.load_run_id.is_not(None))
+        )
+        descubiertas = select(di.c.listing_id).where(
+            di.c.listing_id.is_not(None), di.c.first_seen_at <= al
+        )
+        consulta = (
+            select(_O.c.product_id)
+            .where(_O.c.observed_at <= al, _O.c.load_run_id.in_(pedidas))
+            .except_(
+                select(_O.c.product_id).where(
+                    _O.c.observed_at <= al, _O.c.listing_id.in_(descubiertas)
+                )
+            )
+        )
+        return set(c.execute(consulta).scalars())
 
     # --- Registros de Jesús (T53) -------------------------------------------------------
 
@@ -1608,7 +1635,7 @@ class ConsultasLecturaPostgres:
 
     # --- Descubiertos (T77) ----------------------------------------------------------------
 
-    def descubiertos(self, al: datetime) -> tuple[DescubiertoLeido, ...]:
+    def descubiertos(self, al: datetime, *, todos: bool = False) -> tuple[DescubiertoLeido, ...]:
         al = _con_zona(al, "al")
         from oip.adquisicion.tipos import EstadoTrabajo, TipoTrabajo
         from oip.persistencia.lectura import _descubiertos
@@ -1616,26 +1643,11 @@ class ConsultasLecturaPostgres:
         di, cj = tablas_a.discovered_item, tablas_a.crawl_job
 
         def tx(c: Connection) -> tuple[list[Fila], list[tuple[str, str, str | None]]]:
-            # El tope es de cada comercio: ``armar`` ordena todo junto.
-            lugar = (
-                func.row_number()
-                .over(
-                    partition_by=di.c.retailer,
-                    order_by=(
-                        di.c.last_seen_at.desc(),
-                        di.c.category.collate("C"),
-                        di.c.item_id.collate("C"),
-                    ),
-                )
-                .label("lugar")
-            )
-            vistos = select(*di.c, lugar).where(di.c.first_seen_at <= al).subquery()
-            filas = _filas(
-                c,
-                select(*(vistos.c[col.name] for col in di.c)).where(
-                    vistos.c.lugar <= _descubiertos.MAX_DESCUBIERTOS
-                ),
-            )
+            # El mínimo de cada comercio y su tope los aplica ``armar``.
+            vistos = select(*di.c).where(di.c.first_seen_at <= al)
+            if not todos:
+                vistos = vistos.where(di.c.price_was > di.c.price_current)
+            filas = _filas(c, vistos)
             abiertos = [
                 (r.retailer, r.target, r.store_code)
                 for r in c.execute(
@@ -1655,7 +1667,10 @@ class ConsultasLecturaPostgres:
             return filas, abiertos
 
         filas, abiertos = self._correr(tx)
-        return _descubiertos.armar(filas, abiertos, lambda m: self._momento(m, al))
+        cfg = self._config.contenido
+        return _descubiertos.armar(
+            filas, abiertos, lambda m: self._momento(m, al), cfg, todos=todos
+        )
 
     # --- Solicitudes (T74) -----------------------------------------------------------------
 

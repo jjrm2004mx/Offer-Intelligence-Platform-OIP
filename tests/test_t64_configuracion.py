@@ -372,12 +372,12 @@ def test_la_configuracion_3_se_guarda_y_se_lee_en_json_canonico():
         assert desde_json(a_json(cfg, Configuracion), Configuracion) == cfg
 
 
-def test_la_configuracion_real_trae_la_busqueda_por_articulo_y_el_filtro_temporal():
+def test_la_configuracion_real_trae_la_busqueda_por_articulo_y_el_filtro_previo():
     """T76: ``client_search`` con los valores de d-busqueda-articulo design.md §6 y el filtro
-    previo de Home Depot en 5% (temporal, decisión de Jesús del 2026-12-17)."""
+    previo de Home Depot en 25% (DEC-382; Jesús lo cambia en el tablero)."""
     contenido = cargar_configuracion(PRODUCCION).contenido
     busqueda = contenido.client_search
     assert (busqueda.max_age_minutes, busqueda.response_minutes) == (60, 60)
     assert (busqueda.max_stores_per_retailer, busqueda.max_candidates) == (5, 3)
     assert str(busqueda.default_tax_rate_pct) == "7.75"
-    assert contenido.acquisition.discovery["homedepot"].prefilter_min_discount_pct == 5
+    assert contenido.acquisition.discovery["homedepot"].prefilter_min_discount_pct == 25

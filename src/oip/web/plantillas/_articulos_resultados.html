@@ -1,6 +1,7 @@
 {% from "_macros.html" import elegidos as pinta_elegidos, encabezados, hace, insignia, prenda, siguiente, vacio, valor %}
 {% if fragmento %}
 {% include "_acciones.html" %}
+{% include "_articulos_pestanas.html" %}
 {% endif %}
 {{ pinta_elegidos(elegidos, limpiar) }}
 {% if not filas %}

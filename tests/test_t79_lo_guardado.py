@@ -78,7 +78,7 @@ def test_cada_configuracion_que_se_ha_guardado_se_lee(muestra):
 
 def test_las_muestras_cubren_los_cuatro_esquemas_sin_repetir_ninguna_forma():
     assert {esquema(m) for m in MUESTRAS} == {"1", "2", "3", "4"}
-    assert len({forma(m) for m in MUESTRAS}) == len(MUESTRAS) == 9
+    assert len({forma(m) for m in MUESTRAS}) == len(MUESTRAS) == 10
 
 
 #: Opcionales que las reglas de la configuración sí piden en la última muestra: su esquema es el

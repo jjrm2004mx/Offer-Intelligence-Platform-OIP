@@ -147,6 +147,12 @@ def test_todo_parametro_esta_en_una_pantalla_o_fuera_a_proposito(nombre):
     for seccion in secciones(configuracion):
         en_pantalla |= {campo.clave for campo in seccion.campos()}
         en_pantalla |= {".".join(c.ruta) for c in seccion.colecciones()}
+    # Con la tarea de Chrome y sin respaldo, nadie busca por categoría (DEC-382).
+    de_chrome = {
+        f"acquisition.discovery.{c}.categories"
+        for c, d in configuracion.acquisition.discovery.items()
+        if d.source == "external" and d.backup_from_hour is None
+    }
     sueltos = {
         hoja
         for hoja in _hojas(datos_de_configuracion(configuracion))
@@ -154,6 +160,7 @@ def test_todo_parametro_esta_en_una_pantalla_o_fuera_a_proposito(nombre):
         and not hoja.startswith(FUERA)
         and not FUERA_POR_CATEGORIA.fullmatch(hoja)
         and not DE_UN_COMERCIO.fullmatch(hoja)
+        and hoja not in de_chrome
     }
     assert sueltos == set()
 

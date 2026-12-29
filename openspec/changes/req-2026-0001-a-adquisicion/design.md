@@ -282,7 +282,7 @@ Presupuesto en `parametros.toml` del Worker (`[serpapi] mensual = 250`, `diario 
 - **TAB-28 `discovery_page`** (página vista: comercio, categoría, URL, `nao`, tienda, `seen_at`, estado, motivo, fuente, `idempotency_key`) y **TAB-29 `discovered_item`** (comercio, `item_id`, modelo, nombre, precio anterior y actual de la última vez, categoría, `categoria_oip`, tienda, primera y última vez visto, veces visto, `listing` cuando ya tiene observación). Migración: **la siguiente libre** al implementar T77 (si T72 de la parte D aún no entró, T77 toma la 0010 y D se renumera, como DEC-352). Sin HTML, cookies ni IP.
 - **Configuración** (versión siguiente de CTR-23; la cambia el PR de T77, y `access_mode`/`active` los cambia **solo Jesús**, DEC-195): `acquisition.discovery.homedepot.source: external` (el planificador no crea `DISCOVER`), `acquisition.tracking.homedepot: {via: serpapi, daily_cap: 8, store_codes: ["1034"]}` y `retailers.homedepot.access_mode: api` (G5 de Jesús al activar).
 - **Planificador:** `TRACK` por SerpApi en este orden y hasta `daily_cap`: (1) descubiertos nuevos que pasan el filtro previo y no tienen observación; (2) publicaciones con oportunidad abierta cuyo último dato tiene 24 h o más; (3) las demás seguidas, de la más vieja a la más nueva. `RECHECK` de la parte C también va por SerpApi, sin caché y por encima del tope diario de `TRACK` (pero dentro del presupuesto del Worker).
-- **Tablero:** una lista de "Descubiertos" (los últimos 500 vistos **de cada comercio**, DEC-381, descuento anunciado, si ya tiene seguimiento) por la API de solo lectura.
+- **Tablero:** una lista de "Descubiertos" (los que llegan al descuento mínimo vigente, hasta 500 **de cada comercio**, DEC-381 y DEC-382; descuento anunciado, si ya tiene seguimiento) por la API de solo lectura.
 
 #### 13.6 Qué no cambia
 
@@ -354,7 +354,7 @@ La respuesta usa `POST /v1/resultados` sin cambios.
 **Flujo.** Una tarea de Chrome aparte lee las liquidaciones de Target y las entrega por `/descubrimiento/target` del Worker (CTR-35), con su archivo, su tienda, su `ALTO` y sus topes. SerpApi ratifica precios y cubre lo que la tarea no leyó.
 
 - **Configuración:** `discovery.target.source: external` y `backup_from_hour` (0 a 23, opcional; exige `external` y `tracking.sources.<c>`). Se cambia en Configuración › Búsqueda automática.
-- **Respaldo, por categoría:** desde esa hora local, el planificador crea un `DISCOVER` por cada categoría acordada de la que hoy no llegó una página `OK` leída por el navegador. Cubre dos casos: la tarea no corrió, o Target no tiene página de liquidación de esa categoría. Un `ALTO` y una página de SerpApi no cuentan como leídas.
+- **Respaldo, por categoría** *(quitado en Target y Best Buy por DEC-382, §18; el código lo conserva como opción)*: desde esa hora local, el planificador crea un `DISCOVER` por cada categoría acordada de la que hoy no llegó una página `OK` leída por el navegador. Cubre dos casos: la tarea no corrió, o Target no tiene página de liquidación de esa categoría. Un `ALTO` y una página de SerpApi no cuentan como leídas.
 - **Tope:** antes de esa hora, las búsquedas de esas categorías se apartan de `daily_cap`, para que los `TRACK` de la madrugada no las gasten; al llegar la página quedan libres.
 - **Categoría:** una página sin `categoriaOip` no se la quita a un producto que ya la tenía en TAB-29; se filtra con la que tenía. Vale para todos los comercios.
 - Sin migración, sin rutas nuevas en `oip-ingesta` y sin permisos nuevos.
@@ -367,3 +367,11 @@ Mismo flujo, respaldo y tope que Target (§16): `discovery.bestbuy.source: exter
 - **URL:** `searchpage.jsp` con el código de la lista. La dirección del menú no cambia al pasar de página.
 - **Qué queda fuera:** patrocinado, Open-Box, reacondicionado y lo que no se puede agregar al carrito. La tarjeta no dice el vendedor.
 - **robots.txt:** si no permite esas direcciones o no se puede leer, el Worker no da páginas y queda SerpApi.
+
+### 18. Solo ofertas con descuento (DEC-382; T97)
+
+- **Filtro previo:** `anunciado > 0` y `anunciado >= discovery.<c>.prefilter_min_discount_pct`, sin mirar la categoría. El planificador y Descubiertos lo calculan con la configuración activa, no con el `passes_prefilter` guardado; ese campo queda como dato de cuando se vio.
+- **Categoría de omisión:** `discovery.<c>.default_category`, opcional. Sin ella ni `categoriaOip`, el artículo se muestra en Descubiertos y no se crea su `TRACK`.
+- **SerpApi:** sin `backup_from_hour` el planificador no crea `DISCOVER` para un comercio con `source: external`.
+- **MIG-0020:** quita el `CHECK` que pedía categoría para pasar el filtro y da a `oip_lector` lectura de `worker_receipt` (para saber qué artículos vienen de un `REQUEST`). Sin tablas nuevas.
+- **Artículos:** "De tus clientes" es lo que entregó un `REQUEST` y no se ha visto en una página de ofertas. API: `GET /articulos?origen=ofertas|clientes`; sin él, todos.

@@ -1025,13 +1025,17 @@ class Descubrimiento(_Seccion):
 
     ``backup_from_hour`` (DEC-379; T94; opcional, solo con ``external``): desde esa hora local,
     cada categoría de la que hoy no llegó ninguna página de la fuente externa se busca una vez
-    con el servicio de ``tracking.sources``. Ausente, no hay respaldo."""
+    con el servicio de ``tracking.sources``. Ausente, no hay respaldo.
+
+    ``default_category`` (DEC-382; T97; opcional): la ``category`` con la que se confirma y evalúa
+    lo descubierto en una página que no dice la suya. Ausente, eso no se sigue."""
 
     categories: Annotated[_tupla(Categoria), Field(min_length=1), AfterValidator(_sin_repetidas)]
     prefilter_min_discount_pct: Porcentaje
     urls: _tabla(Categoria, Annotated[_tupla(UrlHttps), Field(min_length=1)])
     source: Literal["external", "serpapi"] | None = None
     backup_from_hour: Annotated[int, Strict(), Field(ge=0, le=23)] | None = None
+    default_category: Categoria | None = None
 
 
 class Adquisicion(_Seccion):

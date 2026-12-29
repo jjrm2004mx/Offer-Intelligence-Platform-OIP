@@ -20,13 +20,13 @@ minuto>``), ``pagina.categoriaOip`` (texto o ``null``) y ``productos[].urlCanoni
 - Un producto cuya ``url`` o ``urlCanonica`` no termina en su ``itemId`` (``A-<itemId>`` en
   Target) se **rechaza solo**
   (``rejected``), sin tirar la página.
-- **Filtro previo (A7, RN-003 v2):** pasa si su ``categoriaOip`` es una de
-  ``discovery.<c>.categories`` y el descuento anunciado (precio anterior contra actual, sin
-  redondear) llega a ``prefilter_min_discount_pct``. La lista de marcas reconocidas por
+- **Filtro previo (A7, RN-003 v2):** pasa si el descuento anunciado (precio anterior contra
+  actual, sin redondear) llega a ``prefilter_min_discount_pct``, tenga o no ``categoriaOip``
+  (DEC-382). La lista de marcas reconocidas por
   categoría (S-04) aún no está en la configuración: sin ella no se filtra por marca. El filtro
   no califica la oferta: solo decide qué se sigue con SerpApi.
 - Una página sin ``categoriaOip`` ("Toda la liquidación") no le quita su ``category`` a un
-  producto que ya la tenía por otra página: la conserva y se filtra con ella (DEC-379).
+  producto que ya la tenía por otra página: la conserva (DEC-379).
 """
 
 from __future__ import annotations
@@ -311,9 +311,7 @@ def leer_documento(datos: dict[str, Any], cfg: Configuracion, ahora: dt.datetime
     )
 
 
-def pasa_filtro(
-    comercio: str, categoria: Categoria | None, producto: Producto, cfg: Configuracion
-) -> bool:
-    """El filtro previo (A7): ``category`` acordada y descuento anunciado ≥ el mínimo."""
+def pasa_filtro(comercio: str, producto: Producto, cfg: Configuracion) -> bool:
+    """El filtro previo (A7): descuento anunciado ≥ el mínimo del comercio."""
     anunciado = descuento_anunciado(producto.precio_anterior, producto.precio_actual)
-    return cumple_filtro_previo(cfg, comercio, categoria, anunciado)
+    return cumple_filtro_previo(cfg, comercio, anunciado)

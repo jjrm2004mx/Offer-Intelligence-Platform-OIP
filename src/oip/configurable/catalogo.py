@@ -1762,7 +1762,7 @@ def _como_se_descubre(c: Configuracion, codigo: str, d: Descubrimiento) -> str:
         else " Si hoy no leyó una categoría, SerpApi la busca una vez."
     )
     return (
-        f"{quien}; aquí decides cuáles vale la pena seguir."
+        f"{quien}; aquí decides desde qué descuento vale la pena seguirlas."
         + respaldo
         + _si_esta_apagado(c, codigo)
     )
@@ -1770,6 +1770,7 @@ def _como_se_descubre(c: Configuracion, codigo: str, d: Descubrimiento) -> str:
 
 def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
     grupos: list[Grupo] = []
+    categorias = tuple((k, t) for k, t in _de_enum(Categoria) if k in c.categories)
     for codigo, d in a.discovery.items():
         comercio = textos.comercio(codigo)
         grupos.append(
@@ -1780,17 +1781,39 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
                     _pct(
                         f"acquisition.discovery.{codigo}.prefilter_min_discount_pct",
                         "Descuento anunciado mínimo",
-                        "Un artículo descubierto con menos descuento no se sigue ni se evalúa. "
-                        "Aplica a lo que se descubra desde ahora.",
+                        "Un artículo con menos descuento no se muestra, no se sigue ni se evalúa. "
+                        "Vale para todas las categorías y aplica en cuanto guardas.",
                         contexto=comercio,
                     ),
-                    Campo(
-                        ("acquisition", "discovery", codigo, "categories"),
-                        "Categorías que se buscan",
-                        Tipo.VARIAS,
-                        "Lo demás se guarda como descubierto, sin seguimiento.",
-                        opciones=tuple((k, t) for k, t in _de_enum(Categoria) if k in c.categories),
-                        contexto=comercio,
+                    *(
+                        ()
+                        if d.default_category is None
+                        else (
+                            Campo(
+                                ("acquisition", "discovery", codigo, "default_category"),
+                                "Si la página no dice la categoría, usar",
+                                Tipo.OPCION,
+                                "Decide qué comisión y devoluciones se usan al calcular la "
+                                "ganancia. No decide si el artículo se sigue.",
+                                opciones=categorias,
+                                contexto=comercio,
+                            ),
+                        )
+                    ),
+                    # Solo SerpApi busca por categoría (DEC-382); Chrome lee páginas fijas.
+                    *(
+                        ()
+                        if d.source == "external" and d.backup_from_hour is None
+                        else (
+                            Campo(
+                                ("acquisition", "discovery", codigo, "categories"),
+                                "Categorías que SerpApi busca",
+                                Tipo.VARIAS,
+                                "Cada una gasta una consulta al día.",
+                                opciones=categorias,
+                                contexto=comercio,
+                            ),
+                        )
                     ),
                     *(
                         ()
