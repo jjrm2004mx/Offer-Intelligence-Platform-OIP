@@ -38,6 +38,7 @@ from oip.adquisicion.planificador import (
 from oip.adquisicion.tipos import CODIGOS_SIN_CONSULTA, descuento_anunciado
 from oip.avisos.mensajes import AvisoOperativo, mensaje_operativo
 from oip.configuracion import ErrorConfiguracion, cargar_configuracion
+from oip.lectura.formato import Momento
 from oip.persistencia.adquisicion import ClaseAvisoAdquisicion, tablas
 from oip.persistencia.lectura.memoria import ConsultasLecturaMemoria
 
@@ -642,6 +643,27 @@ def test_lista_descubiertos_en_la_lectura_y_la_api(ing):
     assert ConsultasLecturaMemoria(ing.base, ing.config, "America/Tijuana").descubiertos(T) == ()
 
 
+def _fila(comercio: str, n: int, visto: dt.datetime) -> dict[str, Any]:
+    return {
+        "retailer": comercio, "item_id": str(100000000 + n), "store_code": "1", "url": "https://x",
+        "model": None, "name": f"Artículo {n}", "price_was": None, "price_current": Decimal("9.97"),
+        "category": "x", "oip_category": None, "passes_prefilter": False, "first_seen_at": visto,
+        "last_seen_at": visto, "times_seen": 1, "listing_id": None,
+    }  # fmt: skip
+
+
+def test_el_comercio_que_mas_lee_no_saca_a_los_demas(monkeypatch):
+    from oip.persistencia.lectura import _descubiertos
+
+    monkeypatch.setattr(_descubiertos, "MAX_DESCUBIERTOS", 3)
+    filas = [_fila(HD, n, T - n * MIN) for n in range(5)]
+    filas += [_fila("target", 50 + n, T - (60 + n) * MIN) for n in range(2)]
+    lista = _descubiertos.armar(filas, (), lambda m: Momento.desde(m, "UTC", T))
+    assert [d.item_id for d in lista] == [
+        "100000000", "100000001", "100000002", "100000050", "100000051",
+    ]  # fmt: skip
+
+
 def test_pantalla_y_api_descubiertos(ing, tmp_path):
     from oip.web.acceso import Acceso, generar_token, linea_usuario
     from oip.web.ajustes import AjustesWeb
@@ -705,6 +727,31 @@ def test_postgres_guarda_repite_enlaza_y_lista_igual_que_memoria(motor):
     )
     (aviso,) = adq.avisos(clase=ClaseAvisoAdquisicion.DESCUBRIMIENTO_ALTO)
     assert aviso.motivo == "CAPTCHA"
+
+
+@pytest.mark.integracion
+def test_postgres_aplica_el_tope_por_comercio(motor, monkeypatch):
+    from oip.persistencia.lectura import _descubiertos
+    from oip.persistencia.lectura.postgres import ConsultasLecturaPostgres
+
+    ti._alembic(motor, ti.command.upgrade, "head")
+    pagina = UUID(int=7)
+    filas = [_fila(HD, n, T - n * MIN) for n in range(5)]
+    filas += [_fila("target", 50 + n, T - (60 + n) * MIN) for n in range(2)]
+    with motor.begin() as c:
+        c.execute(
+            tablas.discovery_page.insert().values(
+                id=pagina, retailer=HD, category="x", url="https://x", nao=0, store_code="1",
+                seen_at=T, state="OK", source="navegador", idempotency_key="x", received_at=T,
+                accepted=0, new_items=0, to_track=0, rejected=[],
+            )
+        )  # fmt: skip
+        c.execute(tablas.discovered_item.insert(), [{**f, "last_page_id": pagina} for f in filas])
+    monkeypatch.setattr(_descubiertos, "MAX_DESCUBIERTOS", 3)
+    lista = ConsultasLecturaPostgres(motor, _config(), "America/Tijuana").descubiertos(T)
+    assert [d.item_id for d in lista] == [
+        "100000000", "100000001", "100000002", "100000050", "100000051",
+    ]  # fmt: skip
 
 
 def test_resultado_tipos_siguen_en_el_contrato():

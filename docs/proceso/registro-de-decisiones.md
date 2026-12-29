@@ -772,6 +772,14 @@ Origen: Jesús pidió agregar Best Buy "como siempre", con su tarea de Chrome de
 |---|---|---|---|---|
 | DEC-380 | **Best Buy se descubre con su propia tarea de Chrome y SerpApi queda de respaldo**, con las reglas de DEC-379 puntos 1, 2, 3 y 5. (1) Tarea en el minuto 30, con su página local (`/descubrimiento/bestbuy`), su archivo y su `ALTO`. (2) Listas: liquidación, videojuegos, audífonos, computadoras y tabletas, y TV. La liquidación mezcla categorías, así que va sin categoría: lo que solo salga ahí se guarda y no se evalúa. Fuera Outlet (mezcla reacondicionados), ofertas para miembros, Top Deals y Deal of the Day. (3) Tienda **188, Chula Vista** (Jesús). (4) El precio anterior es el `Comp. Value` que muestra Best Buy. (5) Si robots.txt no permite las listas, la tarea no se programa y Best Buy queda solo con SerpApi. (6) Encenderlo sigue siendo G5 de Jesús. **Reemplaza DEC-365 punto 1, solo para Best Buy** | VIGENTE (decisión de Jesús, 2026-12-28; detalles de Claude, en firme con su G4) | Las 250 consultas gratis de SerpApi al mes no alcanzan para descubrir en tres comercios | CTR-35; `config/oip-config.yaml`; `oip-worker` `descubrimiento/`; design §17 de la parte A; T95 |
 
+## 9.57 Ajustes tras la primera corrida de Best Buy (2026-12-28)
+
+Origen: primera corrida real de Best Buy y una pregunta de Jesús sobre el filtro Comercio de Descubiertos. Detalles de Claude, en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-381 | **Best Buy se lee hasta la página 5, sus corridas se alternan con las de Target y Descubiertos guarda lugar para cada comercio.** (1) Después de la página 5 de una lista se vuelve a la 1. (2) Target corre a `45 9-23/2 * * *` y Best Buy a `45 10-22/2 * * *` (Jesús, 2026-12-28). (3) Descubiertos muestra los últimos 500 productos vistos de **cada** comercio, no 500 en total. **Precisa DEC-379 punto 1 y DEC-380 punto 1** (minuto de la tarea) | VIGENTE (horario de Jesús, 2026-12-28; lo demás en firme con su G4) | robots.txt de Best Buy prohíbe las páginas 6 a 20 y la lista se quedaba sin avanzar. Home Depot ocupa hasta el minuto 41, así que las tres no caben en una hora. Con 500 en total, Home Depot sacaba de la pantalla a Target | `oip-worker` `parametros.toml` y prompts; CTR-35; `persistencia/lectura/_descubiertos.py`; T96 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |
