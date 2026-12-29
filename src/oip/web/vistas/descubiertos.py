@@ -1,11 +1,11 @@
 """Pantalla Descubiertos (T77, DEC-355; DEC-358, DEC-360): el catálogo de lo que la fuente externa
 vio en las páginas de ofertas, con el descuento anunciado y en qué va su seguimiento.
 
-La lectura entrega la lista completa (hasta ``MAX_DESCUBIERTOS``, lo último visto primero); aquí
-solo se filtra, se cuenta y se ordena lo que ya viene armado: ningún monto ni porcentaje se
-calcula. Por omisión, lo visto más recientemente va arriba. Las columnas se ordenan con su
-encabezado y los demás datos, desde el menú "Orden". Se pintan de ``limite`` en ``limite``: "Ver
-más" alarga la misma lista.
+La lectura entrega la lista completa (hasta ``MAX_DESCUBIERTOS`` de cada comercio, lo último
+visto primero); aquí solo se filtra, se cuenta y se ordena lo que ya viene armado: ningún monto
+ni porcentaje se calcula. Por omisión, lo visto más recientemente va arriba. Las columnas se
+ordenan con su encabezado y los demás datos, desde el menú "Orden". Se pintan de ``limite`` en
+``limite``: "Ver más" alarga la misma lista.
 """
 
 from __future__ import annotations

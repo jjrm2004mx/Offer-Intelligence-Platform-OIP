@@ -166,15 +166,26 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 
 - **Objetivo:** que Best Buy se descubra igual que Target. **Repos:** `oip-worker` y el Core.
 - **Construye:** design §17; en el Worker, el paginado por número de página, `descubrimiento-bestbuy.toml` y la tarea con su lector.
-- **Comportamientos esperados:** los de T94, y la URL avanza con `cp` hasta la página 100 y vuelve a la primera.
+- **Comportamientos esperados:** los de T94, y la URL avanza con `cp` hasta la página 5 (DEC-381) y vuelve a la primera.
 - **Pruebas:** `tests/test_t95_bestbuy_chrome.py` en `oip-worker` y `tests/test_t94_target_chrome.py` en el Core, con páginas **sintéticas**. El lector se corrió además, sin red, con las páginas que guardó Jesús (página 2: 13 artículos de 18 tarjetas).
 - **Depende de:** T94. **Estimación:** 8 h.
 
 - [x] 95.1 Worker: paginado, lector y tarea de Chrome
 - [x] 95.2 Core: configuración
-- [ ] 95.3 robots.txt de Best Buy permite las direcciones
-- [ ] 95.4 Instalar (runbook §1.31), crear la tarea de Chrome y encender Best Buy (Jesús)
-- [ ] 95.5 Primera corrida real revisada, incluida la segunda página (`cp=2`)
+- [x] 95.3 robots.txt de Best Buy permite las direcciones — 2026-12-28: páginas 1 a 5 sí; 6 a 20 no
+- [x] 95.4 Instalar (runbook §1.31), crear la tarea de Chrome y encender Best Buy (Jesús) — 2026-12-28
+- [ ] 95.5 Primera corrida real revisada, incluida la segunda página (`cp=2`) — 2026-12-28: 77 artículos en 5 páginas, 0 rechazados; falta la segunda página
+
+## 96. T96 — Best Buy hasta la página 5 y Descubiertos por comercio (DEC-381)
+
+- **Objetivo:** que Best Buy no se quede sin páginas y que ningún comercio desaparezca de Descubiertos. **Repos:** `oip-worker` y el Core.
+- **Construye:** en el Worker, `nao_max` de Best Buy y los pasos de país y de red en su tarea; en el Core, el tope de Descubiertos por comercio.
+- **Pruebas:** `tests/test_t95_bestbuy_chrome.py` en `oip-worker` y `tests/test_t77_descubiertos.py` en el Core.
+- **Depende de:** T95. **Estimación:** 2 h.
+
+- [x] 96.1 Worker: última página y tarea de Chrome
+- [x] 96.2 Core: tope por comercio
+- [ ] 96.3 Instalar en Rocky (`oip-web`) y en la PC, y pegar el texto nuevo de la tarea (Jesús)
 
 ## Matriz de cobertura
 

@@ -1616,17 +1616,25 @@ class ConsultasLecturaPostgres:
         di, cj = tablas_a.discovered_item, tablas_a.crawl_job
 
         def tx(c: Connection) -> tuple[list[Fila], list[tuple[str, str, str | None]]]:
+            # El tope es de cada comercio: ``armar`` ordena todo junto.
+            lugar = (
+                func.row_number()
+                .over(
+                    partition_by=di.c.retailer,
+                    order_by=(
+                        di.c.last_seen_at.desc(),
+                        di.c.category.collate("C"),
+                        di.c.item_id.collate("C"),
+                    ),
+                )
+                .label("lugar")
+            )
+            vistos = select(*di.c, lugar).where(di.c.first_seen_at <= al).subquery()
             filas = _filas(
                 c,
-                select(*di.c)
-                .where(di.c.first_seen_at <= al)
-                .order_by(
-                    di.c.last_seen_at.desc(),
-                    di.c.retailer.collate("C"),
-                    di.c.category.collate("C"),
-                    di.c.item_id.collate("C"),
-                )
-                .limit(_descubiertos.MAX_DESCUBIERTOS),
+                select(*(vistos.c[col.name] for col in di.c)).where(
+                    vistos.c.lugar <= _descubiertos.MAX_DESCUBIERTOS
+                ),
             )
             abiertos = [
                 (r.retailer, r.target, r.store_code)

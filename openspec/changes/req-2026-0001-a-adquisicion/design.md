@@ -282,7 +282,7 @@ Presupuesto en `parametros.toml` del Worker (`[serpapi] mensual = 250`, `diario 
 - **TAB-28 `discovery_page`** (página vista: comercio, categoría, URL, `nao`, tienda, `seen_at`, estado, motivo, fuente, `idempotency_key`) y **TAB-29 `discovered_item`** (comercio, `item_id`, modelo, nombre, precio anterior y actual de la última vez, categoría, `categoria_oip`, tienda, primera y última vez visto, veces visto, `listing` cuando ya tiene observación). Migración: **la siguiente libre** al implementar T77 (si T72 de la parte D aún no entró, T77 toma la 0010 y D se renumera, como DEC-352). Sin HTML, cookies ni IP.
 - **Configuración** (versión siguiente de CTR-23; la cambia el PR de T77, y `access_mode`/`active` los cambia **solo Jesús**, DEC-195): `acquisition.discovery.homedepot.source: external` (el planificador no crea `DISCOVER`), `acquisition.tracking.homedepot: {via: serpapi, daily_cap: 8, store_codes: ["1034"]}` y `retailers.homedepot.access_mode: api` (G5 de Jesús al activar).
 - **Planificador:** `TRACK` por SerpApi en este orden y hasta `daily_cap`: (1) descubiertos nuevos que pasan el filtro previo y no tienen observación; (2) publicaciones con oportunidad abierta cuyo último dato tiene 24 h o más; (3) las demás seguidas, de la más vieja a la más nueva. `RECHECK` de la parte C también va por SerpApi, sin caché y por encima del tope diario de `TRACK` (pero dentro del presupuesto del Worker).
-- **Tablero:** una lista de "Descubiertos" (lo último visto por categoría, descuento anunciado, si ya tiene seguimiento) por la API de solo lectura.
+- **Tablero:** una lista de "Descubiertos" (los últimos 500 vistos **de cada comercio**, DEC-381, descuento anunciado, si ya tiene seguimiento) por la API de solo lectura.
 
 #### 13.6 Qué no cambia
 
@@ -363,7 +363,7 @@ La respuesta usa `POST /v1/resultados` sin cambios.
 
 Mismo flujo, respaldo y tope que Target (§16): `discovery.bestbuy.source: external` y `backup_from_hour: 12`, sin código, migración ni permisos nuevos en el Core. Lo propio está en el Worker:
 
-- **Paginado:** Best Buy numera páginas (`cp=2`), no artículos. `nao` sigue contando artículos ya pasados (de 18 en 18, hasta la página 100) y `parametro_pagina` dice cómo se escribe la URL (CTR-35 §4).
+- **Paginado:** Best Buy numera páginas (`cp=2`), no artículos. `nao` sigue contando artículos ya pasados (de 18 en 18, hasta la página 5: robots.txt prohíbe de la 6 a la 20, DEC-381) y `parametro_pagina` dice cómo se escribe la URL (CTR-35 §4).
 - **URL:** `searchpage.jsp` con el código de la lista. La dirección del menú no cambia al pasar de página.
 - **Qué queda fuera:** patrocinado, Open-Box, reacondicionado y lo que no se puede agregar al carrito. La tarjeta no dice el vendedor.
 - **robots.txt:** si no permite esas direcciones o no se puede leer, el Worker no da páginas y queda SerpApi.

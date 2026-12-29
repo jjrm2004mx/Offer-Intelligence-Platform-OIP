@@ -2,13 +2,15 @@
 
 Las dos implementaciones de ``ConsultasLectura`` leen las filas de TAB-29 vistas por primera
 vez a ``al`` o antes y los ``TRACK`` abiertos (TAB-21), y las arman aquí. Orden: de la vista más
-reciente a la más vieja, y después por comercio, categoría de la página e ``item_id`` (el tope se
-queda con lo último visto; la pantalla puede reordenar).
+reciente a la más vieja, y después por comercio, categoría de la página e ``item_id``. El tope es
+**por comercio** y se queda con lo último visto de cada uno: así el que más lee no saca a los demás
+de la pantalla. La pantalla puede reordenar.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
@@ -19,7 +21,7 @@ from oip.lectura.modelos import DescubiertoLeido
 
 __all__ = ["MAX_DESCUBIERTOS", "armar", "seguimiento"]
 
-#: Tope de filas de la lista (las vistas más recientes salen primero).
+#: Tope de filas de cada comercio en la lista (se quedan las vistas más recientes).
 MAX_DESCUBIERTOS = 500
 
 
@@ -51,9 +53,13 @@ def armar(
             f["category"],
             f["item_id"],
         ),
-    )[:MAX_DESCUBIERTOS]
+    )
     salida = []
+    por_comercio: Counter[str] = Counter()
     for f in ordenadas:
+        if por_comercio[f["retailer"]] == MAX_DESCUBIERTOS:
+            continue
+        por_comercio[f["retailer"]] += 1
         codigo = seguimiento(f, (f["retailer"], f["url"], f["store_code"]) in con_track)
         anunciado = descuento_anunciado(f["price_was"], f["price_current"])
         salida.append(
