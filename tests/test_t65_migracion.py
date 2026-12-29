@@ -273,8 +273,9 @@ def test_0009_privilegios_de_cada_rol(motor):
         if tabla != "acquisition_notice":
             assert not ti._privilegio(motor, "oip_avisos", tabla, "SELECT"), tabla
     for tabla in tablas.TABLAS:
-        # El latido del Worker lo lee desde MIG-0013 (pantalla Inicio).
-        lee = tabla in ("crawl_job", "crawl_log", "retailer_pause", "worker_heartbeat")
+        # El latido del Worker lo lee desde MIG-0013 (pantalla Inicio) y los recibos, desde
+        # MIG-0020 (Artículos separa lo de clientes).
+        lee = tabla != "acquisition_notice"
         assert ti._privilegio(motor, "oip_lector", tabla, "SELECT") is lee, tabla
         assert not ti._privilegio(motor, "oip_lector", tabla, "INSERT"), tabla
     with motor.connect() as c:

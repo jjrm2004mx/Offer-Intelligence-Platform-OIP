@@ -432,8 +432,7 @@ class RepositorioAdquisicionPostgres:
             descubiertos = _leer(
                 c,
                 _DI,
-                _DI.c.passes_prefilter.is_(True),
-                _DI.c.oip_category.is_not(None),
+                _DI.c.price_was > _DI.c.price_current,
                 _DI.c.listing_id.is_(None),
             )
             hechos = [

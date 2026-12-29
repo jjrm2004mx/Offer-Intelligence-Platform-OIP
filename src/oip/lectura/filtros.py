@@ -36,6 +36,7 @@ __all__ = [
     "ORDEN_ARTICULOS",
     "ORDEN_EVALUACIONES",
     "ORDEN_REVISION",
+    "ORIGENES_ARTICULO",
     "FiltroArticulos",
     "FiltroCargas",
     "FiltroEvaluaciones",
@@ -52,6 +53,8 @@ __all__ = [
 ]
 
 COMERCIO_PARTICULAR = "particular"
+#: De dónde salió un artículo (DEC-382): de las ofertas o solo de la búsqueda de un cliente.
+ORIGENES_ARTICULO = ("ofertas", "clientes")
 # Formatos de carga (``load_run.format``); la lectura no importa ``oip.persistencia``.
 _FORMATOS_ARCHIVO = frozenset({"jsonl", "csv"})
 
@@ -261,15 +264,20 @@ class FiltroArticulos:
     """Filtros de la lista de Artículos. ``texto``: aparece (sin distinguir mayúsculas) en la
     marca, el modelo o algún identificador. ``comercios``: el artículo tiene una publicación
     de alguno. ``con_oportunidad`` y ``en_revision``: alguna publicación del artículo tiene su
-    evaluación vigente con ese resultado (``True``) o ninguna (``False``)."""
+    evaluación vigente con ese resultado (``True``) o ninguna (``False``). ``origen``
+    (DEC-382): ``clientes``, los que solo trajo la búsqueda de un cliente; ``ofertas``, los
+    demás; ``None``, todos."""
 
     texto: str | None = None
     categorias: frozenset[str] = frozenset()
     comercios: frozenset[str] = frozenset()
     con_oportunidad: bool | None = None
     en_revision: bool | None = None
+    origen: str | None = None
 
     def __post_init__(self) -> None:
+        if self.origen is not None and self.origen not in ORIGENES_ARTICULO:
+            raise FiltroInvalido("origen", "debe ser ofertas o clientes")
         texto = self.texto
         if texto is not None:
             if not isinstance(texto, str) or len(texto.strip()) > _MAXIMO_TEXTO:

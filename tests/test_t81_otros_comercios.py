@@ -121,7 +121,7 @@ def test_el_tablero_dice_que_estan_apagados():
     textos = {g.titulo: g.texto for g in seccion.grupos}
     assert "La tarea de Chrome" in textos["Descubrir ofertas en Home Depot"]
     assert "encendido" not in textos["Descubrir ofertas en Home Depot"]
-    assert "SerpApi" in textos["Descubrir ofertas en Target"]
+    assert "La tarea de Chrome" in textos["Descubrir ofertas en Target"]
     assert "Se usa cuando el comercio esté encendido." in textos["Descubrir ofertas en Walmart"]
 
 

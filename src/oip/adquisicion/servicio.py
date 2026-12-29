@@ -39,6 +39,7 @@ from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
+from oip.adquisicion.filtro import cumple_filtro_previo
 from oip.adquisicion.pausas import Pausa, autorizar, en_pausa, revisar_bloqueo
 from oip.adquisicion.planificador import (
     Catalogo,
@@ -235,6 +236,8 @@ class ServicioAdquisicion:
             for d in catalogo.descubiertos
             if d.comercio in self._cfg.retailers
             and url_del_comercio(d.url, self._cfg.retailers[d.comercio].domains)
+            # Con el mínimo de ahora, no el de cuando se vio (DEC-382).
+            and cumple_filtro_previo(self._cfg, d.comercio, d.descuento)
         )
         return Catalogo(
             publicaciones=aceptadas,

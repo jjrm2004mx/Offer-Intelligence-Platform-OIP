@@ -187,6 +187,18 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [x] 96.2 Core: tope por comercio
 - [x] 96.3 Instalar en Rocky (`oip-web`) y en la PC, y pegar el texto nuevo de la tarea (Jesús) — 2026-12-28
 
+## 97. T97 — Solo ofertas con descuento (DEC-382)
+
+- **Objetivo:** que OIP siga y muestre solo lo que llega al descuento mínimo de cada comercio, menos lo que piden los clientes. **Repos:** el Core y `oip-worker`.
+- **Construye:** en el Core, el filtro sin categoría, la categoría de omisión, MIG-0020, Descubiertos filtrado y Artículos por origen; en el Worker, la categoría de la ficha en Target y Best Buy.
+- **Pruebas:** `tests/test_t97_solo_ofertas.py` en el Core y `tests/test_t81_comercios.py` en `oip-worker`.
+- **Depende de:** T96. **Estimación:** 1 día.
+
+- [x] 97.1 Core: filtro, planificador, migración, configuración y pantallas
+- [x] 97.2 Worker: categoría de la ficha
+- [ ] 97.3 Instalar en Rocky y en la PC (runbook §1.32), con permiso de Jesús
+- [ ] 97.4 Páginas de Herramientas, Electrónica, Consolas y Relojes en la tarea de Target: faltan sus direcciones
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

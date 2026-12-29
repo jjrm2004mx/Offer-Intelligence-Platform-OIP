@@ -60,6 +60,13 @@ def test_0010_crea_las_mismas_tablas_e_indices_que_el_modelo(sql_0010):
         _, esperado = tm._cuerpo(
             str(CreateTable(tablas.metadata.tables[nombre]).compile(dialect=DIALECTO))
         )
+        # 0020 quita el CHECK de la categoría (T97).
+        if nombre == "discovered_item":
+            esperado = {
+                *esperado,
+                "CONSTRAINT ck_discovered_item_filtro_con_categoria"
+                " CHECK (NOT passes_prefilter OR oip_category IS NOT NULL)",
+            }
         # El CHECK del itemId lo amplía 0015 (T81; test_t81_otros_comercios).
         antes = {c.replace("item_id_digitos", "item_id_9_digitos").replace("{5,15}", "{9}")
                  for c in esperado}  # fmt: skip

@@ -553,7 +553,7 @@ class RecepcionIngesta:
                 categoria=documento.categoria,
                 categoria_oip=categorias[p.item_id],
                 visto_en=documento.visto_en,
-                pasa_filtro=pasa_filtro(documento.comercio, categorias[p.item_id], p, self._cfg),
+                pasa_filtro=pasa_filtro(documento.comercio, p, self._cfg),
                 pagina=id_pagina,
             )
             for p in validos

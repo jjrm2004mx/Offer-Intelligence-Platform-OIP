@@ -425,13 +425,13 @@ def _frases_de_lo_demas(
     claves = [c.clave for c in cambios]
     frases = [frase for inicios, frase in _CUANDO if any(c.startswith(inicios) for c in claves)]
     if any(c.startswith("acquisition.discovery.") for c in claves):
-        descubiertos = solicitud.app.state.consultas.descubiertos(_ahora(solicitud))
+        descubiertos = solicitud.app.state.consultas.descubiertos(_ahora(solicitud), todos=True)
         hoy, nuevos = (pasan_el_filtro(descubiertos, c) for c in (antes, despues))
         frases.append(
             f"De {_cuantas(len(descubiertos), 'artículo descubierto', 'artículos descubiertos')}, "
             f"{nuevos:,} pasarían el filtro; con los valores de ahora, {hoy:,}."
             if descubiertos
-            else "Aplica a lo que se descubra desde que guardes."
+            else "Aplica en cuanto guardes."
         )
     return frases + _frases_de_comercios(antes, despues)
 

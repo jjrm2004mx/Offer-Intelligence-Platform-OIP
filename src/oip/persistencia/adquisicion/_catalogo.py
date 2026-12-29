@@ -5,8 +5,9 @@
   comercio de fichas (``amazon_listing``) y aplica el tope de 300.
   También la ``category`` de su producto y si tiene una oportunidad abierta a ``ahora`` (TAB-12
   a un instante, CMP-25), para el seguimiento por SerpApi (T77).
-- **Descubiertos pendientes** (T77): los de TAB-29 que pasaron el filtro previo, sin
-  publicación y sin un ``TRACK`` ``HECHO`` de su URL.
+- **Descubiertos pendientes** (T77): los de TAB-29 con descuento anunciado, sin publicación y sin
+  un ``TRACK`` ``HECHO`` de su URL. El mínimo lo aplica el servicio, con la configuración activa
+  (DEC-382).
 - **Productos confirmados:** cada producto con al menos una observación de precio
   ``identification = confirmed`` (por ``id``), con el instante de su última ficha de Amazon
   (``amazon_listing_observation``; ``None`` si no tiene).
@@ -35,7 +36,7 @@ __all__ = ["armar", "ficha", "pendientes"]
 def pendientes(
     descubiertos: Iterable[Mapping[str, Any]], trabajos: Iterable[Mapping[str, Any]]
 ) -> tuple[DescubiertoPendiente, ...]:
-    """Los descubiertos de TAB-29 que pasaron el filtro previo, sin publicación y sin un
+    """Los descubiertos de TAB-29 con descuento anunciado, sin publicación y sin un
     ``TRACK`` ``HECHO`` (TAB-21) de su comercio y URL: uno por comercio y URL (la vista más
     reciente), por comercio y URL."""
     hechos = {
@@ -47,8 +48,8 @@ def pendientes(
     for f in descubiertos:
         clave = (f["retailer"], f["url"])
         if (
-            not f["passes_prefilter"]
-            or f["oip_category"] is None
+            f["price_was"] is None
+            or f["price_was"] <= f["price_current"]
             or f["listing_id"] is not None
             or clave in hechos
         ):

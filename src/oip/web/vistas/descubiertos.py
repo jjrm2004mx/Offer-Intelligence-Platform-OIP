@@ -1,5 +1,5 @@
-"""Pantalla Descubiertos (T77, DEC-355; DEC-358, DEC-360): el catálogo de lo que la fuente externa
-vio en las páginas de ofertas, con el descuento anunciado y en qué va su seguimiento.
+"""Pantalla Descubiertos (T77, DEC-355; DEC-358, DEC-360, DEC-382): lo que la fuente externa vio en
+las páginas de ofertas y llega al descuento mínimo de su comercio, y en qué va su seguimiento.
 
 La lectura entrega la lista completa (hasta ``MAX_DESCUBIERTOS`` de cada comercio, lo último
 visto primero); aquí solo se filtra, se cuenta y se ordena lo que ya viene armado: ningún monto

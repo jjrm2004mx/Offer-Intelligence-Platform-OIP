@@ -305,8 +305,8 @@ class RepositorioAdquisicion(Protocol):
         ...
 
     def descubiertos_pendientes(self) -> tuple[DescubiertoPendiente, ...]:
-        """Los productos de TAB-29 que pasaron el filtro previo la última vez, con
-        ``categoria_oip``, sin publicación enlazada y sin un ``TRACK`` ``HECHO`` de su URL
+        """Los productos de TAB-29 con descuento anunciado la última vez que se vieron, con o sin
+        ``categoria_oip`` (DEC-382), sin publicación enlazada y sin un ``TRACK`` ``HECHO`` de su URL
         (por comercio y URL; una URL por comercio aunque se viera en varias tiendas)."""
         ...
 

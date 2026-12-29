@@ -112,7 +112,7 @@ _P_CARGAS = frozenset(
 )
 _NINGUNO: frozenset[str] = frozenset()
 _P_ARTICULOS = frozenset(
-    {"q", "categoria", "comercio", "con_oportunidad", "en_revision"} | _COMUNES_LISTA
+    {"q", "categoria", "comercio", "con_oportunidad", "en_revision", "origen"} | _COMUNES_LISTA
 )
 _P_SERIE_COMERCIO = frozenset({"desde", "hasta", "comercio", "al"})
 _P_SERIE_AMAZON = frozenset({"desde", "hasta", "al"})
@@ -414,6 +414,7 @@ def articulos(solicitud: Request) -> Response:
         comercios=parametros.varios("comercio"),
         con_oportunidad=parametros.booleano("con_oportunidad"),
         en_revision=parametros.booleano("en_revision"),
+        origen=parametros.uno("origen"),
     )
     orden = parametros.orden(ORDEN_ARTICULOS, CLAVES_ARTICULOS)
     pagina = parametros.pagina(solicitud)

@@ -7,7 +7,7 @@ de ``vigentes_en_memoria`` (CMP-25) y no decide nada. Lee las filas con
 """
 
 import json
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import datetime, tzinfo
 from decimal import Decimal
 from typing import Any
@@ -339,7 +339,7 @@ class ConsultasLecturaMemoria:
             descubiertos_hoy=sum(
                 1
                 for f in de_a(tablas_a.discovered_item, "last_seen_at")
-                if f["last_seen_at"] >= inicio
+                if f["last_seen_at"] >= inicio and f["passes_prefilter"]
             ),
             ultima_pagina=max(paginas, default=None),
             ultimo_dato=max(observadas, default=None),
@@ -1066,7 +1066,34 @@ class ConsultasLecturaMemoria:
                 and e["result"] != Resultado.RECHAZADA_VALIDACION.value
             ],
             vigentes=[e for e in todas if e["id"] in ids_vigentes],
+            de_clientes=self._de_clientes(al),
         )
+
+    def _de_clientes(self, al: datetime) -> set[UUID]:
+        """Los productos con un precio que entregó un ``REQUEST`` y ninguna publicación
+        descubierta en una página de ofertas."""
+        if self._adquisicion is None:
+            return set()
+        from oip.adquisicion.tipos import TipoTrabajo
+
+        a = self._adquisicion
+        pedidos = {
+            f["id"] for f in a.filas(tablas_a.crawl_job) if f["kind"] == TipoTrabajo.REQUEST.value
+        }
+        cargas = {
+            f["load_run_id"]
+            for f in a.filas(tablas_a.worker_receipt)
+            if f["crawl_job_id"] in pedidos and f["load_run_id"] is not None
+        }
+        descubiertas = {
+            f["listing_id"]
+            for f in a.filas(tablas_a.discovered_item)
+            if f["listing_id"] is not None and f["first_seen_at"] <= al
+        }
+        precios = [f for f in self._repo.filas(tablas.price_observation) if f["observed_at"] <= al]
+        return {f["product_id"] for f in precios if f["load_run_id"] in cargas} - {
+            f["product_id"] for f in precios if f["listing_id"] in descubiertas
+        }
 
     # --- Registros de Jesús (T53) -------------------------------------------------------
 
@@ -1190,7 +1217,7 @@ class ConsultasLecturaMemoria:
 
     # --- Descubiertos (T77) ----------------------------------------------------------------
 
-    def descubiertos(self, al: datetime) -> tuple[DescubiertoLeido, ...]:
+    def descubiertos(self, al: datetime, *, todos: bool = False) -> tuple[DescubiertoLeido, ...]:
         al = _con_zona(al, "al")
         if self._adquisicion is None:
             return ()
@@ -1212,7 +1239,10 @@ class ConsultasLecturaMemoria:
             )
             and f["created_at"] <= al
         ]
-        return _descubiertos.armar(filas, abiertos, lambda m: self._momento(m, al))
+        cfg = self._config.contenido
+        return _descubiertos.armar(
+            filas, abiertos, lambda m: self._momento(m, al), cfg, todos=todos
+        )
 
     # --- Solicitudes (T74) -----------------------------------------------------------------
 
@@ -1421,7 +1451,8 @@ class _MotorArticulos:
     ``ultimas`` y ``disponibilidades`` traen la última fila de cada publicación (a ``al``);
     una publicación sin ellas no se ve y un producto sin publicaciones vistas tampoco.
     ``evaluaciones`` son las del motor con producto (sin rechazos) y ``vigentes``, las que son
-    la vigente de su publicación; basta con que traigan la última de cada producto."""
+    la vigente de su publicación; basta con que traigan la última de cada producto.
+    ``de_clientes``: los productos que solo trajo la búsqueda de un cliente."""
 
     def __init__(
         self,
@@ -1435,7 +1466,9 @@ class _MotorArticulos:
         disponibilidades: Mapping[UUID, Fila],
         evaluaciones: Iterable[Fila],
         vigentes: Iterable[Fila],
+        de_clientes: Collection[UUID] = (),
     ) -> None:
+        self._de_clientes = de_clientes
         self._al = al
         self._momento = momento
         self._productos = productos
@@ -1517,6 +1550,8 @@ class _MotorArticulos:
         return elegidos
 
     def _cumple(self, id_producto: UUID, f: FiltroArticulos) -> bool:
+        if f.origen is not None and (f.origen == "clientes") != (id_producto in self._de_clientes):
+            return False
         producto = self._productos[id_producto]
         if f.texto is not None:
             candidatos = [

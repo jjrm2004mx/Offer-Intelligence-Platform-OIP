@@ -85,7 +85,7 @@ compartan la misma definición de "vigente" (mapa §7 punto 1).
 | `entrada(id)` | — | `input_snapshot` tal cual | `evaluation.input_snapshot` |
 | `cadena(id, al)` | — | Evaluaciones anteriores y posteriores, hasta `al` | `evaluation.previous_evaluation_id` |
 | `revision_manual(filtro, orden, pagina, al)` | motivo, comercio, categoría, canal por revisar | Página de filas | evaluación vigente a `al` con `REVISION_MANUAL` |
-| `articulos(filtro, orden, pagina, al)` | texto, categoría, comercio, con oportunidad, en revisión | Página de artículos | `product`, `product_identifier`, `listing`, TAB-05, TAB-06 |
+| `articulos(filtro, orden, pagina, al)` | texto, categoría, comercio, con oportunidad, en revisión, origen (ofertas o clientes, DEC-382) | Página de artículos | `product`, `product_identifier`, `listing`, TAB-05, TAB-06 |
 | `articulo(id, al)` | — | Ficha | ídem, más `evaluation` |
 | `precios(id, desde, hasta, comercio, al)` | — | Serie por publicación | `price_observation` |
 | `disponibilidad(id, desde, hasta, comercio, al)` | — | Serie por publicación | `availability_observation` |
@@ -129,7 +129,7 @@ DEC-181); **no decide** nada.
 | `GET /api/v1/evaluaciones/{id}/entrada` | Detalle: "Descargar entrada" | — |
 | `GET /api/v1/evaluaciones/{id}/cadena` | Detalle: historia | `al` |
 | `GET /api/v1/revision-manual` | Revisión manual | `motivo`, `comercio`, `categoria`, `canal_por_revisar`, `orden`, `limite`, `despues_de`, `al`, `formato` |
-| `GET /api/v1/articulos` | Artículos | `q`, `categoria`, `comercio`, `con_oportunidad`, `en_revision`, `orden`, `limite`, `despues_de`, `al`, `formato` |
+| `GET /api/v1/articulos` | Artículos | `q`, `categoria`, `comercio`, `con_oportunidad`, `en_revision`, `origen`, `orden`, `limite`, `despues_de`, `al`, `formato` |
 | `GET /api/v1/articulos/{id}` | Ficha del artículo | `al` |
 | `GET /api/v1/articulos/{id}/precios` | Ficha: gráfica | `desde`, `hasta`, `comercio`, `al` |
 | `GET /api/v1/articulos/{id}/disponibilidad` | Ficha: disponibilidad | `desde`, `hasta`, `comercio`, `al` |

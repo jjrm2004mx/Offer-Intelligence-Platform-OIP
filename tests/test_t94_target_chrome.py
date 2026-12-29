@@ -153,8 +153,8 @@ def _conserva_la_categoria(ing: t77.Ingesta77) -> None:
         "90000001": "tools"
     }
     assert [d.categoria for d in ing.adq.descubiertos_pendientes()] == ["tools"]
-    # El que nunca tuvo categoría sigue sin ella y no se ratifica.
-    assert ing.descubrir(_doc(None, "90000009", nao=24)).json()["aTrack"] == 0
+    # El que nunca tuvo categoría sigue sin ella y pasa igual por su descuento (DEC-382).
+    assert ing.descubrir(_doc(None, "90000009", nao=24)).json()["aTrack"] == 1
 
 
 def test_la_pagina_de_chrome_cubre_su_categoria():
@@ -219,15 +219,14 @@ def test_best_buy_entra_igual_por_chrome():
 
 
 @pytest.mark.parametrize(("comercio", "nombre"), [(TARGET, "Target"), ("bestbuy", "Best Buy")])
-def test_en_produccion_va_por_chrome_con_respaldo(comercio, nombre):
+def test_en_produccion_solo_descubre_chrome(comercio, nombre):
     c = cargar_configuracion(PRODUCCION).contenido
     propio = c.acquisition.discovery[comercio]
-    assert (propio.source, propio.backup_from_hour) == ("external", 12)
-    assert c.acquisition.discovery["homedepot"].backup_from_hour is None
+    assert (propio.source, propio.backup_from_hour) == ("external", None)  # DEC-382
     seccion = next(s for s in secciones(c) if s.slug == "busqueda")
     grupos = {g.titulo: g for g in seccion.grupos}
     texto = grupos[f"Descubrir ofertas en {nombre}"].texto
-    assert "La tarea de Chrome" in texto and "SerpApi la busca una vez" in texto
+    assert "La tarea de Chrome" in texto and "SerpApi" not in texto
     hora = "SerpApi busca lo que falte desde las"
     con_hora = [t for t, g in grupos.items() if any(p.etiqueta == hora for p in g.piezas)]
-    assert con_hora == ["Descubrir ofertas en Target", "Descubrir ofertas en Best Buy"]
+    assert con_hora == []

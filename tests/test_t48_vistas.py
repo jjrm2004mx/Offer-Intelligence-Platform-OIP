@@ -151,6 +151,7 @@ def test_exportar_csv_lleva_los_mismos_filtros_el_mismo_al_y_formato_csv(cliente
         "q": ["marcat"],
         "categoria": ["tools"],
         "con_oportunidad": ["true"],
+        "origen": ["ofertas"],
         "orden": ["-visto"],
         "al": [AL_TEXTO],
         "formato": ["csv"],
