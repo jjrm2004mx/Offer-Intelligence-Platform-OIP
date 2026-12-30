@@ -63,6 +63,7 @@ def pendientes(
             url=f["url"],
             categoria=f["oip_category"],
             descuento=descuento_anunciado(f["price_was"], f["price_current"]),
+            ahorro=f["price_was"] - f["price_current"],
         )
         for _, f in sorted(elegidos.items())
     )

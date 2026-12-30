@@ -375,3 +375,10 @@ Mismo flujo, respaldo y tope que Target (§16): `discovery.bestbuy.source: exter
 - **SerpApi:** sin `backup_from_hour` el planificador no crea `DISCOVER` para un comercio con `source: external`.
 - **MIG-0020:** quita el `CHECK` que pedía categoría para pasar el filtro y da a `oip_lector` lectura de `worker_receipt` (para saber qué artículos vienen de un `REQUEST`). Sin tablas nuevas.
 - **Artículos:** "De tus clientes" es lo que entregó un `REQUEST` y no se ha visto en una página de ofertas. API: `GET /articulos?origen=ofertas|clientes`; sin él, todos.
+
+### 19. Primero lo que más dólares ahorra (DEC-383; T98)
+
+- **Orden:** reemplaza el del punto (1) de §13.5. Los descubiertos sin observación salen de mayor a menor `price_was - price_current` y, a igual ahorro, de mayor a menor porcentaje. Los topes por comercio se aplican antes, sin cambios.
+- **Entre comercios:** `planificar` junta los `TRACK` de descubiertos de todos los comercios en ese orden. Los demás `TRACK` (§13.5, puntos 2 y 3) van después.
+- **La cola lo conserva:** los trabajos de una vuelta tienen el mismo `created_at` y el empate lo decidía el `id`, al azar. Ahora nacen con `next_attempt_at` un microsegundo aparte, siempre antes de `created_at`.
+- Sin migración, configuración ni permisos nuevos.
