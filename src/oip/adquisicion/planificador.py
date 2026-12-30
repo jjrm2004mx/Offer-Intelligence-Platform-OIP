@@ -167,6 +167,7 @@ class DescubiertoPendiente:
     categoria: str | None
     descuento: Decimal
     ahorro: Decimal = Decimal(0)
+    precio: Decimal = Decimal(0)  # el actual por pieza, para el rango del comercio (DEC-384)
 
 
 @dataclass(frozen=True, slots=True)

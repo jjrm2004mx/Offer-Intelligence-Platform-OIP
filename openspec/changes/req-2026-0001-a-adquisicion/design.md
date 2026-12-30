@@ -382,3 +382,9 @@ Mismo flujo, respaldo y tope que Target (§16): `discovery.bestbuy.source: exter
 - **Entre comercios:** `planificar` junta los `TRACK` de descubiertos de todos los comercios en ese orden. Los demás `TRACK` (§13.5, puntos 2 y 3) van después.
 - **La cola lo conserva:** los trabajos de una vuelta tienen el mismo `created_at` y el empate lo decidía el `id`, al azar. Ahora nacen con `next_attempt_at` un microsegundo aparte, siempre antes de `created_at`.
 - Sin migración, configuración ni permisos nuevos.
+
+### 20. Precio mínimo y máximo por comercio (DEC-384; T99)
+
+- **Configuración:** `discovery.<c>.min_price` y `max_price`, montos en USD, opcionales; el mínimo no pasa del máximo. Se escriben en Configuración › Búsqueda automática; vacío = sin límite.
+- **Filtro previo:** `cumple_filtro_previo` pide además que el precio actual esté en el rango. Lo usan la recepción, el planificador, Descubiertos y la vista previa. Lo ya confirmado se sigue como antes.
+- Sin migración ni permisos nuevos. Una imagen anterior no lee una configuración que traiga estos valores: para volver atrás, antes se dejan vacíos.

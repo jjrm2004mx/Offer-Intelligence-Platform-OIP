@@ -1028,7 +1028,10 @@ class Descubrimiento(_Seccion):
     con el servicio de ``tracking.sources``. Ausente, no hay respaldo.
 
     ``default_category`` (DEC-382; T97; opcional): la ``category`` con la que se confirma y evalúa
-    lo descubierto en una página que no dice la suya. Ausente, eso no se sigue."""
+    lo descubierto en una página que no dice la suya. Ausente, eso no se sigue.
+
+    ``min_price`` y ``max_price`` (DEC-384; T99; opcionales): el precio actual por pieza, en USD,
+    entre el que un descubierto pasa el filtro previo, con los dos extremos. Ausente, sin límite."""
 
     categories: Annotated[_tupla(Categoria), Field(min_length=1), AfterValidator(_sin_repetidas)]
     prefilter_min_discount_pct: Porcentaje
@@ -1036,6 +1039,18 @@ class Descubrimiento(_Seccion):
     source: Literal["external", "serpapi"] | None = None
     backup_from_hour: Annotated[int, Strict(), Field(ge=0, le=23)] | None = None
     default_category: Categoria | None = None
+    min_price: Monto | None = None
+    max_price: Monto | None = None
+
+    @model_validator(mode="after")
+    def _precios_en_orden(self) -> Descubrimiento:
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise _ErroresConRuta([("max_price", "no puede ser menor que min_price")])
+        return self
 
 
 class Adquisicion(_Seccion):

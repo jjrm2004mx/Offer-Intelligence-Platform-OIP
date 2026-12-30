@@ -796,6 +796,14 @@ Origen: el 2026-12-30 Target gastó 15 de las 18 consultas del día, casi todas 
 |---|---|---|---|---|
 | DEC-383 | **SerpApi confirma primero lo que más dólares ahorra por pieza.** (1) Ahorro = precio anterior menos precio actual de la última vez que se vio; a igual ahorro, el mayor porcentaje. (2) El orden es uno solo entre todos los comercios, porque comparten la cuenta, y la cola lo conserva: si las consultas se acaban, se quedan fuera los de menor ahorro. (3) No cambian los topes por comercio, el descuento mínimo ni lo reservado a clientes. **Reemplaza, en DEC-382 punto 3, "primero los mayores descuentos"** | VIGENTE (decisión de Jesús, 2026-12-30; detalles de Claude, en firme con su G4) | Un porcentaje alto sobre un precio bajo difícilmente llega a la ganancia mínima por pieza y dejaba sin consulta a las herramientas | `adquisicion/planificador.py` y `servicio.py`; `persistencia/adquisicion/_catalogo.py`; design §19 de la parte A; T98 |
 
+## 9.60 Precio mínimo y máximo por comercio (2026-12-30)
+
+Origen: al ordenar por dólares ahorrados (DEC-383), en Home Depot ganaban sillones y refrigeradores. Jesús pidió que el mínimo y el máximo se configuren por comercio; detalles de Claude, en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-384 | **Cada comercio tiene precio mínimo y máximo por pieza, opcionales, que se cambian en el tablero.** (1) Se comparan con el precio actual, con los dos extremos. (2) Forman parte del filtro previo: fuera del rango no se muestra en Descubiertos ni se confirma con SerpApi, y vale al momento también para lo ya visto. (3) Sin valor no hay límite. (4) No cambia lo que piden los clientes ni el seguimiento de lo ya confirmado. **Precisa DEC-382 punto 2** | VIGENTE (decisión de Jesús, 2026-12-30; detalles de Claude, en firme con su G4) | Un artículo muy caro o muy barato no se quiere comprar y gastaba consultas | `adquisicion/filtro.py`; `configuracion.py`; Configuración › Búsqueda automática; design §20 de la parte A; T99 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

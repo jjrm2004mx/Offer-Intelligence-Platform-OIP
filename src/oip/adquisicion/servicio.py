@@ -237,7 +237,7 @@ class ServicioAdquisicion:
             if d.comercio in self._cfg.retailers
             and url_del_comercio(d.url, self._cfg.retailers[d.comercio].domains)
             # Con el mínimo de ahora, no el de cuando se vio (DEC-382).
-            and cumple_filtro_previo(self._cfg, d.comercio, d.descuento)
+            and cumple_filtro_previo(self._cfg, d.comercio, d.descuento, d.precio)
         )
         return Catalogo(
             publicaciones=aceptadas,

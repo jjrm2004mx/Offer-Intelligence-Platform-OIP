@@ -209,6 +209,16 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [x] 98.1 Planificador y cola
 - [ ] 98.2 Instalar en Rocky (`oip-ingesta`), con permiso de Jesús
 
+## 99. T99 — Precio mínimo y máximo por comercio (DEC-384)
+
+- **Objetivo:** que Jesús decida entre qué precios se confirma lo descubierto en cada comercio. **Repo:** el Core.
+- **Construye:** los dos parámetros, el filtro previo y sus campos en el tablero.
+- **Pruebas:** `tests/test_t99_rango_de_precio.py`.
+- **Depende de:** T98. **Estimación:** 2 h.
+
+- [x] 99.1 Configuración, filtro y tablero
+- [ ] 99.2 Instalar en Rocky (`oip-web` y `oip-ingesta`), con permiso de Jesús
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |
