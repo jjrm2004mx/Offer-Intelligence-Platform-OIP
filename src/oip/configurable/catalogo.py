@@ -1850,6 +1850,26 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
                 "RN-003, RN-010",
             )
         )
+    grupos.append(
+        Grupo(
+            "Ofertas que ya no aparecen",
+            "Pasan a histórico: salen de las listas y de la búsqueda de precios, sin borrarse. "
+            "Si vuelven a aparecer, regresan solas.",
+            (
+                Campo(
+                    ("acquisition", "offer_expiry_days"),
+                    "Pasar a histórico después de",
+                    Tipo.ENTERO,
+                    "Solo si además su página de ofertas se volvió a leer completa. Vacío = 3.",
+                    "días",
+                    minimo=Decimal(1),
+                    maximo=Decimal(14),
+                    opcional=True,
+                ),
+            ),
+            "RN-010",
+        )
+    )
     seguimiento: list[Campo] = [
         _entero(
             "acquisition.tracking.every_hours",

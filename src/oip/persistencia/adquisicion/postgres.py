@@ -54,6 +54,7 @@ from oip.persistencia.adquisicion.protocolo import (
     ProductoDescubierto,
     Recibo,
 )
+from oip.persistencia.historico import VENTANA_DIAS, vueltas
 from oip.persistencia.repositorios import ErrorRepositorio
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
 from oip.persistencia.repositorios.conexion import traducir_error
@@ -566,9 +567,20 @@ class RepositorioAdquisicionPostgres:
                     .group_by(_DP.c.retailer, _DP.c.oip_category)
                 )
             ]
-            return publicaciones, precios, fichas, abiertas, categorias, paginas
+            leidas = [
+                dict(r._mapping)
+                for r in c.execute(
+                    select(
+                        _DP.c.retailer, _DP.c.category, _DP.c.nao, _DP.c.state, _DP.c.seen_at
+                    ).where(
+                        _DP.c.seen_at >= limite - dt.timedelta(days=VENTANA_DIAS),
+                        _DP.c.seen_at <= limite,
+                    )
+                )
+            ]
+            return publicaciones, precios, fichas, abiertas, categorias, paginas, leidas
 
-        publicaciones, precios, fichas, abiertas, categorias, paginas = self._correr(tx)
+        publicaciones, precios, fichas, abiertas, categorias, paginas, leidas = self._correr(tx)
         return _catalogo.armar(
             publicaciones,
             precios,
@@ -576,6 +588,7 @@ class RepositorioAdquisicionPostgres:
             categorias=categorias,
             abiertas=abiertas,
             descubiertos=self.descubiertos_pendientes(),
+            vueltas=vueltas(leidas, limite),
             paginas=paginas,
         )
 

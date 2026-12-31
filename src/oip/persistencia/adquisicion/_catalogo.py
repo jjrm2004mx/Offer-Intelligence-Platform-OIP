@@ -65,6 +65,8 @@ def pendientes(
             descuento=descuento_anunciado(f["price_was"], f["price_current"]),
             ahorro=f["price_was"] - f["price_current"],
             precio=f["price_current"],
+            visto=f["last_seen_at"],
+            pagina=f["category"],
         )
         for _, f in sorted(elegidos.items())
     )
@@ -85,6 +87,7 @@ def armar(
     abiertas: Collection[UUID] = (),
     descubiertos: tuple[DescubiertoPendiente, ...] = (),
     paginas: Iterable[Mapping[str, Any]] = (),
+    vueltas: Mapping[tuple[str, str], dt.datetime] | None = None,
 ) -> Catalogo:
     """``publicaciones``, ``precios`` y ``fichas`` ya filtradas a lo que existía a ``ahora``;
     ``categorias`` es la ``category`` de cada producto y ``abiertas``, las publicaciones con
@@ -122,6 +125,7 @@ def armar(
         productos=productos,
         descubiertos=descubiertos,
         paginas_externas=externas,
+        vueltas=vueltas or {},
     )
 
 

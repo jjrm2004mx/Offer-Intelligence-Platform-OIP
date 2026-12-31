@@ -55,6 +55,7 @@ def armar(
     cfg: Configuracion,
     *,
     todos: bool = False,
+    viejo: Callable[[Mapping[str, Any]], bool] = lambda f: False,
 ) -> tuple[DescubiertoLeido, ...]:
     """``filas`` de TAB-29 y ``abiertos`` = ``(comercio, URL, tienda)`` de los ``TRACK``
     abiertos."""
@@ -70,15 +71,17 @@ def armar(
         ),
     )
     salida = []
-    por_comercio: Counter[str] = Counter()
+    por_comercio: Counter[tuple[str, bool]] = Counter()
     for f in ordenadas:
         anunciado = descuento_anunciado(f["price_was"], f["price_current"])
         pasa = cumple_filtro_previo(cfg, f["retailer"], anunciado, f["price_current"])
-        if not todos and (not pasa or por_comercio[f["retailer"]] == MAX_DESCUBIERTOS):
+        historico = not todos and viejo(f)
+        grupo = (f["retailer"], historico)  # los históricos no le quitan lugar a los activos
+        if not todos and (not pasa or por_comercio[grupo] == MAX_DESCUBIERTOS):
             continue
-        por_comercio[f["retailer"]] += 1
+        por_comercio[grupo] += 1
         abierto = (f["retailer"], f["url"], f["store_code"]) in con_track
-        codigo = seguimiento(f, abierto, pasa, cfg)
+        codigo = "HISTORICO" if historico else seguimiento(f, abierto, pasa, cfg)
         salida.append(
             DescubiertoLeido(
                 comercio=Codigo.de_comercio(f["retailer"]),

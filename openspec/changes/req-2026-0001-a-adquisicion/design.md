@@ -388,3 +388,9 @@ Mismo flujo, respaldo y tope que Target (§16): `discovery.bestbuy.source: exter
 - **Configuración:** `discovery.<c>.min_price` y `max_price`, montos en USD, opcionales; el mínimo no pasa del máximo. Se escriben en Configuración › Búsqueda automática; vacío = sin límite.
 - **Filtro previo:** `cumple_filtro_previo` pide además que el precio actual esté en el rango. Lo usan la recepción, el planificador, Descubiertos y la vista previa. Lo ya confirmado se sigue como antes.
 - Sin migración ni permisos nuevos. Una imagen anterior no lee una configuración que traiga estos valores: para volver atrás, antes se dejan vacíos.
+
+### 21. Ofertas que ya no aparecen (DEC-385; T100)
+
+- **Regla:** `persistencia/historico.py`. La vuelta de una categoría es la más atrasada de las últimas lecturas `OK` de cada `nao` en 14 días (TAB-28). Un descubierto es histórico si `last_seen_at` tiene más de `acquisition.offer_expiry_days` (vacío: 3) y es anterior a la vuelta, o si tiene más de 14 días.
+- **Publicaciones:** pasan a histórico si todos sus descubiertos lo son y no tienen precio leído en esos días. Salen de las vigentes del tablero y de revisión manual; el historial las conserva.
+- **Sin migración.** Una imagen anterior no lee una configuración con este valor: para volver atrás, antes se deja vacío.

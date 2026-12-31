@@ -49,6 +49,7 @@ from oip.persistencia.adquisicion.protocolo import (
     ProductoDescubierto,
     Recibo,
 )
+from oip.persistencia.historico import vueltas
 from oip.persistencia.repositorios import ErrorDeIntegridad, RepositorioMemoria
 from oip.persistencia.repositorios._checks import _compilar
 from oip.persistencia.repositorios._columnas import Fila, exigir_tipo, instante_utc
@@ -450,6 +451,7 @@ class RepositorioAdquisicionMemoria:
             categorias=categorias,
             abiertas=abiertas,
             descubiertos=self.descubiertos_pendientes(),
+            vueltas=vueltas(self._de(tablas.discovery_page), limite),
             paginas=[
                 f
                 for f in self._de(tablas.discovery_page)
