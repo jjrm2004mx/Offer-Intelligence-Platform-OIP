@@ -95,5 +95,6 @@ def test_el_ahorro_sale_del_ultimo_precio_visto():
         "price_current": Decimal("199.00"),
         "listing_id": None,
         "last_seen_at": AHORA,
+        "category": "tools",
     }
     assert [p.ahorro for p in pendientes([fila], [])] == [Decimal("219.00")]

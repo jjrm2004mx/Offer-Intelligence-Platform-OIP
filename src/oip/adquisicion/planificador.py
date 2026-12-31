@@ -168,6 +168,8 @@ class DescubiertoPendiente:
     descuento: Decimal
     ahorro: Decimal = Decimal(0)
     precio: Decimal = Decimal(0)  # el actual por pieza, para el rango del comercio (DEC-384)
+    visto: datetime | None = None  # la última vez, y su página, para el histórico (DEC-385)
+    pagina: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,6 +204,8 @@ class Catalogo:
     descubiertos: Sequence[DescubiertoPendiente] = field(default_factory=tuple)
     #: ``(comercio, category)`` → la última página leída por la fuente externa (DEC-379).
     paginas_externas: Mapping[tuple[str, str], datetime] = field(default_factory=dict)
+    #: ``(comercio, página)`` → desde cuándo se volvió a leer completa (DEC-385).
+    vueltas: Mapping[tuple[str, str], datetime] = field(default_factory=dict)
 
 
 def _adquisicion(cfg: Configuracion) -> Adquisicion:

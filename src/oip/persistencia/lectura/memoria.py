@@ -86,6 +86,12 @@ from oip.persistencia.adquisicion._filas import reporte_de_fila
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.avisos.memoria import RepositorioAvisosMemoria
 from oip.persistencia.compras import tablas as tablas_compras
+from oip.persistencia.historico import (
+    dias_de_vigencia,
+    es_historico,
+    publicaciones_historicas,
+    vueltas,
+)
 from oip.persistencia.lectura import _avisos, _descubiertos, _solicitudes
 from oip.persistencia.lectura._compras import armar_compras
 from oip.persistencia.lectura._hoy import (
@@ -276,9 +282,7 @@ class ConsultasLecturaMemoria:
             if e["result"] != Resultado.RECHAZADA_VALIDACION.value
             and e["previous_evaluation_id"] is None
         ]
-        abiertas = vigentes_en_memoria(
-            vista.evaluaciones, vista.observaciones, al, resultados={Resultado.NIVEL_ASIGNADO}
-        )
+        abiertas = self._activas(vista, {Resultado.NIVEL_ASIGNADO})
         ultimo = max((o["observed_at"] for o in vista.ofertas.values()), default=None)
         return Resumen(
             cargados=sum(c["loaded"] for c in cargas),
@@ -289,12 +293,38 @@ class ConsultasLecturaMemoria:
             por_nivel=contar_niveles(vista.por_id[id_]["alert_level"] for id_ in abiertas),
         )
 
+    def _historicas(self, al: datetime) -> frozenset[UUID]:
+        """Las publicaciones que ya no aparecen en las ofertas (DEC-385)."""
+        if self._adquisicion is None:
+            return frozenset()
+        from oip.persistencia.adquisicion import tablas as tablas_a
+
+        return publicaciones_historicas(
+            self._adquisicion.filas(tablas_a.discovered_item),
+            (
+                (o["listing_id"], o["observed_at"])
+                for o in self._repo.filas(tablas.price_observation)
+            ),
+            self._adquisicion.filas(tablas_a.discovery_page),
+            al,
+            dias_de_vigencia(self._config.contenido),
+        )
+
+    def _activas(self, vista: _Vista, resultados: set[Resultado] | None) -> tuple[UUID, ...]:
+        """Las vigentes sin las que pasaron a histórico."""
+        fuera = self._historicas(vista.al)
+        return tuple(
+            id_
+            for id_ in vigentes_en_memoria(
+                vista.evaluaciones, vista.observaciones, vista.al, resultados=resultados
+            )
+            if vista.por_id[id_]["listing_id"] not in fuera
+        )
+
     def no_convienen(self, al: datetime) -> NoConvienen:
         al = _con_zona(al, "al")
         vista = _Vista(self._repo, al)
-        en_contra = vigentes_en_memoria(
-            vista.evaluaciones, vista.observaciones, al, resultados=EN_CONTRA
-        )
+        en_contra = self._activas(vista, set(EN_CONTRA))
         filas = (vista.por_id[id_] for id_ in en_contra)
         return contar_motivos((e["result"], e["reasons"], 1) for e in filas)
 
@@ -309,9 +339,7 @@ class ConsultasLecturaMemoria:
         vista = _Vista(self._repo, al)
 
         def vigentes(resultado: Resultado) -> tuple[UUID, ...]:
-            return vigentes_en_memoria(
-                vista.evaluaciones, vista.observaciones, al, resultados={resultado}
-            )
+            return self._activas(vista, {resultado})
 
         def de_a(tabla: Any, campo: str) -> list[Fila]:
             filas = () if self._adquisicion is None else self._adquisicion.filas(tabla)
@@ -381,14 +409,7 @@ class ConsultasLecturaMemoria:
         orden.validar(CLAVES_EVALUACIONES)
         vista = _Vista(self._repo, al)
         if filtro.vista == "vigentes":
-            vigentes = set(
-                vigentes_en_memoria(
-                    vista.evaluaciones,
-                    vista.observaciones,
-                    al,
-                    resultados=[Resultado(r) for r in filtro.resultados] or None,
-                )
-            )
+            vigentes = set(self._activas(vista, {Resultado(r) for r in filtro.resultados} or None))
             candidatas = [e for e in vista.evaluaciones if e["id"] in vigentes]
         else:
             candidatas = [
@@ -521,14 +542,7 @@ class ConsultasLecturaMemoria:
         filtro.validar_comercios(self._config)
         orden.validar(CLAVES_REVISION)
         vista = _Vista(self._repo, al)
-        vigentes = set(
-            vigentes_en_memoria(
-                vista.evaluaciones,
-                vista.observaciones,
-                al,
-                resultados={Resultado.REVISION_MANUAL},
-            )
-        )
+        vigentes = set(self._activas(vista, {Resultado.REVISION_MANUAL}))
         desde = {id_: self._desde_revision(vista.por_id[id_], vista) for id_ in vigentes}
         elegidas = [
             e
@@ -1240,8 +1254,17 @@ class ConsultasLecturaMemoria:
             and f["created_at"] <= al
         ]
         cfg = self._config.contenido
+        lecturas = vueltas(self._adquisicion.filas(tablas_a.discovery_page), al)
+        dias = dias_de_vigencia(cfg)
         return _descubiertos.armar(
-            filas, abiertos, lambda m: self._momento(m, al), cfg, todos=todos
+            filas,
+            abiertos,
+            lambda m: self._momento(m, al),
+            cfg,
+            todos=todos,
+            viejo=lambda f: es_historico(
+                f["last_seen_at"], lecturas.get((f["retailer"], f["category"])), al, dias
+            ),
         )
 
     # --- Solicitudes (T74) -----------------------------------------------------------------

@@ -58,6 +58,7 @@ from oip.persistencia.adquisicion.protocolo import (
     Latido,
     RepositorioAdquisicion,
 )
+from oip.persistencia.historico import dias_de_vigencia, es_historico
 
 __all__ = [
     "EstadoAdquisicion",
@@ -238,6 +239,16 @@ class ServicioAdquisicion:
             and url_del_comercio(d.url, self._cfg.retailers[d.comercio].domains)
             # Con el mínimo de ahora, no el de cuando se vio (DEC-382).
             and cumple_filtro_previo(self._cfg, d.comercio, d.descuento, d.precio)
+            # Lo que ya no aparece no gasta consultas (DEC-385).
+            and (
+                d.visto is None
+                or not es_historico(
+                    d.visto,
+                    catalogo.vueltas.get((d.comercio, d.pagina)),
+                    ahora,
+                    dias_de_vigencia(self._cfg),
+                )
+            )
         )
         return Catalogo(
             publicaciones=aceptadas,

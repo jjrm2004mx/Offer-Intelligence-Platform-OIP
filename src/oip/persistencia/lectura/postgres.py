@@ -10,7 +10,7 @@ traducido con ``traducir_error`` (sin SQL, URL ni valores). La vigente sale de
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
-from datetime import datetime, tzinfo
+from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 from uuid import UUID
@@ -98,6 +98,13 @@ from oip.persistencia.adquisicion import tablas as tablas_a
 from oip.persistencia.adquisicion._filas import reporte_de_fila
 from oip.persistencia.avisos import tablas as tablas_avisos
 from oip.persistencia.compras import tablas as tablas_compras
+from oip.persistencia.historico import (
+    VENTANA_DIAS,
+    dias_de_vigencia,
+    es_historico,
+    publicaciones_historicas,
+    vueltas,
+)
 from oip.persistencia.lectura import _avisos, _solicitudes
 from oip.persistencia.lectura._compras import armar_compras
 from oip.persistencia.lectura._hoy import (
@@ -350,6 +357,40 @@ class ConsultasLecturaPostgres:
 
     # --- Evaluaciones ---------------------------------------------------------------------
 
+    def _historicas(self, al: datetime) -> list[UUID]:
+        """Las publicaciones que ya no aparecen en las ofertas (DEC-385)."""
+        di, dp = tablas_a.discovered_item, tablas_a.discovery_page
+        dias = dias_de_vigencia(self._config.contenido)
+
+        def tx(c: Connection) -> list[UUID]:
+            ligados = _filas(c, select(*di.c).where(di.c.listing_id.is_not(None)))
+            if not ligados:
+                return []
+            paginas = _filas(
+                c,
+                select(dp.c.retailer, dp.c.category, dp.c.nao, dp.c.state, dp.c.seen_at).where(
+                    dp.c.seen_at >= al - timedelta(days=VENTANA_DIAS), dp.c.seen_at <= al
+                ),
+            )
+            precios = c.execute(
+                select(_O.c.listing_id, _O.c.observed_at).where(
+                    _O.c.observed_at >= al - timedelta(days=dias), _O.c.observed_at <= al
+                )
+            ).all()
+            return list(
+                publicaciones_historicas(
+                    ligados, [(p[0], p[1]) for p in precios], paginas, al, dias
+                )
+            )
+
+        return self._correr(tx)
+
+    def _activas(self, al: datetime, resultados: Any) -> Select[Any]:
+        """``consulta_vigentes`` sin las publicaciones que pasaron a histórico."""
+        fuera = select(_E.c.id).where(_E.c.listing_id.in_(self._historicas(al)))
+        vigentes = consulta_vigentes(al, resultados=resultados).subquery()
+        return select(vigentes.c.id).where(vigentes.c.id.not_in(fuera))
+
     def resumen(self, al: datetime) -> Resumen:
         al = _con_zona(al, "al")
         primeras = select(
@@ -365,7 +406,7 @@ class ConsultasLecturaPostgres:
             )
         )
         niveles = select(_E.c.alert_level).where(
-            _E.c.id.in_(consulta_vigentes(al, resultados={Resultado.NIVEL_ASIGNADO}))
+            _E.c.id.in_(self._activas(al, {Resultado.NIVEL_ASIGNADO}))
         )
         ofertas = (
             select(func.min(_O.c.observed_at).label("primera"))
@@ -399,7 +440,7 @@ class ConsultasLecturaPostgres:
         al = _con_zona(al, "al")
         consulta = (
             select(_E.c.result, _E.c.reasons, func.count())
-            .where(_E.c.id.in_(consulta_vigentes(al, resultados=EN_CONTRA)))
+            .where(_E.c.id.in_(self._activas(al, EN_CONTRA)))
             .group_by(_E.c.result, _E.c.reasons)
         )
         filas = self._correr(lambda c: c.execute(consulta).all())
@@ -428,10 +469,10 @@ class ConsultasLecturaPostgres:
                     ),
                 )
             )
-            .where(_E.c.id.in_(consulta_vigentes(al, resultados={Resultado.NIVEL_ASIGNADO})))
+            .where(_E.c.id.in_(self._activas(al, {Resultado.NIVEL_ASIGNADO})))
         )
         revision = select(func.count()).select_from(
-            consulta_vigentes(al, resultados={Resultado.REVISION_MANUAL}).subquery()
+            self._activas(al, {Resultado.REVISION_MANUAL}).subquery()
         )
         activa = (
             select(_V.c.id, _V.c.version, _V.c.sha256, _V.c.loaded_at)
@@ -525,9 +566,7 @@ class ConsultasLecturaPostgres:
         fuentes = _Fuentes(al)
         condiciones: list[ColumnElement[bool]] = [_E.c.evaluated_at <= al]
         if filtro.vista == "vigentes":
-            vigentes = consulta_vigentes(
-                al, resultados=[Resultado(r) for r in filtro.resultados] or None
-            )
+            vigentes = self._activas(al, [Resultado(r) for r in filtro.resultados] or None)
             condiciones.append(_E.c.id.in_(vigentes))
         else:
             condiciones.append(_E.c.listing_id.is_not(None))
@@ -649,7 +688,7 @@ class ConsultasLecturaPostgres:
         filtro.validar_comercios(self._config)
         orden.validar(CLAVES_REVISION)
         fuentes = _Fuentes(al)
-        vigentes = consulta_vigentes(al, resultados={Resultado.REVISION_MANUAL})
+        vigentes = self._activas(al, {Resultado.REVISION_MANUAL})
         # La cadena hacia atrás por ``previous_evaluation_id`` mientras siga en REVISION_MANUAL;
         # "desde" es la evaluada de su último eslabón.
         cadena = (
@@ -1668,8 +1707,25 @@ class ConsultasLecturaPostgres:
 
         filas, abiertos = self._correr(tx)
         cfg = self._config.contenido
+        dp = tablas_a.discovery_page
+        paginas = self._correr(
+            lambda c: _filas(
+                c,
+                select(dp.c.retailer, dp.c.category, dp.c.nao, dp.c.state, dp.c.seen_at).where(
+                    dp.c.seen_at >= al - timedelta(days=VENTANA_DIAS), dp.c.seen_at <= al
+                ),
+            )
+        )
+        lecturas, dias = vueltas(paginas, al), dias_de_vigencia(cfg)
         return _descubiertos.armar(
-            filas, abiertos, lambda m: self._momento(m, al), cfg, todos=todos
+            filas,
+            abiertos,
+            lambda m: self._momento(m, al),
+            cfg,
+            todos=todos,
+            viejo=lambda f: es_historico(
+                f["last_seen_at"], lecturas.get((f["retailer"], f["category"])), al, dias
+            ),
         )
 
     # --- Solicitudes (T74) -----------------------------------------------------------------

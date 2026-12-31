@@ -219,6 +219,16 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [x] 99.1 Configuración, filtro y tablero
 - [ ] 99.2 Instalar en Rocky (`oip-web` y `oip-ingesta`), con permiso de Jesús
 
+## 100. T100 — Ofertas que ya no aparecen, a histórico (DEC-385)
+
+- **Objetivo:** que las listas muestren solo lo que sigue en las páginas de ofertas. **Repo:** el Core.
+- **Construye:** el cálculo de histórico, sus filtros, la pestaña y el plazo en el tablero.
+- **Pruebas:** `tests/test_t100_historico.py`.
+- **Depende de:** T99. **Estimación:** 3 h.
+
+- [x] 100.1 Cálculo, lecturas, cola y tablero
+- [ ] 100.2 Instalar en Rocky (`oip-web` y `oip-ingesta`), con permiso de Jesús
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

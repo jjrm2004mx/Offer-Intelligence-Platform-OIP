@@ -328,6 +328,7 @@ TITULOS = MappingProxyType(
 #: Seguimiento de un producto descubierto (TAB-29; DEC-355, T77), en el orden de la lista.
 SEGUIMIENTO_DESCUBIERTO = MappingProxyType(
     {
+        "HISTORICO": "Ya no aparece en las ofertas",
         "CON_OBSERVACION": "Con observación",
         "EN_SEGUIMIENTO": "En seguimiento",
         "PASA_FILTRO": "Espera que SerpApi confirme su precio",

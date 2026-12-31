@@ -1072,6 +1072,8 @@ class Adquisicion(_Seccion):
     recheck_timeout_s: EnteroPositivo
     discovery: _tabla(Codigo, Descubrimiento)
     worker: EquipoWorker | None = None
+    #: Días sin ver una oferta para pasarla a histórico (DEC-385); sin valor, 3.
+    offer_expiry_days: Annotated[int, Strict(), Field(ge=1, le=14)] | None = None
 
     @model_validator(mode="after")
     def _urls_de_sus_categorias(self) -> Adquisicion:

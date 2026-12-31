@@ -106,6 +106,8 @@ _PASOS = (
     ("PASA_FILTRO", "Por leer", "Por leer"),
     ("NO_PASA", "No pasan el filtro", "No pasa el filtro"),
     ("SIN_CATEGORIA", "Sin categoría", "Sin categoría"),
+    # Aparte de "Todos": solo sale en su pestaña (DEC-385).
+    ("HISTORICO", "Histórico", "Ya no aparece"),
 )
 _CORTO = {codigo: corto for codigo, _, corto in _PASOS}
 
@@ -153,6 +155,8 @@ def filtrar(
             "seguimiento": d.seguimiento.codigo,
         }
         donde = " ".join(x for x in (d.nombre, d.modelo, d.item_id) if x).casefold()
+        if d.seguimiento.codigo == "HISTORICO" and "seguimiento" not in elegidos:
+            return False
         return all(
             any(v.casefold() in donde for v in valores)
             if nombre == "q"
@@ -176,7 +180,10 @@ def _pestanas(
 ) -> list[dict[str, Any]]:
     """Todos y cada paso del seguimiento, con su cuenta bajo los demás filtros."""
     resto = {k: v for k, v in elegidos.items() if k != "seguimiento"}
-    cuentas = Counter(d.seguimiento.codigo for d in filtrar(todas, resto))
+    pasos = {codigo for codigo, _, _ in _PASOS}
+    cuentas = Counter(
+        d.seguimiento.codigo for d in filtrar(todas, {**resto, "seguimiento": frozenset(pasos)})
+    )
     base = {k: v for k, v in pares.items() if k != "seguimiento"}
     elegido = elegidos.get("seguimiento", frozenset())
     return [
@@ -184,7 +191,7 @@ def _pestanas(
             "texto": "Todos",
             "href": _url(_RUTA, base, **extra),
             "activa": not elegido,
-            "cuenta": sum(cuentas.values()),
+            "cuenta": sum(cuentas.values()) - cuentas["HISTORICO"],
         },
         *(
             {

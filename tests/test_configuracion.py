@@ -380,6 +380,7 @@ _OPCIONALES = {
     "Sucursal.garita_km",
     "Sucursal.trip_km",
     "Sucursal.trip_drive_hours",
+    "Adquisicion.offer_expiry_days",  # T100 (DEC-385)
     # Esquema "3" (T64, CTR-23): adquisición y consulta responsable por comercio.
     "Configuracion.acquisition",
     # Esquema "4" (T72, CTR-29): búsqueda por artículo, obligatoria solo con "4".
