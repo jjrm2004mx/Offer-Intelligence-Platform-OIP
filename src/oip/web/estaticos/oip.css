@@ -412,6 +412,94 @@ s.antes {
   color: var(--encabezado-texto);
 }
 
+/* Ayuda de la pantalla (el ?): un popover del navegador, sin JavaScript (DEC-386). */
+.barra-acciones {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.boton-ayuda {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-color: var(--encabezado-activo);
+  background: var(--encabezado-activo);
+  color: var(--encabezado-texto);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.boton-ayuda:hover {
+  border-color: var(--encabezado-tenue);
+  background: var(--encabezado-activo);
+  color: var(--encabezado-texto);
+}
+
+.ayuda-pantalla {
+  width: min(26rem, 92vw);
+  margin: auto;
+  padding: 1.25rem 1.375rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 1rem 3rem color-mix(in srgb, var(--foreground) 35%, transparent);
+}
+
+.ayuda-pantalla::backdrop {
+  background: color-mix(in srgb, var(--background) 60%, transparent);
+}
+
+.ayuda-pantalla h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.ayuda-pantalla p {
+  margin: 0 0 0.625rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.ayuda-pantalla strong {
+  color: var(--foreground);
+}
+
+/* En el móvil el ? está en el encabezado; en la PC, también en el menú lateral. */
+.boton-ayuda-lateral {
+  display: none;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 0.5rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--encabezado-texto);
+  font-weight: 600;
+}
+
+.boton-ayuda-lateral:hover {
+  background: var(--encabezado-activo);
+  color: var(--encabezado-texto);
+}
+
+.boton-ayuda-signo {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--encabezado-tenue);
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  line-height: 1;
+}
+
+.boton-ayuda-cerrar {
+  margin-top: 0.5rem;
+}
+
 .lateral {
   position: fixed;
   inset: 0 auto 0 0;
@@ -573,6 +661,10 @@ s.antes {
 
   .barra-superior {
     display: none;
+  }
+
+  .boton-ayuda-lateral {
+    display: flex;
   }
 
   .lateral[popover] {

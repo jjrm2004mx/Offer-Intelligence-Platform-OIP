@@ -17,8 +17,20 @@
 <a class="saltar" href="#contenido">Ir al contenido</a>
 <header class="barra-superior">
 <a class="marca" href="/"><img src="/estaticos/marca.svg" alt="" width="32" height="32"><span>OIP</span></a>
+<div class="barra-acciones">
+{% if ayuda %}<button class="boton-ayuda" type="button" popovertarget="ayuda-pantalla" aria-label="Ayuda de esta pantalla" title="Ayuda de esta pantalla">?</button>{% endif %}
 <button class="boton-menu" type="button" popovertarget="menu-lateral"><i class="icono i-menu" aria-hidden="true"></i>Menú</button>
+</div>
 </header>
+{% if ayuda %}
+<aside class="ayuda-pantalla" id="ayuda-pantalla" popover aria-labelledby="ayuda-titulo">
+<h2 id="ayuda-titulo">{{ ayuda.titulo }}</h2>
+<p>{{ ayuda.sirve }}</p>
+<p><strong>Qué significan sus datos.</strong> {{ ayuda.datos }}</p>
+<p><strong>Qué puedes hacer.</strong> {{ ayuda.puedes }}</p>
+<button class="boton-ayuda-cerrar" type="button" popovertarget="ayuda-pantalla" popovertargetaction="hide">Cerrar</button>
+</aside>
+{% endif %}
 <aside class="lateral" id="menu-lateral" aria-label="Menú" popover>
 <a class="marca" href="/" title="{{ titulos["inicio"] }}"><img src="/estaticos/marca.svg" alt="" width="32" height="32"><span>OIP<small>Ofertas para revender</small></span></a>
 <nav class="navegacion" aria-label="Principal">
@@ -38,6 +50,7 @@
 {{ enlace_menu("configuracion", "/configuracion", "configuracion") }}
 </nav>
 <div class="lateral-pie">
+{% if ayuda %}<button class="boton-ayuda-lateral" type="button" popovertarget="ayuda-pantalla" title="Ayuda de esta pantalla"><span class="boton-ayuda-signo" aria-hidden="true">?</span>Ayuda</button>{% endif %}
 <form class="tema" method="post" action="/tema" aria-label="Tema">
 <button name="tema" value="claro" aria-pressed="{{ "true" if tema == "claro" else "false" }}" title="Tema claro"><i class="icono i-sol" aria-hidden="true"></i><span class="solo-lectores">Tema claro</span></button>
 <button name="tema" value="oscuro" aria-pressed="{{ "true" if tema == "oscuro" else "false" }}" title="Tema oscuro"><i class="icono i-luna" aria-hidden="true"></i><span class="solo-lectores">Tema oscuro</span></button>

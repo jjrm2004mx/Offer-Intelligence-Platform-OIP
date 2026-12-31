@@ -812,6 +812,14 @@ Origen: un precio visto una vez se quedaba para siempre en las listas y en la co
 |---|---|---|---|---|
 | DEC-385 | **Una oferta que ya no aparece pasa a histórico.** (1) Pasaron más de N días sin verla **y** todas las páginas de su categoría se volvieron a leer después; con más de 14 días sin verla, de todos modos. (2) N se cambia en el tablero (1 a 14; vacío, 3). (3) Sale de Descubiertos (queda en su pestaña "Histórico"), de la cola de SerpApi, de las oportunidades vigentes, de revisión manual y de sus cuentas. (4) No se borra ni se marca nada en la base: se calcula al leer, y si reaparece vuelve sola. (5) Un precio leído en los últimos N días la mantiene activa. Lo que no vino de un descubrimiento no cambia. (6) Las consultas ya encoladas y los avisos ya enviados no cambian | VIGENTE (decisión de Jesús, 2026-12-30; detalles de Claude, en firme con su G4) | No ver ofertas que ya no existen, sin perder el historial ni ocultar algo porque su página no se leyó | `persistencia/historico.py`; Configuración › Búsqueda automática; design §21 de la parte A; T100 |
 
+## 9.62 Ayuda en cada pantalla (2026-12-31)
+
+Origen: Jesús pidió un icono "Ayuda" en cada página del tablero, para saber qué hace cada pantalla sin preguntar.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-386 | **Cada pantalla del tablero tiene un icono ? en el encabezado que abre su ayuda sin salir de la página.** (1) La ayuda son tres frases en español: para qué sirve, qué significan sus datos y qué se puede hacer. (2) Se indexa por sección del menú. (3) Es un popover del navegador, sin JavaScript ni llamadas nuevas. (4) No cambia datos, base ni el Worker. | VIGENTE (decisión de Jesús, 2026-12-31; textos de Claude, en firme con su G4) | Entender cada pantalla sin leer el código ni pedir ayuda | `web/ayuda.py`; `web/plantillas/base.html`; `web/vistas/_comun.py`; `oip.css` |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

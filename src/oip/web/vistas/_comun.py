@@ -34,6 +34,7 @@ from oip.lectura import textos
 from oip.lectura.filtros import FiltroInvalido, Orden
 from oip.lectura.formato import Codigo, Momento, Monto, Porcentaje
 from oip.web.api import ErrorApi, _Parametros, detalle_de_filtro
+from oip.web.ayuda import ayuda_de
 from oip.web.navegador import MAX_FORMULARIO, campos_de, tema_de
 
 _PLANTILLAS = Path(__file__).parent.parent / "plantillas"
@@ -183,6 +184,7 @@ def _contexto_base(solicitud: Request) -> dict[str, Any]:
 def _responder(
     solicitud: Request, plantilla: str, estado: int = 200, **contexto: Any
 ) -> HTMLResponse:
+    contexto.setdefault("ayuda", ayuda_de(contexto.get("activa", "")))
     html = _ENTORNO.get_template(plantilla).render(**_contexto_base(solicitud), **contexto)
     return HTMLResponse(html, status_code=estado)
 
