@@ -97,8 +97,8 @@ AYUDA: Final[MappingProxyType[str, MappingProxyType[str, str]]] = MappingProxyTy
                 "titulo": "Revisión manual",
                 "sirve": "Reúne ofertas que podrían convenir, pero les falta un dato para "
                 "recomendarlas.",
-                "datos": "Cada renglón dice qué dato falta. Mientras no se resuelva, la oferta "
-                "no se recomienda.",
+                "datos": "OIP la manda aquí sola cuando le falta un dato para recomendarla; "
+                "cada renglón dice cuál. Sale cuando OIP la reevalúa y ya no le falta nada.",
                 "puedes": "Revisar el renglón y resolver el dato, o esperar a que llegue.",
             }
         ),

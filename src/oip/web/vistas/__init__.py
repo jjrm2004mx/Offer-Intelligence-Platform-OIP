@@ -14,6 +14,7 @@ from oip.lectura import textos
 from oip.web.hoja_de_estilos import HOJA_DE_ESTILOS
 from oip.web.vistas import (
     articulos,
+    ayuda,
     cargas,
     compras,
     configuracion,
@@ -41,6 +42,7 @@ __all__ = ["router"]
 
 router = APIRouter()
 for modulo in (
+    ayuda,
     inicio,
     pausas,
     oportunidades,

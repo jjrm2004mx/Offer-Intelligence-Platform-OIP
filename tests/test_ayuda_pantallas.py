@@ -61,3 +61,16 @@ def test_el_encabezado_muestra_la_ayuda_solo_con_ayuda() -> None:
 
     sin = plantilla.render(**base, ayuda=None)
     assert "ayuda-pantalla" not in sin
+
+
+@pytest.mark.scenario("DEC-387")
+def test_la_pantalla_cómo_funciona_tiene_sus_diagramas_y_el_enlace() -> None:
+    plantilla = _ENTORNO.get_template("ayuda.html")
+    html = plantilla.render(
+        hoja_de_estilos="/x.css", titulos=textos.TITULOS, activa="ayuda", tema=None, ayuda=None
+    )
+    assert "De la tienda a la recomendación" in html
+    assert "Lo que pide un cliente" in html
+    assert "SerpApi, en una pantalla" in html
+    assert "Oportunidades puede verse vacía" in html
+    assert "<script" not in html.replace('<script src="/estaticos/htmx.min.js" defer></script>', "")

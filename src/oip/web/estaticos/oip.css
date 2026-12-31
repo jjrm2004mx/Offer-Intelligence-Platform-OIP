@@ -4864,3 +4864,87 @@ form:not(:has(input[value="MXN"]:checked)) .solo-en-pesos {
   border-bottom: 0;
   font-weight: 600;
 }
+
+/* Cómo funciona (DEC-387): diagramas de cajas y flechas, con los colores de los tokens. */
+.ayuda-bloque {
+  margin-top: 1.25rem;
+}
+
+.ayuda-bloque h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.flujo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paso {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface-2);
+}
+
+.paso strong {
+  color: var(--primary-fuerte);
+}
+
+.paso span {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.conector {
+  align-self: center;
+  color: var(--text-tertiary);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.conector::before {
+  content: "→";
+  display: block;
+  font-size: 1.125rem;
+  color: var(--primary);
+}
+
+@media (max-width: 47.99rem) {
+  .conector::before {
+    content: "↓";
+  }
+}
+
+.ayuda-glosario {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 0;
+}
+
+.ayuda-glosario dt {
+  font-weight: 700;
+}
+
+.ayuda-glosario dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.ayuda-lista {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
