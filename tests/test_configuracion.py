@@ -413,6 +413,8 @@ _OPCIONALES = {
     "EquipoWorker.monthly_cap",
     "EquipoWorker.start_hour",
     "EquipoWorker.end_hour",
+    "Descubrimiento.min_price",  # DEC-384
+    "Descubrimiento.max_price",
 }
 
 

@@ -199,6 +199,26 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [ ] 97.3 Instalar en Rocky y en la PC (runbook §1.32), con permiso de Jesús
 - [ ] 97.4 Páginas de Herramientas, Electrónica, Consolas y Relojes en la tarea de Target: faltan sus direcciones
 
+## 98. T98 — Primero lo que más dólares ahorra (DEC-383)
+
+- **Objetivo:** que las consultas de SerpApi se gasten primero en los artículos que más dólares ahorran, sin importar el comercio. **Repo:** el Core.
+- **Construye:** el orden del planificador y su lugar en la cola.
+- **Pruebas:** `tests/test_t98_ahorro_primero.py`.
+- **Depende de:** T97. **Estimación:** 2 h.
+
+- [x] 98.1 Planificador y cola
+- [ ] 98.2 Instalar en Rocky (`oip-ingesta`), con permiso de Jesús
+
+## 99. T99 — Precio mínimo y máximo por comercio (DEC-384)
+
+- **Objetivo:** que Jesús decida entre qué precios se confirma lo descubierto en cada comercio. **Repo:** el Core.
+- **Construye:** los dos parámetros, el filtro previo y sus campos en el tablero.
+- **Pruebas:** `tests/test_t99_rango_de_precio.py`.
+- **Depende de:** T98. **Estimación:** 2 h.
+
+- [x] 99.1 Configuración, filtro y tablero
+- [ ] 99.2 Instalar en Rocky (`oip-web` y `oip-ingesta`), con permiso de Jesús
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

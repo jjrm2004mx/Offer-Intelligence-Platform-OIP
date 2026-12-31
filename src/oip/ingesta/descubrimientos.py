@@ -312,6 +312,6 @@ def leer_documento(datos: dict[str, Any], cfg: Configuracion, ahora: dt.datetime
 
 
 def pasa_filtro(comercio: str, producto: Producto, cfg: Configuracion) -> bool:
-    """El filtro previo (A7): descuento anunciado ≥ el mínimo del comercio."""
+    """El filtro previo (A7): descuento anunciado ≥ el mínimo del comercio y precio en rango."""
     anunciado = descuento_anunciado(producto.precio_anterior, producto.precio_actual)
-    return cumple_filtro_previo(cfg, comercio, anunciado)
+    return cumple_filtro_previo(cfg, comercio, anunciado, producto.precio_actual)

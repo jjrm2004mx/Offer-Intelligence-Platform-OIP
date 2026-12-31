@@ -16,7 +16,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-from oip.adquisicion.filtro import cumple_filtro_previo
+from oip.adquisicion.filtro import cumple_filtro_previo, precio_en_rango
 from oip.adquisicion.tipos import descuento_anunciado
 from oip.configuracion import Configuracion
 from oip.lectura import textos
@@ -39,6 +39,8 @@ def seguimiento(
     if en_seguimiento:
         return "EN_SEGUIMIENTO"
     if not pasa:
+        if not precio_en_rango(cfg, fila["retailer"], fila["price_current"]):
+            return "FUERA_DE_PRECIO"
         return "NO_PASA"
     propio = None if cfg.acquisition is None else cfg.acquisition.discovery.get(fila["retailer"])
     if fila["oip_category"] is None and (propio is None or propio.default_category is None):
@@ -71,7 +73,7 @@ def armar(
     por_comercio: Counter[str] = Counter()
     for f in ordenadas:
         anunciado = descuento_anunciado(f["price_was"], f["price_current"])
-        pasa = cumple_filtro_previo(cfg, f["retailer"], anunciado)
+        pasa = cumple_filtro_previo(cfg, f["retailer"], anunciado, f["price_current"])
         if not todos and (not pasa or por_comercio[f["retailer"]] == MAX_DESCUBIERTOS):
             continue
         por_comercio[f["retailer"]] += 1

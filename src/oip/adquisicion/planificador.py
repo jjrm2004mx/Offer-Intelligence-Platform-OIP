@@ -27,11 +27,15 @@
   ``TRACK`` salen en este orden, uno por tienda de ``store_codes`` y hasta ``daily_cap`` menos
   ``client_reserve`` (lo apartado para los ``REQUEST``; T76) en el
   día calendario (contando los ya creados hoy): (1) los descubiertos que pasan el filtro
-  previo y aún no tienen observación (de mayor a menor descuento anunciado), (2) las
+  previo y aún no tienen observación (primero los que más dólares ahorran por pieza; a igual
+  ahorro, el mayor porcentaje; DEC-383), (2) las
   publicaciones con oportunidad abierta cuyo último dato tiene ``every_hours`` o más, y (3) las
   demás seguidas, de la de dato más viejo a la más nueva. Cada ``TRACK`` lleva la
   ``category`` de OIP del producto: sin ella no se crea (el Worker no podría armar la
   observación).
+- Los comercios comparten la cuenta del servicio externo y el Worker puede quedarse sin
+  consultas antes de acabar la cola: los descubiertos de **todos** los comercios salen juntos,
+  de mayor a menor ahorro, y el servicio conserva ese orden en la cola (DEC-383).
 - Con ``access_mode: api`` el comercio no tiene horario ni tope diario de la fase 1: SerpApi no
   sale de la IP de casa hacia el comercio (RN-010 v4 §4.6). Activo y pausa siguen valiendo.
 
@@ -98,7 +102,8 @@ _ABIERTOS = frozenset({EstadoTrabajo.PENDIENTE, EstadoTrabajo.TOMADO, EstadoTrab
 @dataclass(frozen=True, slots=True)
 class Trabajo:
     """Un trabajo de la cola (``crawl_job``). ``objetivo`` es la URL, la categoría o el
-    producto; ``siguiente_intento_en`` es cuándo puede tomarse (``None`` = desde que se creó)."""
+    producto; ``siguiente_intento_en`` es cuándo puede tomarse (``None`` = desde que se creó); en
+    uno nuevo, los microsegundos previos a su creación que guardan su lugar en la cola (DEC-383)."""
 
     id: str
     comercio: str
@@ -129,6 +134,8 @@ class TrabajoNuevo:
     objetivo: str
     sucursal: str | None = None
     categoria: str | None = None
+    #: Solo el ``TRACK`` de un descubierto: su ahorro anunciado, para ordenar entre comercios.
+    ahorro: Decimal | None = field(default=None, compare=False)
 
     @property
     def prioridad(self) -> int:
@@ -152,12 +159,15 @@ class PublicacionSeguida:
 class DescubiertoPendiente:
     """Un producto descubierto (TAB-29) con descuento que aún no tiene observación ni un ``TRACK``
     terminado (T77): su URL canónica, la ``category`` de OIP (``None`` si la página no la dice) y
-    el descuento anunciado de la última vez que se vio, en puntos y sin redondear."""
+    el descuento anunciado de la última vez que se vio, en puntos y sin redondear, y en dólares
+    por pieza (``ahorro``; DEC-383)."""
 
     comercio: str
     url: str
     categoria: str | None
     descuento: Decimal
+    ahorro: Decimal = Decimal(0)
+    precio: Decimal = Decimal(0)  # el actual por pieza, para el rango del comercio (DEC-384)
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,13 +366,14 @@ def _candidatos_externos(
     omision = None if propio is None else propio.default_category
     propios = sorted(
         (d for d in descubiertos if d.comercio == comercio and d.url not in pedidos_hoy),
-        key=lambda d: (-d.descuento, d.url),
+        key=lambda d: (-d.ahorro, -d.descuento, d.url),
     )
     for d in propios:
         categoria = d.categoria or (None if omision is None else omision.value)
         if categoria is not None:
             candidatos += [
-                TrabajoNuevo(comercio, TipoTrabajo.TRACK, d.url, t, categoria) for t in tiendas
+                TrabajoNuevo(comercio, TipoTrabajo.TRACK, d.url, t, categoria, d.ahorro)
+                for t in tiendas
             ]
     tocan = [
         p
@@ -513,7 +524,9 @@ def planificar(
             if _toca(producto.ultima_ficha, adquisicion.amazon.every_hours, ahora, adquisicion):
                 agregar(TrabajoNuevo(comercio, TipoTrabajo.AMAZON, producto.producto))
 
-    nuevos.sort(key=lambda t: -t.prioridad)  # estable: conserva el orden dentro de la prioridad
+    # Estable: conserva el orden dentro de la prioridad, salvo los descubiertos, que van primero
+    # y de mayor a menor ahorro entre todos los comercios (DEC-383).
+    nuevos.sort(key=lambda t: (-t.prioridad, t.ahorro is None, -(t.ahorro or Decimal(0))))
     return nuevos
 
 

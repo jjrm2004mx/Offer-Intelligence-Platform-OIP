@@ -1762,7 +1762,7 @@ def _como_se_descubre(c: Configuracion, codigo: str, d: Descubrimiento) -> str:
         else " Si hoy no leyó una categoría, SerpApi la busca una vez."
     )
     return (
-        f"{quien}; aquí decides desde qué descuento vale la pena seguirlas."
+        f"{quien}; aquí decides desde qué descuento y entre qué precios vale la pena seguirlas."
         + respaldo
         + _si_esta_apagado(c, codigo)
     )
@@ -1784,6 +1784,20 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
                         "Un artículo con menos descuento no se muestra, no se sigue ni se evalúa. "
                         "Vale para todas las categorías y aplica en cuanto guardas.",
                         contexto=comercio,
+                    ),
+                    *(
+                        _monto(
+                            f"acquisition.discovery.{codigo}.{nombre}",
+                            etiqueta,
+                            "Precio actual por pieza, en dólares. Fuera del rango, un artículo no "
+                            "se muestra ni se sigue. Vacío = sin límite.",
+                            opcional=True,
+                            contexto=comercio,
+                        )
+                        for nombre, etiqueta in (
+                            ("min_price", "Precio mínimo por pieza"),
+                            ("max_price", "Precio máximo por pieza"),
+                        )
                     ),
                     *(
                         ()

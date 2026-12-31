@@ -237,7 +237,7 @@ class ServicioAdquisicion:
             if d.comercio in self._cfg.retailers
             and url_del_comercio(d.url, self._cfg.retailers[d.comercio].domains)
             # Con el mínimo de ahora, no el de cuando se vio (DEC-382).
-            and cumple_filtro_previo(self._cfg, d.comercio, d.descuento)
+            and cumple_filtro_previo(self._cfg, d.comercio, d.descuento, d.precio)
         )
         return Catalogo(
             publicaciones=aceptadas,
@@ -280,6 +280,8 @@ class ServicioAdquisicion:
             self._cfg,
             consultas_hoy=consultas_hoy,
         )
+        # Todos nacen en el mismo instante y el empate lo decidiría el ``id`` (al azar): el turno,
+        # con un microsegundo entre uno y otro, conserva el orden de ``planificar`` (DEC-383).
         self._repo.crear_trabajos(
             Trabajo(
                 id=str(self._nuevo_id()),
@@ -289,9 +291,10 @@ class ServicioAdquisicion:
                 estado=EstadoTrabajo.PENDIENTE,
                 creado_en=ahora,
                 sucursal=n.sucursal,
+                siguiente_intento_en=ahora - dt.timedelta(microseconds=len(nuevos) - lugar),
                 categoria=n.categoria,
             )
-            for n in nuevos
+            for lugar, n in enumerate(nuevos)
         )
 
         caido = False

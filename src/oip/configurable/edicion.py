@@ -556,6 +556,15 @@ def _ordenes_de_niveles() -> Iterator[tuple[str, str, str, str]]:
             )
 
 
+def _ordenes_de_precios(datos: dict[str, Any]) -> Iterator[_Orden]:
+    """El precio mínimo de cada comercio no pasa de su máximo (DEC-384)."""
+    for comercio in valor_en(datos, ("acquisition", "discovery")) or {}:
+        base = f"acquisition.discovery.{comercio}"
+        yield _Orden(
+            f"{base}.min_price", f"{base}.max_price", "el precio mínimo", "el precio máximo"
+        )
+
+
 def _incoherencias(
     datos: dict[str, Any], campos: Mapping[str, Campo], cambiados: set[str]
 ) -> Iterator[tuple[str, str]]:
@@ -580,7 +589,7 @@ def _incoherencias(
             yield menor, f"No puede pedir más que {arriba} ({b})."
         else:
             yield mayor, f"No puede pedir menos que {abajo} ({a})."
-    for orden in (*_ORDENES, *_ordenes_de_consultas(datos)):
+    for orden in (*_ORDENES, *_ordenes_de_consultas(datos), *_ordenes_de_precios(datos)):
         if (caso := pareja(orden.menor, orden.mayor, orden.estricto)) is None:
             continue
         en_el_menor, a, b = caso

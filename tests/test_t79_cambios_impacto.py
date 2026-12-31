@@ -396,6 +396,7 @@ def _descubierto(descuento, categoria="tools", comercio="homedepot"):
         comercio=SimpleNamespace(codigo=comercio),
         categoria_oip=None if categoria is None else SimpleNamespace(codigo=categoria),
         descuento=None if descuento is None else SimpleNamespace(valor=D(descuento)),
+        precio_actual=SimpleNamespace(valor=D(10)),
     )
 
 
@@ -423,10 +424,11 @@ def test_cuantos_descubiertos_pasarian_el_filtro():
 
 
 def test_el_filtro_previo_es_uno_solo():
-    """``oip-ingesta`` y la vista previa usan la misma regla: solo el descuento (DEC-382)."""
+    """``oip-ingesta`` y la vista previa usan la misma regla (DEC-382, DEC-384)."""
     contenido = BASE.contenido
-    assert not cumple_filtro_previo(contenido, "walmart", D(90))  # sin descubrimiento configurado
-    assert cumple_filtro_previo(contenido, "homedepot", D(90))
+    # Walmart no tiene descubrimiento configurado.
+    assert not cumple_filtro_previo(contenido, "walmart", D(90), D(10))
+    assert cumple_filtro_previo(contenido, "homedepot", D(90), D(10))
 
 
 def test_ninguna_tabla_se_queda_sin_nombre_de_renglon():
