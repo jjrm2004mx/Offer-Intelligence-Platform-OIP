@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block titulo %}Cómo funciona{% endblock %}
+{% block contenido %}
+<div class="cabecera-pantalla">
+<div>
+<h1>Cómo funciona OIP</h1>
+<p class="subtitulo">De dónde sale cada oferta, qué hace cada pantalla y qué papel tiene SerpApi.</p>
+</div>
+</div>
+
+<section class="tarjeta ayuda-bloque" aria-labelledby="flujo-titulo">
+<h2 id="flujo-titulo">De la tienda a la recomendación</h2>
+<p>Cada oferta pasa por estos pasos, de izquierda a derecha (en el celular, de arriba abajo).</p>
+<ol class="flujo" role="list">
+<li class="paso"><strong>Comercio</strong><span>Home Depot, Target, Best Buy y los que enciendas.</span></li>
+<li class="conector" aria-hidden="true">descubre</li>
+<li class="paso"><strong>Descubiertos</strong><span>Las ofertas que llegan al descuento mínimo de su tienda, sin importar la categoría.</span></li>
+<li class="conector" aria-hidden="true">confirma el precio</li>
+<li class="paso"><strong>Artículos</strong><span>Los que tienen precio confirmado, con su historial por comercio.</span></li>
+<li class="conector" aria-hidden="true">evalúa</li>
+<li class="paso"><strong>Oportunidades</strong><span>Lo que conviene comprar hoy y lo que no.</span></li>
+<li class="conector" aria-hidden="true">y luego</li>
+<li class="paso"><strong>Viajes y avisos</strong><span>A qué tienda ir y el aviso por Telegram.</span></li>
+</ol>
+</section>
+
+<section class="tarjeta ayuda-bloque" aria-labelledby="pedidos-titulo">
+<h2 id="pedidos-titulo">Lo que pide un cliente</h2>
+<p>Las solicitudes van por otro camino: nadie las descubre. OIP busca el artículo que pidió el cliente, sin filtro de descuento, y lo muestra en Solicitudes.</p>
+<ol class="flujo" role="list">
+<li class="paso"><strong>Cliente</strong><span>Pide un artículo en "Nueva búsqueda".</span></li>
+<li class="conector" aria-hidden="true">SerpApi busca</li>
+<li class="paso"><strong>Solicitudes</strong><span>Dónde conviene comprarlo y a qué precio.</span></li>
+</ol>
+</section>
+
+<section class="tarjeta ayuda-bloque" aria-labelledby="pantallas-titulo">
+<h2 id="pantallas-titulo">Cada pantalla, en una frase</h2>
+<dl class="ayuda-glosario">
+<dt>Descubiertos</dt><dd>Ofertas que llegaron al descuento mínimo. Todavía no son recomendación.</dd>
+<dt>Artículos</dt><dd>Lo que ya tiene precio confirmado y su historial. Es la base para evaluar.</dd>
+<dt>Oportunidades</dt><dd>La evaluación: qué conviene comprar, con su margen de reventa.</dd>
+<dt>Solicitudes</dt><dd>Lo que pidieron tus clientes, aparte de lo que OIP descubre.</dd>
+<dt>Revisión manual</dt><dd>Ofertas a las que les falta un dato para recomendarlas.</dd>
+</dl>
+</section>
+
+<section class="tarjeta ayuda-bloque" aria-labelledby="comercios-titulo">
+<h2 id="comercios-titulo">Los comercios</h2>
+<p>Cada comercio se enciende y se apaga en Configuración › Comercios. Solo se enciende el que ya tiene de dónde leerse.</p>
+<ul class="ayuda-lista">
+<li><strong>Home Depot, Target y Best Buy:</strong> el descubrimiento lo hace una tarea de Chrome en tu PC. SerpApi confirma precios y sirve de respaldo.</li>
+<li><strong>Walmart:</strong> lo lee SerpApi.</li>
+<li><strong>Amazon:</strong> la ficha sale de Keepa, cuando la contrates.</li>
+<li><strong>GameStop y Nintendo:</strong> por ahora no hay una fuente confiable.</li>
+</ul>
+</section>
+
+<section class="tarjeta ayuda-bloque" aria-labelledby="serpapi-titulo">
+<h2 id="serpapi-titulo">SerpApi, en una pantalla</h2>
+<p>SerpApi es un servicio que busca precios por nosotros. No descubre ofertas por sí solo: hace tres cosas.</p>
+<ol class="ayuda-lista">
+<li>Confirma el precio de las ofertas descubiertas, primero las de mayor descuento.</li>
+<li>Busca lo que piden tus clientes.</li>
+<li>Sirve de respaldo a la tarea de Chrome en algunos comercios.</li>
+</ol>
+<p>Tiene un cupo diario y mensual. Lo ves y lo ajustas en Configuración › Tu PC.</p>
+</section>
+<section class="tarjeta ayuda-bloque" aria-labelledby="vacia-titulo">
+<h2 id="vacia-titulo">¿Por qué Oportunidades puede verse vacía?</h2>
+<p>Una oferta solo se recomienda si OIP sabe en cuánto la vendrías. Ese precio sale de Amazon o de tu precio de venta local. Si no hay ninguno, la oferta queda descartada aunque sea buena.</p>
+<p>Lo puedes resolver artículo por artículo: pon en cuánto lo venderías en tu zona, en Artículos. Ahí mismo ves qué le falta a cada uno.</p>
+</section>
+{% endblock %}
