@@ -239,7 +239,9 @@ def test_el_script_es_bash_valido():
 def test_el_script_monta_config_en_solo_lectura_sin_puertos_ni_contrasena():
     texto = SCRIPT.read_text(encoding="utf-8")
     assert "\r" not in texto  # trampa T-11
-    assert '"${config}:/app/config:ro,Z"' in texto
+    assert '"${config}:/app/config:ro,z"' in texto  # :z compartida, como los Quadlets
+    assert '"${config}:/app/config:ro,Z"' not in texto
+    assert '--env "OIP_CONFIG=/app/config/oip-config.yaml"' in texto
     assert '"${datos}:/datos:ro,Z"' in texto
     assert f"--secret {SECRETO},type=mount,target={ARCHIVO_SECRETO}" in texto
     assert "OIP_DATABASE_URL=postgresql://oip@oip-db:5432/${base}" in texto
