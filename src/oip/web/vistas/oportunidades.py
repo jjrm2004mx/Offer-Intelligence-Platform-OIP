@@ -22,7 +22,7 @@ from oip.lectura.filtros import (
 from oip.lectura.filtros import Pagina as PedidoDePagina
 from oip.lectura.formato import Codigo
 from oip.web.api import _P_EVALUACIONES
-from oip.web.busqueda import buscar
+from oip.web.busqueda import Busqueda, atajos
 from oip.web.vistas._comun import (
     _consultas,
     _de_enum,
@@ -152,10 +152,10 @@ class _FilaPantalla:
     elegido_distinto: Any
     enlace_comercio: str | None
     enlace_amazon: str | None
-    buscar: str | None = None
+    atajos: tuple[Busqueda, ...] = ()
 
 
-def _fila_pantalla(fila: Any) -> _FilaPantalla:
+def _fila_pantalla(fila: Any, dominio_amazon: str | None) -> _FilaPantalla:
     codigo = fila.canal_del_nivel or fila.canal_elegido
     canal = None
     if codigo is not None:
@@ -166,22 +166,32 @@ def _fila_pantalla(fila: Any) -> _FilaPantalla:
         if elegido is not None and codigo is not None and elegido.codigo != codigo.codigo
         else None
     )
+    enlace_amazon = enlace_seguro(getattr(fila, "enlace_amazon", None))
     return _FilaPantalla(
         fila,
         canal,
         distinto,
         enlace_seguro(fila.enlace_comercio),
-        enlace_seguro(getattr(fila, "enlace_amazon", None)),
-        buscar(getattr(fila, "gtin", None), fila.producto),
+        enlace_amazon,
+        # Con su página de Amazon ya enlazada, no se busca ahí: serían dos "Amazon" (DEC-390).
+        atajos(
+            getattr(fila, "gtin", None),
+            fila.producto,
+            None if enlace_amazon else dominio_amazon,
+        ),
     )
 
 
 def _tabla_evaluaciones(
-    filas: tuple[Any, ...], orden: Orden, vacio: str, siguiente: str | None = None
+    filas: tuple[Any, ...],
+    orden: Orden,
+    vacio: str,
+    dominio_amazon: str | None,
+    siguiente: str | None = None,
 ) -> dict[str, Any]:
     return {
         "titulos": _titulos_de(COLUMNAS_PANTALLA, orden, _COLUMNA_DE_ORDEN_PANTALLA),
-        "filas": [_fila_pantalla(f) for f in filas],
+        "filas": [_fila_pantalla(f, dominio_amazon) for f in filas],
         "vacio": vacio,
         "siguiente": siguiente,
     }
@@ -258,7 +268,8 @@ def oportunidades(solicitud: Request) -> Response:
         if pagina.siguiente
         else None
     )
-    principal = _tabla_evaluaciones(pagina.filas, orden, vacio, siguiente)
+    dominio_amazon = solicitud.app.state.dominio_amazon
+    principal = _tabla_evaluaciones(pagina.filas, orden, vacio, dominio_amazon, siguiente)
     ya_no = None
     en_espera: tuple[Any, ...] = ()
     no_entregados: tuple[Any, ...] = ()
@@ -275,7 +286,7 @@ def oportunidades(solicitud: Request) -> Response:
             pedido.al,
         )
         if abiertas.filas:
-            ya_no = _tabla_evaluaciones(abiertas.filas, ORDEN_EVALUACIONES, "")
+            ya_no = _tabla_evaluaciones(abiertas.filas, ORDEN_EVALUACIONES, "", dominio_amazon)
         # Bloques "En espera" y "Aviso no entregado" (T60; CTR-19): solo en las vigentes.
         en_espera = consultas.viajes(pedido.al).en_espera
         no_entregados = consultas.avisos_no_entregados(pedido.al)

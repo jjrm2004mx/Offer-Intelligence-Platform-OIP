@@ -23,7 +23,7 @@ from oip.lectura.modelos import (
     ReferenciasLeidas,
 )
 from oip.web.api import _P_ARTICULOS, _existe, _uuid
-from oip.web.busqueda import buscar, busquedas, marca_y_modelo, upc
+from oip.web.busqueda import atajos, busquedas, marca_y_modelo, upc
 from oip.web.grafica import franjas_de_disponibilidad, grafica_de_precios
 from oip.web.vistas._comun import (
     _consultas,
@@ -135,6 +135,7 @@ def articulos(solicitud: Request) -> Response:
     con_origen = {**pares, "origen": [origen]}
     # El CSV sale de la API, donde "todos" es no decir el origen.
     de_api = pares if origen == "todos" else con_origen
+    dominio_amazon = solicitud.app.state.dominio_amazon
     contexto: dict[str, Any] = {
         "fragmento": _es_fragmento(solicitud),
         "pestanas": [
@@ -151,7 +152,7 @@ def articulos(solicitud: Request) -> Response:
             {
                 "f": fila,
                 "codigo": upc(_gtin_de(fila.identificadores)),
-                "buscar": buscar(_gtin_de(fila.identificadores), fila.nombre),
+                "atajos": atajos(_gtin_de(fila.identificadores), fila.nombre, dominio_amazon),
             }
             for fila in pagina.filas
         ],

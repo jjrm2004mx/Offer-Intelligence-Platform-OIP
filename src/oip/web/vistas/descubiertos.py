@@ -22,7 +22,7 @@ from oip.lectura import textos
 from oip.lectura.filtros import FiltroInvalido
 from oip.lectura.modelos import DescubiertoLeido
 from oip.web.api import _SOLO_AL
-from oip.web.busqueda import buscar
+from oip.web.busqueda import atajos
 from oip.web.vistas._comun import (
     _consultas,
     _elegidos,
@@ -278,13 +278,14 @@ def descubiertos(solicitud: Request) -> Response:
             elegidos.get("comercio", frozenset()),
         ),
     ]
+    dominio_amazon = solicitud.app.state.dominio_amazon
     contexto: dict[str, Any] = {
         "fragmento": _es_fragmento(solicitud),
         "filas": [
             {
                 "d": d,
                 "enlace": enlace_seguro(d.url),
-                "buscar": buscar(None, d.modelo or d.nombre),
+                "atajos": atajos(None, d.modelo or d.nombre, dominio_amazon),
                 "en_que_va": _CORTO.get(d.seguimiento.codigo, d.seguimiento.texto),
                 # Ya tiene precio leído: su ficha se encuentra por el modelo.
                 "ficha": _url("/articulos", {"q": [d.modelo]})

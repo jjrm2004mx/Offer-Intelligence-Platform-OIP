@@ -4,6 +4,11 @@
 <i class="icono i-{{ nombre }}{% if clase %} {{ clase }}{% endif %}" aria-hidden="true"></i>
 {%- endmacro %}
 
+{# Los atajos de búsqueda de una lista (DEC-390): siempre juntos y a la vista. #}
+{% macro atajos(busquedas) -%}
+{% if busquedas %}<span class="atajos">{% for b in busquedas %}<a href="{{ b.href }}" rel="noopener noreferrer" target="_blank" title="Buscar en {{ b.sitio }} por {{ b.por }}">{{ b.sitio }} ↗</a>{% endfor %}</span>{% endif %}
+{%- endmacro %}
+
 {% macro valor(v) -%}
 {%- if v is none -%}<span class="ausente">{{ ausente }}</span>{%- else -%}{{ t(v) }}{%- endif -%}
 {%- endmacro %}

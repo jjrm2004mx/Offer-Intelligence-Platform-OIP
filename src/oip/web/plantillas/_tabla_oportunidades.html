@@ -1,6 +1,6 @@
 {#- Tabla de Oportunidades (DEC-356, DEC-360): lo que hace falta para decidir. El CSV trae todas
     las columnas de CTR-10. -#}
-{% from "_macros.html" import barra, encabezados, hace, insignia, prenda, siguiente, vacio, valor %}
+{% from "_macros.html" import atajos, barra, encabezados, hace, insignia, prenda, siguiente, vacio, valor %}
 {% if not tabla.filas %}
 {% if sin_abiertas %}
 {{ vacio("oportunidades", tabla.vacio, "OIP sigue leyendo precios y avisa por Telegram en cuanto una oferta alcance un nivel. Mientras, revisa lo que se descubrió hoy.", "/descubiertos", "Ver descubiertos") }}
@@ -21,11 +21,11 @@
 <div class="ficha-texto">
 <a class="producto" href="/evaluaciones/{{ f.id }}" title="Ver cómo se evaluó">{{ f.producto }}</a>
 {% if f.titulo and f.titulo != f.producto %}<span class="ficha-titulo" title="{{ f.titulo }}">{{ f.titulo }}</span>{% endif %}
-<span class="ficha-datos ficha-enlaces">
+<span class="ficha-datos ficha-enlaces un-renglon">
 {% set donde = f.comercio.texto ~ (" " ~ f.sucursal if f.sucursal else "") %}
 {% if r.enlace_comercio %}<a href="{{ r.enlace_comercio }}" rel="noopener noreferrer" target="_blank" title="Ver en el comercio">{{ donde }} ↗</a>{% else %}<span>{{ donde }}</span>{% endif %}
 {% if r.enlace_amazon %}<a href="{{ r.enlace_amazon }}" rel="noopener noreferrer" target="_blank">Amazon ↗</a>{% endif %}
-{% if r.buscar %}<a href="{{ r.buscar }}" rel="noopener noreferrer" target="_blank" title="Buscar en Google">Buscar ↗</a>{% endif %}
+{{ atajos(r.atajos) }}
 </span>
 </div>
 </div>

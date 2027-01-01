@@ -1,4 +1,4 @@
-{% from "_macros.html" import barra, elegidos as pinta_elegidos, encabezados, hace, icono, prenda, vacio, valor %}
+{% from "_macros.html" import atajos, barra, elegidos as pinta_elegidos, encabezados, hace, icono, prenda, vacio, valor %}
 {% if fragmento %}
 {% include "_descubiertos_pestanas.html" %}
 {% endif %}
@@ -18,7 +18,7 @@
 {{ prenda(d.categoria_oip) }}
 <div class="ficha-texto">
 {% if r.enlace %}<a class="producto recorte-2" href="{{ r.enlace }}" rel="noopener noreferrer" target="_blank" title="{{ d.nombre }}">{{ d.nombre }}</a>{% else %}<span class="producto recorte-2" title="{{ d.nombre }}">{{ d.nombre }}</span>{% endif %}
-<span class="ficha-datos ficha-enlaces"><span>{{ d.comercio.texto }} · Tienda {{ d.tienda }}</span>{% if d.modelo %}<span>{{ d.modelo }}</span>{% endif %}{% if r.buscar %}<a href="{{ r.buscar }}" rel="noopener noreferrer" target="_blank" title="Buscar en Google">Buscar ↗</a>{% endif %}</span>
+<span class="ficha-datos ficha-enlaces"><span>{{ d.comercio.texto }} · Tienda {{ d.tienda }}</span>{% if d.modelo %}<span>{{ d.modelo }}</span>{% endif %}{{ atajos(r.atajos) }}</span>
 </div>
 </div>
 </td>

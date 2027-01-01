@@ -1254,6 +1254,12 @@ input:is([type="checkbox"], [type="radio"]) {
   gap: 0 0.75rem;
 }
 
+.atajos {
+  display: inline-flex;
+  flex: none;
+  gap: 0 0.75rem;
+}
+
 .ficha-datos a {
   position: relative;
   z-index: 1;
@@ -1834,14 +1840,22 @@ tbody tr:hover {
   padding-right: 1rem;
 }
 
-/* Los enlaces de una oferta, siempre en un renglón: el que no cabe también está en su Detalle. */
+/* Los enlaces de una oferta, en un renglón: si no caben, se recorta el nombre del comercio y
+   nunca los atajos de búsqueda (DEC-390). */
 @media (min-width: 1100px) {
-  .ficha-enlaces:has(> a + a) {
-    max-height: 1lh;
-    overflow: hidden;
+  .un-renglon {
+    flex-wrap: nowrap;
   }
 
-  .ficha-enlaces:has(> a + a) a:focus-visible {
+  .un-renglon > :first-child {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .un-renglon > a:focus-visible {
     outline-offset: -2px;
   }
 }

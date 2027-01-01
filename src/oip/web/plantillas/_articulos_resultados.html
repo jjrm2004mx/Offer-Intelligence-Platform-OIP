@@ -1,4 +1,4 @@
-{% from "_macros.html" import elegidos as pinta_elegidos, encabezados, hace, insignia, prenda, siguiente, vacio, valor %}
+{% from "_macros.html" import atajos, elegidos as pinta_elegidos, encabezados, hace, insignia, prenda, siguiente, vacio, valor %}
 {% if fragmento %}
 {% include "_acciones.html" %}
 {% include "_articulos_pestanas.html" %}
@@ -20,7 +20,7 @@
 <div class="ficha-texto">
 <a class="producto" href="/articulos/{{ f.id }}">{{ f.nombre }}</a>
 {% if f.titulo and f.titulo != f.nombre %}<span class="ficha-titulo" title="{{ f.titulo }}">{{ f.titulo }}</span>{% endif %}
-<span class="ficha-datos ficha-enlaces">{% if r.codigo %}<span title="Código de barras">{{ r.codigo }}</span>{% endif %}{% if r.buscar %}<a href="{{ r.buscar }}" rel="noopener noreferrer" target="_blank" title="Buscar en Google">Buscar ↗</a>{% endif %}</span>
+<span class="ficha-datos ficha-enlaces">{% if r.codigo %}<span title="Código de barras">{{ r.codigo }}</span>{% endif %}{{ atajos(r.atajos) }}</span>
 </div>
 </div>
 </td>

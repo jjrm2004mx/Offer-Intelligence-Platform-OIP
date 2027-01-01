@@ -1,5 +1,5 @@
-"""Pruebas de DEC-357: enlaces de búsqueda del artículo (Google y Amazon), la ficha legible y la
-hoja de estilos con su huella.
+"""Pruebas de DEC-357 y DEC-390: enlaces de búsqueda del artículo (Google y Amazon), la ficha
+legible y la hoja de estilos con su huella.
 
 Los enlaces solo se pintan: nada consulta Google ni comercios. El dominio de Amazon de las
 pruebas de pantalla es sintético; el real sale de la configuración versionada.
@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from lectura_datos import SIERRA
 from oip.configuracion import cargar_configuracion
 from oip.persistencia import tablas
-from oip.web.busqueda import buscar, busquedas, dominio_amazon, marca_y_modelo, upc
+from oip.web.busqueda import atajos, busquedas, dominio_amazon, marca_y_modelo, upc
 from oip.web.hoja_de_estilos import HOJA_DE_ESTILOS
 from test_lectura_contrato import _articulos_de
 from test_t43_vistas import ID_A, Doble, _app, _detalle, _fila
@@ -100,10 +100,20 @@ def test_el_texto_se_codifica_en_la_url():
     assert google.href == "https://www.google.com/search?q=A%26B+%22x%22+%3Cy%3E"
 
 
-def test_buscar_prefiere_el_codigo_y_si_no_el_nombre():
-    assert buscar(GTIN, "Husky H310MTS") == f"https://www.google.com/search?q={UPC}"
-    assert buscar(None, "Husky H310MTS") == "https://www.google.com/search?q=Husky+H310MTS"
-    assert buscar("no-es-gtin", "") is None
+def test_atajos_prefiere_el_codigo_y_si_no_el_nombre():
+    def _enlaces(*datos):
+        return [(b.sitio, b.href) for b in atajos(*datos)]
+
+    assert _enlaces(GTIN, "Husky H310MTS", DOMINIO) == [
+        ("Google", f"https://www.google.com/search?q={UPC}"),
+        ("Amazon", f"https://www.{DOMINIO}/s?k={UPC}"),
+    ]
+    assert _enlaces("no-es-gtin", "Husky H310MTS", DOMINIO) == [
+        ("Google", "https://www.google.com/search?q=Husky+H310MTS"),
+        ("Amazon", f"https://www.{DOMINIO}/s?k=Husky+H310MTS"),
+    ]
+    assert [s for s, _ in _enlaces(GTIN, "Husky H310MTS", None)] == ["Google"]
+    assert _enlaces("no-es-gtin", "", DOMINIO) == []
 
 
 def test_el_dominio_de_amazon_sale_de_la_configuracion_versionada():
@@ -117,15 +127,35 @@ def test_el_dominio_de_amazon_sale_de_la_configuracion_versionada():
 # --- Pantallas -----------------------------------------------------------------------------
 
 
-def test_oportunidades_trae_el_atajo_buscar_por_codigo(hacer):
+def _atajos(texto):
+    """Los atajos de cada fila: ``[(href, letrero), ...]``."""
+    return [
+        re.findall(r'href="([^"]+)"[^>]*>([^<]+)</a>', bloque)
+        for bloque in re.findall(r'<span class="atajos">.*?</span>', texto, re.S)
+    ]
+
+
+def test_oportunidades_trae_google_y_amazon_por_codigo(hacer):
     texto = hacer(Doble([_fila(gtin=GTIN)])).get("/oportunidades").text
-    assert (
-        f'href="https://www.google.com/search?q={UPC}" rel="noopener noreferrer" '
-        'target="_blank" title="Buscar en Google">Buscar ↗</a>' in texto
-    )
+    assert _atajos(texto) == [
+        [
+            (f"https://www.google.com/search?q={UPC}", "Google ↗"),
+            (f"https://www.{DOMINIO}/s?k={UPC}", "Amazon ↗"),
+        ]
+    ]
+    assert 'rel="noopener noreferrer" target="_blank" title="Buscar en Amazon por código"' in texto
     # Sin código: por el nombre del producto.
     texto = hacer(Doble([_fila()])).get("/oportunidades").text
     assert 'href="https://www.google.com/search?q=Sierra+circular+%28demo%29"' in texto
+    assert f'href="https://www.{DOMINIO}/s?k=Sierra+circular+%28demo%29"' in texto
+
+
+def test_oportunidades_con_pagina_de_amazon_no_repite_el_enlace(hacer):
+    pagina = f"https://www.{DOMINIO}/dp/B000000001"
+    texto = hacer(Doble([_fila(gtin=GTIN, enlace_amazon=pagina)])).get("/oportunidades").text
+    assert f'href="{pagina}"' in texto
+    assert texto.count("Amazon ↗</a>") == 1
+    assert [[letrero for _, letrero in fila] for fila in _atajos(texto)] == [["Google ↗"]]
 
 
 def test_el_detalle_trae_las_cuatro_busquedas(hacer):
@@ -169,11 +199,14 @@ def test_la_ficha_muestra_identificadores_legibles_con_sus_busquedas(hacer, arti
     assert f'href="https://www.{DOMINIO}/s?k=MarcaT+T-38A"' in texto
 
 
-def test_la_lista_de_articulos_trae_el_atajo_buscar(hacer, articulos):
+def test_la_lista_de_articulos_trae_google_y_amazon(hacer, articulos):
     texto = hacer(articulos.consultas).get("/articulos", params={"al": AL_TEXTO}).text
     assert f'href="https://www.google.com/search?q={UPC}"' in texto  # SIERRA, por código
     assert 'href="https://www.google.com/search?q=MarcaT+T-38B"' in texto  # sin código
-    assert texto.count(">Buscar ↗</a>") == len(re.findall(r'class="producto" href=', texto))
+    assert f'href="https://www.{DOMINIO}/s?k=MarcaT+T-38B"' in texto
+    filas = _atajos(texto)
+    assert len(filas) == len(re.findall(r'class="producto" href=', texto))
+    assert all([letrero for _, letrero in f] == ["Google ↗", "Amazon ↗"] for f in filas)
 
 
 # --- Hoja de estilos -----------------------------------------------------------------------
