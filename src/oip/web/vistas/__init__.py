@@ -11,7 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from oip.lectura import textos
-from oip.web.hoja_de_estilos import HOJA_DE_ESTILOS
+from oip.web.hoja_de_estilos import BUSQUEDA_JS, HOJA_DE_ESTILOS
 from oip.web.vistas import (
     articulos,
     ayuda,
@@ -76,4 +76,5 @@ _ENTORNO.globals.update(
     minutos=en_horas_y_minutos,
     ausente=textos.AUSENTE,
     hoja_de_estilos=HOJA_DE_ESTILOS,
+    busqueda_js=BUSQUEDA_JS,
 )

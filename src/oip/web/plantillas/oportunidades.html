@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icono, menu_fechas, menu_filtro, menu_orden %}
 {% block titulo %}{{ titulos["oportunidades"] }}{% endblock %}
+{% block scripts %}<script src="{{ busqueda_js }}" defer></script>{% endblock %}
 {% block ancho %} contenedor-ancho{% endblock %}
 {% block contenido %}
 <div class="cabecera-pantalla">

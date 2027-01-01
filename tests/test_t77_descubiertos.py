@@ -17,6 +17,7 @@ import datetime as dt
 import json
 from decimal import Decimal
 from typing import Any
+from urllib.parse import quote_plus
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -702,7 +703,8 @@ def test_pantalla_y_api_descubiertos(ing, tmp_path):
     ajustes = AjustesWeb.desde_entorno(ENTORNO)
     reloj = lambda: T  # noqa: E731
     acceso = Acceso.desde_archivos(tmp_path, ajustes, reloj)
-    web = crear_web(lectura, ajustes, acceso, reloj, zona=ZoneInfo("America/Tijuana"))
+    zona = ZoneInfo("America/Tijuana")
+    web = crear_web(lectura, ajustes, acceso, reloj, zona=zona, dominio_amazon="tienda.example")
     cliente = TestClient(web, headers={"Authorization": f"Bearer {token}"})
     api = cliente.get("/api/v1/descubiertos")
     assert api.status_code == 200, api.text
@@ -711,6 +713,10 @@ def test_pantalla_y_api_descubiertos(ing, tmp_path):
     html = cliente.get("/descubiertos")
     assert html.status_code == 200
     assert 'data-item="100000001"' in html.text
+    # Google y Amazon a la vista en cada producto (DEC-390), por modelo.
+    buscado = quote_plus(fila["modelo"] or fila["nombre"])
+    assert f'href="https://www.google.com/search?q={buscado}"' in html.text
+    assert f'href="https://www.tienda.example/s?k={buscado}"' in html.text
 
 
 # --- PostgreSQL (integración) -----------------------------------------------------------------

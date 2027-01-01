@@ -836,6 +836,22 @@ Origen: el tablero le decía a Jesús "Mañana se renuevan" y no le dejaba busca
 |---|---|---|---|---|
 | DEC-389 | **Sin consultas por hoy, Jesús puede buscar para un cliente de todos modos con consultas extra.** (1) Solo si él lo pide en cada búsqueda. (2) Salen de las que quedan en el mes, y el tope del mes nunca se rebasa. (3) No cuentan en el tope del día: no le quitan nada al seguimiento ni a otro cliente. (4) Antes de pedir, el tablero dice cuántas usa y cuántas quedan. (5) Las pausas por bloqueo no se saltan. **Precisa DEC-369 y DEC-376** | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | El tope diario reparte el mes; no debe hacer esperar a un cliente | `busqueda/servicio.py`; `web/vistas/solicitudes.py`; MIG-0021; CTR-24 v1.5; `design.md` §15 de la parte D; T102 |
 
+## 9.65 Google y Amazon a la vista en las listas (2027-01-01)
+
+Origen: Jesús no encontraba los enlaces para buscar un producto en Amazon. Seguían en el Detalle y en la ficha, pero las listas solo traían "Buscar ↗" a Google, que además se ocultaba si no cabía en el renglón. Jesús pidió verlos en Descubiertos, Artículos y Oportunidades; detalles de Claude, en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-390 | **Descubiertos, Artículos y Oportunidades traen en cada producto "Google ↗" y "Amazon ↗", siempre a la vista.** Precisa DEC-357 punto 1: reemplazan el atajo "Buscar ↗". (1) Buscan por código de barras; sin código, por el nombre. Descubiertos no tiene código: busca por modelo y, sin modelo, por el nombre. (2) Si no caben en el renglón, se recorta el nombre del comercio, no los atajos. (3) En Oportunidades, si la oferta ya enlaza su página de Amazon, queda ese enlace y no el de búsqueda. (4) Lo demás de DEC-357 sigue: los abre la persona, OIP no consulta nada y el dominio de Amazon sale de PAR-02 | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | Comparar un precio con Amazon es cosa de todos los días; no debe pedir entrar a cada producto | `web/busqueda.py`; `web/vistas/`; `web/plantillas/`; `oip.css` |
+
+## 9.66 Buscar en una ventana flotante (2027-01-01)
+
+Origen: al revisar DEC-390, Jesús pidió que la búsqueda en Google o Amazon se abra en una ventana flotante, con la opción de abrirla en una pestaña nueva. Detalles de Claude, en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-391 | **Las búsquedas de Google y Amazon se abren en una ventana flotante; un icono a su lado las abre en una pestaña nueva.** Precisa DEC-357 y DEC-390. (1) Aplica en Descubiertos, Artículos, Oportunidades, el Detalle y la ficha. (2) Es una ventana del navegador, a la derecha del tablero: Google y Amazon no permiten mostrarse dentro de otra página. (3) Cada búsqueda abre su propia ventana y la persona la cierra: para reusarla habría que dejar que el sitio abierto pudiera tocar el tablero. (4) Sin ratón (teléfono), sin scripts, con Ctrl o Mayús o si el navegador la bloquea, el enlace abre como siempre. (5) Es una isla de JavaScript propia (DEC-337), `busqueda.js`, con su huella en la URL y solo en esas cinco pantallas; no lee nada del sitio que abre. OIP sigue sin consultar Google ni comercios | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | Ver el precio de Amazon junto a la oferta, sin perder la lista | `web/estaticos/busqueda.js`; `web/plantillas/`; `web/hoja_de_estilos.py`; `oip.css` |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

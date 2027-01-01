@@ -9,6 +9,7 @@
 <link rel="icon" href="/estaticos/marca.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{{ hoja_de_estilos }}">
 <script src="/estaticos/htmx.min.js" defer></script>
+{% block scripts %}{% endblock %}
 </head>
 <body class="con-menu">
 {% macro enlace_menu(clave, ruta, icono) -%}

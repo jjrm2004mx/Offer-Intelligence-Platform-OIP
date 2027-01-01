@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote_plus
 
-__all__ = ["Busqueda", "buscar", "busquedas", "dominio_amazon", "marca_y_modelo", "upc"]
+__all__ = ["Busqueda", "atajos", "busquedas", "dominio_amazon", "marca_y_modelo", "upc"]
 
 _GOOGLE = "https://www.google.com/search?q="
 _LARGO_UPC = 12
@@ -84,7 +84,9 @@ def busquedas(
     return tuple(resultado)
 
 
-def buscar(gtin: str | None, nombre: str | None) -> str | None:
-    """El atajo "Buscar" de las listas: Google por código de barras; sin código, por nombre."""
-    dato = upc(gtin) or (nombre or "").strip()
-    return _GOOGLE + quote_plus(dato) if dato else None
+def atajos(
+    gtin: str | None, nombre: str | None, dominio_amazon: str | None
+) -> tuple[Busqueda, ...]:
+    """Los atajos de las listas (DEC-390): Google y Amazon por código de barras; sin código, por
+    nombre."""
+    return busquedas(gtin, None if upc(gtin) else nombre, dominio_amazon)

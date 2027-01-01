@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% from "_macros.html" import barras, hace, icono, insignia, prenda, valor %}
+{% from "_macros.html" import busca, barras, hace, icono, insignia, prenda, valor %}
 {% block titulo %}{{ d.producto or titulos["detalle"] }}{% endblock %}
+{% block scripts %}<script src="{{ busqueda_js }}" defer></script>{% endblock %}
 {% macro fila(concepto, dato) %}
 <dt>{{ concepto }}</dt><dd>{{ dato }}</dd>
 {% endmacro %}
@@ -75,7 +76,7 @@
 </dl>
 {% if busquedas %}
 <p class="enlaces-busqueda" aria-label="Buscar el artículo"><span class="data-xs">Buscar</span>
-{%- for b in busquedas %}<a href="{{ b.href }}" rel="noopener noreferrer" target="_blank">{{ b.sitio }} por {{ b.por }} ↗</a>{% endfor -%}
+{%- for b in busquedas %}{{ busca(b, b.sitio ~ " por " ~ b.por) }}{% endfor -%}
 </p>
 {% endif %}
 </section>
