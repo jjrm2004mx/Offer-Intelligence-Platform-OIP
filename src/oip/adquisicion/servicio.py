@@ -58,7 +58,7 @@ from oip.persistencia.adquisicion.protocolo import (
     Latido,
     RepositorioAdquisicion,
 )
-from oip.persistencia.historico import dias_de_vigencia, es_historico
+from oip.persistencia.historico import dias_de_vigencia, paso_a_historico
 
 __all__ = [
     "EstadoAdquisicion",
@@ -242,11 +242,13 @@ class ServicioAdquisicion:
             # Lo que ya no aparece no gasta consultas (DEC-385).
             and (
                 d.visto is None
-                or not es_historico(
+                or not paso_a_historico(
+                    (d.comercio, d.pagina),
                     d.visto,
-                    catalogo.vueltas.get((d.comercio, d.pagina)),
+                    catalogo.vueltas,
                     ahora,
                     dias_de_vigencia(self._cfg),
+                    self._zona,
                 )
             )
         )

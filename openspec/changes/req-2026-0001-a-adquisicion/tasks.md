@@ -229,6 +229,16 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [x] 100.1 Cálculo, lecturas, cola y tablero
 - [ ] 100.2 Instalar en Rocky (`oip-web` y `oip-ingesta`), con permiso de Jesús
 
+## 101. T101 — Ofertas del día, a histórico al día siguiente (DEC-388)
+
+- **Objetivo:** que una oferta del día no siga activa después de vencer. **Repo:** el Core.
+- **Construye:** la regla por página en el cálculo de histórico.
+- **Pruebas:** `tests/test_t100_historico.py`.
+- **Depende de:** T100. **Estimación:** 1 h.
+
+- [x] 101.1 Cálculo, lecturas y cola
+- [ ] 101.2 Instalar en Rocky (`oip-web`, `oip-ingesta` y `oip-avisos`), con permiso de Jesús
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

@@ -101,7 +101,7 @@ from oip.persistencia.compras import tablas as tablas_compras
 from oip.persistencia.historico import (
     VENTANA_DIAS,
     dias_de_vigencia,
-    es_historico,
+    paso_a_historico,
     publicaciones_historicas,
     vueltas,
 )
@@ -361,6 +361,7 @@ class ConsultasLecturaPostgres:
         """Las publicaciones que ya no aparecen en las ofertas (DEC-385)."""
         di, dp = tablas_a.discovered_item, tablas_a.discovery_page
         dias = dias_de_vigencia(self._config.contenido)
+        zona = ZoneInfo(self._config.contenido.general.timezone)
 
         def tx(c: Connection) -> list[UUID]:
             ligados = _filas(c, select(*di.c).where(di.c.listing_id.is_not(None)))
@@ -379,7 +380,7 @@ class ConsultasLecturaPostgres:
             ).all()
             return list(
                 publicaciones_historicas(
-                    ligados, [(p[0], p[1]) for p in precios], paginas, al, dias
+                    ligados, [(p[0], p[1]) for p in precios], paginas, al, dias, zona
                 )
             )
 
@@ -1717,14 +1718,15 @@ class ConsultasLecturaPostgres:
             )
         )
         lecturas, dias = vueltas(paginas, al), dias_de_vigencia(cfg)
+        zona = ZoneInfo(cfg.general.timezone)
         return _descubiertos.armar(
             filas,
             abiertos,
             lambda m: self._momento(m, al),
             cfg,
             todos=todos,
-            viejo=lambda f: es_historico(
-                f["last_seen_at"], lecturas.get((f["retailer"], f["category"])), al, dias
+            viejo=lambda f: paso_a_historico(
+                (f["retailer"], f["category"]), f["last_seen_at"], lecturas, al, dias, zona
             ),
         )
 
