@@ -1860,7 +1860,8 @@ def _busqueda(c: Configuracion, a: Adquisicion) -> Seccion:
                     ("acquisition", "offer_expiry_days"),
                     "Pasar a histórico después de",
                     Tipo.ENTERO,
-                    "Solo si además su página de ofertas se volvió a leer completa. Vacío = 3.",
+                    "Solo si además su página de ofertas se volvió a leer completa. Vacío = 3. "
+                    "Las ofertas del día pasan al día siguiente.",
                     "días",
                     minimo=Decimal(1),
                     maximo=Decimal(14),

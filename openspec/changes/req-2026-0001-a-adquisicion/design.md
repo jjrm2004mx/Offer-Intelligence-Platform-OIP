@@ -394,3 +394,8 @@ Mismo flujo, respaldo y tope que Target (§16): `discovery.bestbuy.source: exter
 - **Regla:** `persistencia/historico.py`. La vuelta de una categoría es la más atrasada de las últimas lecturas `OK` de cada `nao` en 14 días (TAB-28). Un descubierto es histórico si `last_seen_at` tiene más de `acquisition.offer_expiry_days` (vacío: 3) y es anterior a la vuelta, o si tiene más de 14 días.
 - **Publicaciones:** pasan a histórico si todos sus descubiertos lo son y no tienen precio leído en esos días. Salen de las vigentes del tablero y de revisión manual; el historial las conserva.
 - **Sin migración.** Una imagen anterior no lee una configuración con este valor: para volver atrás, antes se deja vacío.
+
+### 22. Ofertas del día (DEC-388; T101)
+
+- **Regla:** `PAGINAS_DEL_DIA` en `persistencia/historico.py`. Lo visto en una de esas páginas es histórico si `last_seen_at` no es de hoy en `general.timezone`. Un precio leído hoy mantiene activa su publicación.
+- **Sin migración ni cambio de configuración:** la imagen anterior sirve para volver atrás.

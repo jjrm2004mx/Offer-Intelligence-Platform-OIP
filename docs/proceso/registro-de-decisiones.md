@@ -820,6 +820,14 @@ Origen: Jesús pidió un icono "Ayuda" en cada página del tablero, para saber q
 |---|---|---|---|---|
 | DEC-386 | **Cada pantalla del tablero tiene un icono ? en el encabezado que abre su ayuda sin salir de la página.** (1) La ayuda son tres frases en español: para qué sirve, qué significan sus datos y qué se puede hacer. (2) Se indexa por sección del menú. (3) Es un popover del navegador, sin JavaScript ni llamadas nuevas. (4) No cambia datos, base ni el Worker. | VIGENTE (decisión de Jesús, 2026-12-31; textos de Claude, en firme con su G4) | Entender cada pantalla sin leer el código ni pedir ayuda | `web/ayuda.py`; `web/plantillas/base.html`; `web/vistas/_comun.py`; `oip.css` |
 
+## 9.63 Las ofertas del día vencen esa noche (2027-01-01)
+
+Origen: Jesús preguntó qué caso tiene que una oferta del día siga activa 3 días si ya expiró. Detalles de Claude, en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-388 | **Una oferta del día pasa a histórico al día siguiente.** Precisa DEC-385. (1) Lo visto por última vez en una página de ofertas del día está activo solo hasta la medianoche de `general.timezone`, sin esperar los N días ni que la página se relea. (2) Hoy es solo la página `daily-deals` de Home Depot; la lista está en el código. (3) Su publicación sigue activa si se leyó un precio hoy o si otra lista la mantiene activa. (4) Las demás ofertas siguen con DEC-385, también la semanal de Home Depot Pro | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | En 13 visitas a la página, ningún producto se repitió de una a la siguiente | `persistencia/historico.py`; `design.md` §22 de la parte A; T101 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

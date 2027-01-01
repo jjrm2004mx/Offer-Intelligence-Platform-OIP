@@ -88,7 +88,7 @@ from oip.persistencia.avisos.memoria import RepositorioAvisosMemoria
 from oip.persistencia.compras import tablas as tablas_compras
 from oip.persistencia.historico import (
     dias_de_vigencia,
-    es_historico,
+    paso_a_historico,
     publicaciones_historicas,
     vueltas,
 )
@@ -308,6 +308,7 @@ class ConsultasLecturaMemoria:
             self._adquisicion.filas(tablas_a.discovery_page),
             al,
             dias_de_vigencia(self._config.contenido),
+            ZoneInfo(self._config.contenido.general.timezone),
         )
 
     def _activas(self, vista: _Vista, resultados: set[Resultado] | None) -> tuple[UUID, ...]:
@@ -1255,15 +1256,15 @@ class ConsultasLecturaMemoria:
         ]
         cfg = self._config.contenido
         lecturas = vueltas(self._adquisicion.filas(tablas_a.discovery_page), al)
-        dias = dias_de_vigencia(cfg)
+        dias, zona = dias_de_vigencia(cfg), ZoneInfo(cfg.general.timezone)
         return _descubiertos.armar(
             filas,
             abiertos,
             lambda m: self._momento(m, al),
             cfg,
             todos=todos,
-            viejo=lambda f: es_historico(
-                f["last_seen_at"], lecturas.get((f["retailer"], f["category"])), al, dias
+            viejo=lambda f: paso_a_historico(
+                (f["retailer"], f["category"]), f["last_seen_at"], lecturas, al, dias, zona
             ),
         )
 
