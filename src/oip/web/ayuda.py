@@ -79,7 +79,8 @@ AYUDA: Final[MappingProxyType[str, MappingProxyType[str, str]]] = MappingProxyTy
                 "datos": "Cada solicitud muestra lo que pidió el cliente y dónde conviene "
                 "comprarlo.",
                 "puedes": 'Crear una búsqueda nueva con "Nueva búsqueda"; OIP te avisa por '
-                "Telegram al terminar.",
+                "Telegram al terminar. Si ya no hay consultas por hoy, puedes buscar de todos "
+                "modos con las que quedan en el mes.",
             }
         ),
         "compras": MappingProxyType(

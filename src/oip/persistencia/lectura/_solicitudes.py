@@ -224,7 +224,11 @@ def armar_detalle(
     par = tuple(o for o in leidas if o.grupo == "PAR")
     con_opciones = {o.comercio.codigo for o in leidas}
     sin_opciones = tuple(
-        ComercioSinOpciones(Codigo.de_comercio(c), EstadoComercio(e).texto)
+        ComercioSinOpciones(
+            Codigo.de_comercio(c),
+            EstadoComercio(e).texto,
+            tope_diario=EstadoComercio(e) is EstadoComercio.TOPE_DIARIO,
+        )
         for c, e in sorted(_comercios(busqueda["retailer_states"]).items())
         if c not in con_opciones
     )

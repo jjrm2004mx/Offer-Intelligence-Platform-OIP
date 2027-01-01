@@ -41,6 +41,7 @@ from sqlalchemy import (
     SmallInteger,
     Text,
     UniqueConstraint,
+    text,
 )
 
 from oip.adquisicion.tipos import (
@@ -102,6 +103,8 @@ crawl_job = _tabla(
     # se baja sin tocar la cola) y el GTIN o modelo que busca el REQUEST.
     Column("search_id", BigInteger),
     Column("query", Text),
+    # MIG-0021 (DEC-389): se hace aunque se haya acabado el tope del día; gasta solo del mes.
+    Column("extra", Boolean, nullable=False, server_default=text("false")),
     _en("kind", TipoTrabajo),
     _en("state", EstadoTrabajo),
     _en("category", Categoria),
@@ -120,6 +123,7 @@ crawl_job = _tabla(
     CheckConstraint(
         f"search_id IS NULL OR kind = '{TipoTrabajo.REQUEST.value}'", name="busqueda_solo_request"
     ),
+    CheckConstraint("NOT extra OR search_id IS NOT NULL", name="extra_solo_busqueda"),
     md=metadata,
 )
 Index(

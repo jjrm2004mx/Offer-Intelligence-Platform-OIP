@@ -506,7 +506,7 @@ class ConsultasLecturaPostgres:
                 ),
                 trabajos=_filas(
                     c,
-                    select(cj.c.retailer, cj.c.kind, cj.c.target, cj.c.query).where(
+                    select(cj.c.retailer, cj.c.kind, cj.c.target, cj.c.query, cj.c.extra).where(
                         cj.c.created_at >= inicio, cj.c.created_at <= al
                     ),
                 ),

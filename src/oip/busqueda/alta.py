@@ -169,10 +169,18 @@ class ComercioDeHoy:
     estado: EstadoComercio
     usa: int | None = None
     quedan: int | None = None
+    extra: bool = False  # sus consultas saldrían del mes, no de las de hoy (DEC-389)
 
     @property
     def se_consulta(self) -> bool:
         return self.estado in (EstadoComercio.PENDIENTE, EstadoComercio.CONSULTADO)
+
+    @property
+    def le_falta_cupo(self) -> bool:
+        """Hoy no le alcanza, pero tiene un servicio externo al que pedirle extra (DEC-389)."""
+        if self.usa is None or self.estado is EstadoComercio.EN_PAUSA:
+            return False
+        return self.estado is EstadoComercio.TOPE_DIARIO or not self.quedan
 
 
 def ya_consultado(
@@ -198,17 +206,19 @@ def comercios_de_hoy(
     cfg: Configuracion,
     *,
     agotados: Collection[str] = (),
+    extra: bool = False,
 ) -> tuple[ComercioDeHoy, ...]:
     """Cada comercio con adquisición, en orden de código. ``usadas`` son las consultas de hoy a
     los servicios externos y ``en_pausa``, los comercios en pausa; a los
-    ``agotados`` el Worker ya no les puede preguntar hoy (DEC-369). Es un aviso antes de pedir: no
+    ``agotados`` el Worker ya no les puede preguntar hoy (DEC-369). Con ``extra``, los que
+    no tienen cupo se consultan con lo que queda del mes (DEC-389). Es un aviso antes de pedir: no
     ve los datos de hace menos de 1 h (que no gastan) y quien decide es la búsqueda."""
     pausas = {
         c: (Pausa(comercio=c, inicio=ahora, hasta=None, escalon=1, bloqueadas=0, total=0),)
         for c in en_pausa
     }
     pedido = SolicitudCliente.model_construct(items=tuple(i.texto for i in items))
-    plan = planear(pedido, pausas, {}, usadas, (), ahora, cfg, agotados=agotados)
+    plan = planear(pedido, pausas, {}, usadas, (), ahora, cfg, agotados=agotados, extra=extra)
     externos = {} if cfg.acquisition is None else (cfg.acquisition.tracking.sources or {})
     salida = []
     for comercio, estado in plan.comercios.items():
@@ -221,5 +231,5 @@ def comercios_de_hoy(
             quedan = max(0, externos[comercio].daily_cap - usadas.get(comercio, 0))
             if comercio in agotados:
                 quedan = 0
-        salida.append(ComercioDeHoy(comercio, estado, usa, quedan))
+        salida.append(ComercioDeHoy(comercio, estado, usa, quedan, comercio in plan.extras))
     return tuple(salida)

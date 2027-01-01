@@ -68,6 +68,7 @@ class SolicitudGuardada:
     solicitud: SolicitudCliente
     cargada_en: dt.datetime
     id_configuracion: int
+    extra: bool = False  # solo al pedirla en el tablero (DEC-389)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +90,7 @@ class Busqueda:
     comercios: Mapping[str, EstadoComercio] | None = None
     modalidad_sugerida: Modalidad | None = None
     tasa_impuesto_pct: Decimal | None = None
+    extra: bool = False  # puede usar consultas extra del mes (DEC-389)
 
 
 @dataclass(frozen=True, slots=True)

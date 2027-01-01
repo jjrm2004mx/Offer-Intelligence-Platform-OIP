@@ -366,6 +366,7 @@ class RecepcionIngesta:
             "stores": list(tiendas_del_pedido(t.comercio, self._cfg)) if con_tiendas else [],
             "product": ficha,
             "historyDays": dias,
+            "extra": t.extra,
         }
 
     def _ficha(self, t: Trabajo) -> tuple[dict[str, Any] | None, int | None]:

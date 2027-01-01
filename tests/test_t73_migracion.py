@@ -63,6 +63,7 @@ def test_0011_crea_las_mismas_tablas_e_indices_que_el_modelo(sql_0011):
         )
         # MIG-0014 agregó POR_ELEGIR (DEC-366); la copia de 0011 queda como estaba.
         esperado = frozenset(x.replace("'POR_ELEGIR', ", "") for x in esperado)
+        esperado -= {"extra BOOLEAN DEFAULT false NOT NULL"}  # MIG-0021 (T102)
         assert generadas[nombre] == esperado, nombre
     generados = {s for s in tm._sentencias(sql_0011) if s.startswith("CREATE ") and "INDEX" in s}
     assert generados == {
@@ -183,6 +184,9 @@ def test_0011_sube_baja_y_vuelve_a_subir_y_coincide_con_el_modelo(motor):
         contexto = MigrationContext.configure(conexion)
         diferencias = compare_metadata(contexto, tablas.metadata)
         de_a = compare_metadata(contexto, tablas_a.metadata)
+    # ``extra`` llega en MIG-0021 (T102).
+    assert {d[2] for d in (*diferencias, *de_a) if _es_extra(d)} == {"client_search", "crawl_job"}
+    diferencias, de_a = ([d for d in ds if not _es_extra(d)] for ds in (diferencias, de_a))
     assert [d for d in diferencias if _de_la_parte_d(d)] == []
     assert [d for d in de_a if ti_crawl_job(d)] == []
 
@@ -218,6 +222,10 @@ def test_0011_sube_baja_y_vuelve_a_subir_y_coincide_con_el_modelo(motor):
         c.execute(text("DELETE FROM crawl_job"))
     ti._alembic(motor, command.upgrade, "head")
     assert ti._revision(motor) == ti._HEAD
+
+
+def _es_extra(diferencia) -> bool:
+    return diferencia[0] == "add_column" and diferencia[3].name == "extra"
 
 
 def ti_crawl_job(diferencia) -> bool:

@@ -147,9 +147,13 @@ def _de_la_parte_a(diferencia) -> bool:
 
 
 def _de_0011(diferencia) -> bool:
-    """Lo que ``0011_busqueda`` (T73) agrega a TAB-21: en 0010 todavía no está."""
+    """Lo que ``0011_busqueda`` (T73) y ``0021_consultas_extra`` (T102) agregan a TAB-21: en 0010
+    todavía no está."""
     if diferencia[0] == "add_column":
-        return diferencia[2] == "crawl_job" and diferencia[3].name in tablas.COLUMNAS_0011
+        return diferencia[2] == "crawl_job" and diferencia[3].name in (
+            *tablas.COLUMNAS_0011,
+            "extra",
+        )
     if diferencia[0] == "add_constraint":
         return getattr(diferencia[1], "name", None) in tablas.CHECKS_0011
     return False

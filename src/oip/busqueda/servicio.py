@@ -32,6 +32,9 @@ Reglas de este servicio (precisiones de T73 para G4):
   También sale "tope diario" si hoy el Worker ya dijo que no le quedan: él cuenta además lo que
   no pidió OIP (DEC-369). Sin servicio externo, en la fase 1, el de ``phase1.daily_cap``
   con las consultas de hoy.
+- **Consultas extra** (DEC-389): si Jesús las pidió (``Busqueda.extra``), un comercio de un
+  servicio externo sin cupo hoy se consulta de todos modos. Sus trabajos van marcados: no cuentan
+  en el tope del día y el Worker solo les exige que quepan en el del mes.
 - **Caché de 1 h** (``client_search.max_age_minutes``): un modelo no se pide a un comercio si ya
   hay una observación suya de ese comercio con ``extractedAt`` de **menos** de 60 min **en
   línea** y en **cada** tienda elegida (Zonas 1 y 2, hasta 5 por cercanía a la garita). Si
@@ -134,6 +137,7 @@ class Plan:
 
     comercios: Mapping[str, EstadoComercio]
     pedidos: tuple[tuple[str, Item], ...]
+    extras: frozenset[str] = frozenset()  # comercios sin cupo hoy que gastan del mes (DEC-389)
 
 
 def _fresca(observacion: Observacion, desde: dt.datetime) -> bool:
@@ -168,12 +172,14 @@ def planear(
     cfg: Configuracion,
     *,
     agotados: Collection[str] = (),
+    extra: bool = False,
 ) -> Plan:
     """El plan de una búsqueda a ``ahora`` (ver el docstring del módulo). ``consultas_hoy`` son
     las consultas del día por comercio (bitácora de A) y ``pedidos_hoy`` lo que gastan los
     ``TRACK``, ``DISCOVER`` y ``REQUEST`` creados hoy por comercio (el tope de un servicio externo).
     ``recientes``: las observaciones de los artículos de la solicitud, de cualquier antigüedad.
-    ``agotados``: los comercios a los que el Worker ya no les puede preguntar hoy (DEC-369)."""
+    ``agotados``: los comercios a los que el Worker ya no les puede preguntar hoy (DEC-369).
+    ``extra``: los que no tienen cupo hoy se consultan con lo que queda del mes (DEC-389)."""
     busqueda = _busqueda(cfg)
     adquisicion = cfg.acquisition
     if adquisicion is None:  # pragma: no cover - _busqueda ya lo exige
@@ -185,6 +191,7 @@ def planear(
     externos = adquisicion.tracking.sources or {}
     comercios: dict[str, EstadoComercio] = {}
     pedidos: list[tuple[str, Item]] = []
+    extras: set[str] = set()
     for comercio in sorted(cfg.retailers):
         datos = cfg.retailers[comercio]
         if not datos.active or datos.amazon_listing:
@@ -198,7 +205,10 @@ def planear(
         if comercio in externos and via_api(comercio, cfg):
             costo = sum(busquedas_externas(i.texto, tiendas) for i in faltan)
             sin_cupo = pedidos_hoy.get(comercio, 0) + costo > externos[comercio].daily_cap
-            sin_cupo = sin_cupo or (bool(faltan) and comercio in agotados)
+            sin_cupo = bool(faltan) and (sin_cupo or comercio in agotados)
+            if sin_cupo and extra:
+                extras.add(comercio)
+                sin_cupo = False
         elif adquisicion.phase == 1:
             sin_cupo = bool(faltan) and consultas_hoy.get(comercio, 0) >= tope_fase1
         else:
@@ -208,7 +218,7 @@ def planear(
             continue
         comercios[comercio] = EstadoComercio.PENDIENTE if faltan else EstadoComercio.CONSULTADO
         pedidos += [(comercio, i) for i in faltan]
-    return Plan(comercios=comercios, pedidos=tuple(pedidos))
+    return Plan(comercios=comercios, pedidos=tuple(pedidos), extras=frozenset(extras))
 
 
 def estado_al_armar(
@@ -311,6 +321,8 @@ class ServicioBusqueda:
         }
         pedidos: dict[str, int] = {}
         for t in self._a.trabajos_creados_desde(inicio):  # type: ignore[attr-defined]
+            if t.extra:  # salen del mes, no del tope del día (DEC-389)
+                continue
             costo = costo_externo(t.tipo, t.consulta, t.objetivo, t.comercio, self._cfg)
             pedidos[t.comercio] = pedidos.get(t.comercio, 0) + costo
         return consultas, pedidos
@@ -400,6 +412,7 @@ class ServicioBusqueda:
             ahora,
             self._cfg,
             agotados=self._agotados(ahora),
+            extra=busqueda.extra,
         )
         trabajos = [
             Trabajo(
@@ -411,6 +424,7 @@ class ServicioBusqueda:
                 creado_en=ahora,
                 busqueda=busqueda.numero,
                 consulta=item.texto,
+                extra=comercio in plan.extras,
             )
             for comercio, item in plan.pedidos
         ]

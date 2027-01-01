@@ -72,6 +72,14 @@
 <div class="mensaje mensaje-aviso" role="status">{{ icono("robot") }}<p><strong>El Worker no da señal.</strong> La búsqueda está guardada y sigue sola cuando tu PC esté encendida y el Worker abierto.</p></div>
 {% endif %}
 
+{% if sin_consultar %}
+<section class="tarjeta bloque" aria-labelledby="sin-consultar">
+<h2 id="sin-consultar">Faltó buscar en {{ sin_consultar.comercios | join(", ") }}</h2>
+<p class="body-sm">Ese día ya no quedaban consultas. {% if sin_consultar.oferta.nota %}{{ sin_consultar.oferta.nota }}{% elif sin_consultar.oferta %}Puedes buscar hoy de todos modos. {{ sin_consultar.oferta.detalle }}{% else %}Hoy ya hay consultas: puedes buscar otra vez.{% endif %}</p>
+{% if not sin_consultar.oferta.nota %}<form method="post" action="/solicitudes/{{ d.numero }}/extra"><input type="hidden" name="extra" value="1"><button class="boton boton-primario" type="submit">{{ icono("buscar", "icono-chico") }}{% if sin_consultar.oferta %}Buscar de todos modos{% else %}Buscar otra vez{% endif %}</button></form>{% endif %}
+</section>
+{% endif %}
+
 {% if d.por_elegir %}
 <section class="tarjeta bloque" aria-labelledby="por-elegir">
 <h2 id="por-elegir">¿Cuál es?</h2>

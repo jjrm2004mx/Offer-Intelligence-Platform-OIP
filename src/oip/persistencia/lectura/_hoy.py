@@ -77,6 +77,8 @@ def _consultas(
         return ()
     usadas: dict[str, int] = {}
     for t in trabajos:
+        if t["extra"]:  # salen del mes, no del tope del día (DEC-389)
+            continue
         comercio = t["retailer"]
         costo = costo_externo(TipoTrabajo(t["kind"]), t["query"], t["target"], comercio, cfg)
         usadas[comercio] = usadas.get(comercio, 0) + costo

@@ -14,5 +14,9 @@
 <div class="cupo{% if not cupo.se_puede %} es-peligro{% endif %}">{{ icono("medidor" if cupo.se_puede else "atencion", "icono-chico") }}<div>
 {% for frase in cupo.frases %}<p>{{ frase }}</p>
 {% endfor %}
+{% if cupo.extra.casilla %}<label class="boton boton-filtro filtro-casilla"><input type="checkbox" id="c-extra" name="extra" value="1"{% if cupo.extra.marcada %} checked{% endif %}>{{ cupo.extra.casilla }}</label>
+{% if cupo.extra.detalle %}<p class="data-xs">{{ cupo.extra.detalle }}</p>{% endif %}
+{% elif cupo.extra.nota %}<p>{{ cupo.extra.nota }}</p>
+{% endif %}
 </div></div>
 {%- endmacro %}

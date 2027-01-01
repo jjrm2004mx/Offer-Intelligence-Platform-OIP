@@ -38,6 +38,7 @@ from sqlalchemy import (
     MetaData,
     PrimaryKeyConstraint,
     Text,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -113,6 +114,8 @@ client_search = _tabla(
     Column("retailer_states", JSONB),
     Column("suggested_modality", Text),
     Column("tax_rate_pct", SIN_REDONDEAR),
+    # MIG-0021 (DEC-389): Jesús pidió usar consultas extra si se acabaron las del día.
+    Column("extra", Boolean, nullable=False, server_default=text("false")),
     _en("state", EstadoBusqueda),
     _en("outcome", Resultado),
     _en("suggested_modality", Modalidad),

@@ -85,6 +85,7 @@ def fila_trabajo(t: Trabajo) -> Fila:
             "category": t.categoria,
             "search_id": t.busqueda,
             "query": t.consulta,
+            "extra": t.extra,
         },
     )
 
@@ -105,6 +106,7 @@ def trabajo_de_fila(f: Mapping[str, Any]) -> Trabajo:
         categoria=f["category"],
         busqueda=f["search_id"],
         consulta=f["query"],
+        extra=f["extra"],
     )
 
 
