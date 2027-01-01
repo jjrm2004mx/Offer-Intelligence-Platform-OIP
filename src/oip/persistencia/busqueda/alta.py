@@ -72,6 +72,7 @@ class SolicitudNueva:
     id_carga: UUID
     solicitud: SolicitudCliente
     id_configuracion: int
+    extra: bool = False  # usar consultas extra del mes si se acabaron las del día (DEC-389)
 
     @property
     def huella(self) -> str:
@@ -91,7 +92,7 @@ class SolicitudNueva:
         return CapturaNueva(self.id, self.solicitud, self.huella, self.id_carga, ahora)
 
     def _guardada(self, id_: UUID, ahora: dt.datetime) -> SolicitudGuardada:
-        return SolicitudGuardada(id_, self.solicitud, ahora, self.id_configuracion)
+        return SolicitudGuardada(id_, self.solicitud, ahora, self.id_configuracion, self.extra)
 
 
 @runtime_checkable

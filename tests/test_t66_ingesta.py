@@ -279,6 +279,7 @@ def test_tomar_devuelve_el_trabajo_de_ctr24(ing):
         "stores": [],
         "product": None,  # CTR-24 v1.2 (T70): solo AMAZON
         "historyDays": None,
+        "extra": False,  # CTR-24 v1.5 (T102): solo REQUEST
     }
     assert ing.adq.leer_trabajo(id_).estado is EstadoTrabajo.TOMADO
     # ya tomado: no se vuelve a dar

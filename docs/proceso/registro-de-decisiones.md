@@ -828,6 +828,14 @@ Origen: Jesús preguntó qué caso tiene que una oferta del día siga activa 3 d
 |---|---|---|---|---|
 | DEC-388 | **Una oferta del día pasa a histórico al día siguiente.** Precisa DEC-385. (1) Lo visto por última vez en una página de ofertas del día está activo solo hasta la medianoche de `general.timezone`, sin esperar los N días ni que la página se relea. (2) Hoy es solo la página `daily-deals` de Home Depot; la lista está en el código. (3) Su publicación sigue activa si se leyó un precio hoy o si otra lista la mantiene activa. (4) Las demás ofertas siguen con DEC-385, también la semanal de Home Depot Pro | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | En 13 visitas a la página, ningún producto se repitió de una a la siguiente | `persistencia/historico.py`; `design.md` §22 de la parte A; T101 |
 
+## 9.64 Buscar para un cliente aunque se acaben las consultas del día (2027-01-01)
+
+Origen: el tablero le decía a Jesús "Mañana se renuevan" y no le dejaba buscar para un cliente. Jesús pidió poder lanzar la búsqueda si es necesario; detalles de Claude, en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-389 | **Sin consultas por hoy, Jesús puede buscar para un cliente de todos modos con consultas extra.** (1) Solo si él lo pide en cada búsqueda. (2) Salen de las que quedan en el mes, y el tope del mes nunca se rebasa. (3) No cuentan en el tope del día: no le quitan nada al seguimiento ni a otro cliente. (4) Antes de pedir, el tablero dice cuántas usa y cuántas quedan. (5) Las pausas por bloqueo no se saltan. **Precisa DEC-369 y DEC-376** | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | El tope diario reparte el mes; no debe hacer esperar a un cliente | `busqueda/servicio.py`; `web/vistas/solicitudes.py`; MIG-0021; CTR-24 v1.5; `design.md` §15 de la parte D; T102 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

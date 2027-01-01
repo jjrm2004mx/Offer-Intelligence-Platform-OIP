@@ -17,6 +17,10 @@ token ``Bearer`` solo lee.
 Si se escribió un nombre, el detalle enseña lo que encontró el comercio y Jesús dice cuál es
 (DEC-366): se guarda otra búsqueda con el modelo exacto y los mismos datos, que no gasta consultas
 si lo encontrado es de hace menos de 1 h.
+
+Si se acabaron las consultas de hoy, Jesús puede buscar de todos modos con consultas **extra**
+(DEC-389): una casilla en Nueva búsqueda y un botón en el detalle de la que se quedó sin consultar
+algún comercio. Salen de las que quedan en el mes, que nunca se rebasan.
 """
 
 from __future__ import annotations
@@ -245,7 +249,37 @@ def _datos_de(d: DetalleSolicitud) -> Escrito:
     )
 
 
-def _comercios(hoy: Hoy, revision: Revision | None, ahora: datetime, cfg: Configuracion) -> Any:
+@dataclasses.dataclass(frozen=True, slots=True)
+class _Mes:
+    """Las consultas del mes según la PC. ``quedan``: ``None`` si todavía no lo ha dicho; entonces
+    se deja pedir y quien decide es su contador."""
+
+    quedan: int | None = None
+    tope: int | None = None
+
+
+def _mes(solicitud: Request, ahora: datetime, cfg: Configuracion) -> _Mes:
+    r = _consultas(solicitud).reporte_worker()
+    if r is None or r.dia is None or r.topes is None or r.topes.mensual is None:
+        return _Mes()
+    hoy = ahora.astimezone(ZoneInfo(cfg.general.timezone)).date()
+    del_mes = (r.dia.year, r.dia.month) == (hoy.year, hoy.month)
+    usadas = r.usadas_mes if del_mes else 0
+    return _Mes(max(0, r.topes.mensual - usadas), r.topes.mensual)
+
+
+def _extra_de(campos: dict[str, list[str]]) -> bool:
+    return _limpio(campos, "extra")[-1:] == ["1"]
+
+
+def _comercios(
+    hoy: Hoy,
+    revision: Revision | None,
+    ahora: datetime,
+    cfg: Configuracion,
+    *,
+    extra: bool = False,
+) -> tuple[ComercioDeHoy, ...]:
     return comercios_de_hoy(
         () if revision is None else revision.items,
         {c.comercio.codigo: c.usadas for c in hoy.consultas},
@@ -253,6 +287,7 @@ def _comercios(hoy: Hoy, revision: Revision | None, ahora: datetime, cfg: Config
         ahora,
         cfg,
         agotados={c.comercio.codigo for c in hoy.consultas if c.agotadas},
+        extra=extra,
     )
 
 
@@ -269,6 +304,8 @@ def _frase(c: ComercioDeHoy) -> str:
         if c.estado is EstadoComercio.TOPE_DIARIO:
             return f"{nombre} llegó a su tope de hoy."
         return f"Se busca en {nombre}."
+    if c.extra:
+        return f"Se busca en {nombre} con {_consultas_de(c.usa)} extra."
     if c.estado is EstadoComercio.TOPE_DIARIO or not c.quedan:
         if not c.quedan:
             return f"{nombre} ya no tiene consultas por hoy. Mañana se renuevan."
@@ -282,12 +319,49 @@ def _frase(c: ComercioDeHoy) -> str:
     return f"Se busca en {nombre}: usa {c.usa} de las {_consultas_de(c.quedan)} que quedan hoy."
 
 
-def _cupo(comercios: tuple[ComercioDeHoy, ...]) -> dict[str, Any]:
+def _extras(comercios: tuple[ComercioDeHoy, ...]) -> int:
+    """Cuántas consultas extra gastaría la búsqueda en los comercios sin cupo hoy."""
+    return sum(c.usa or 0 for c in comercios if c.le_falta_cupo)
+
+
+def _alcanza(necesita: int, mes: _Mes) -> bool:
+    return mes.quedan is None or 0 < mes.quedan >= necesita
+
+
+def _oferta(comercios: tuple[ComercioDeHoy, ...], mes: _Mes, marcada: bool) -> dict[str, Any]:
+    """La casilla de consultas extra; vacío si a ningún comercio le falta cupo hoy."""
+    faltan = [textos.comercio(c.comercio) for c in comercios if c.le_falta_cupo]
+    if not faltan:
+        return {}
+    necesita = _extras(comercios)
+    if not _alcanza(necesita, mes):
+        quedan = "no quedan consultas" if not mes.quedan else f"solo quedan {mes.quedan}"
+        return {
+            "nota": f"Este mes {quedan} de {mes.tope}: no alcanza para buscar con consultas extra."
+        }
+    donde = faltan[0] if len(faltan) == 1 else f"{', '.join(faltan[:-1])} y {faltan[-1]}"
+    partes = []
+    if necesita:
+        partes.append(f"Usa {_consultas_de(necesita)} extra")
+    if mes.quedan is not None:
+        partes.append(f"este mes quedan {mes.quedan} de {mes.tope}")
+    detalle = "; ".join(partes)
+    return {
+        "casilla": f"Buscar hoy de todos modos en {donde}",
+        "detalle": f"{detalle[:1].upper()}{detalle[1:]}." if detalle else "",
+        "marcada": marcada,
+    }
+
+
+def _cupo(
+    comercios: tuple[ComercioDeHoy, ...], mes: _Mes | None = None, extra: bool = False
+) -> dict[str, Any]:
     """Lo que dice la barra de abajo: en qué comercios se busca y cuánto gasta."""
     return {
+        "extra": _oferta(comercios, mes or _Mes(), extra),
         "frases": [_frase(c) for c in comercios]
         or ["Ningún comercio está activo para buscar. Actívalo antes de pedir una búsqueda."],
-        "se_puede": any(c.se_consulta and c.quedan != 0 for c in comercios),
+        "se_puede": any(c.se_consulta and (c.extra or c.quedan != 0) for c in comercios),
     }
 
 
@@ -297,6 +371,8 @@ def _pintar_nueva(
     escrito: Escrito,
     revision: Revision | None = None,
     estado: int = 200,
+    *,
+    extra: bool = False,
 ) -> Response:
     ahora = solicitud.app.state.reloj()
     consultas = _consultas(solicitud)
@@ -315,7 +391,9 @@ def _pintar_nueva(
         clientes=clientes[:_MAX_CLIENTES],
         condiciones=[(c.value, textos.CONDICION[c.value]) for c in Condicion],
         modalidades=[(m.value, textos.MODALIDAD[m.value]) for m in Modalidad],
-        cupo=_cupo(_comercios(hoy, revision, ahora, cfg)),
+        cupo=_cupo(
+            _comercios(hoy, revision, ahora, cfg, extra=extra), _mes(solicitud, ahora, cfg), extra
+        ),
         sin_worker=not hoy.worker_activo,
         puede_guardar=_puede_guardar(solicitud),
         max_articulo=MAX_ARTICULO,
@@ -360,12 +438,14 @@ def _vista_previa(solicitud: Request, campos: dict[str, list[str]]) -> Response:
     revision = _revisar(version, escrito, ahora)
     llenos = {nombre for nombre in campos if any(_limpio(campos, nombre))}
     hoy = _consultas(solicitud).hoy(ahora)
+    cfg, extra = version.configuracion.contenido, _extra_de(campos)
+    mes = _mes(solicitud, ahora, cfg)
     return _responder(
         solicitud,
         "_solicitud_vista_previa.html",
         errores={c: e for c, e in revision.errores.items() if c in llenos or c == "estado"},
         notas=revision.notas,
-        cupo=_cupo(_comercios(hoy, revision, ahora, version.configuracion.contenido)),
+        cupo=_cupo(_comercios(hoy, revision, ahora, cfg, extra=extra), mes, extra),
     )
 
 
@@ -384,7 +464,17 @@ def _pedir(solicitud: Request, campos: dict[str, list[str]]) -> Response:
     version = _para_guardar(solicitud)
     if version is None:
         return pagina_de_error(solicitud, 503, _SIN_PARTE_D)
-    return _guardar(solicitud, version, _escrito(campos))
+    return _guardar(solicitud, version, _escrito(campos), extra=_extra_de(campos))
+
+
+@_pantalla
+def _con_extra(solicitud: Request, campos: dict[str, list[str]]) -> Response:
+    """ "Buscar de todos modos": la misma solicitud, ahora con consultas extra si hacen falta."""
+    version = _para_guardar(solicitud)
+    if version is None:
+        return pagina_de_error(solicitud, 503, _SIN_PARTE_D)
+    escrito = _de_otra(solicitud, solicitud.path_params["numero_texto"])
+    return _guardar(solicitud, version, escrito, extra=True)
 
 
 @_pantalla
@@ -413,20 +503,30 @@ def _elegir(solicitud: Request, campos: dict[str, list[str]]) -> Response:
 
 
 def _guardar(
-    solicitud: Request, version: VersionConfiguracion, escrito: Escrito, *, gratis: bool = False
+    solicitud: Request,
+    version: VersionConfiguracion,
+    escrito: Escrito,
+    *,
+    gratis: bool = False,
+    extra: bool = False,
 ) -> Response:
-    """Revisa y guarda. ``gratis``: ya hay datos recientes, no hace falta que quede cupo."""
+    """Revisa y guarda. ``gratis``: ya hay datos recientes, no hace falta que quede cupo.
+    ``extra``: los comercios sin cupo hoy usan las del mes, si alcanzan (DEC-389)."""
     ahora = solicitud.app.state.reloj()
     revision = _revisar(version, escrito, ahora)
     if revision.solicitud is None:
-        return _pintar_nueva(solicitud, version, escrito, revision, 422)
-    hoy = _consultas(solicitud).hoy(ahora)
-    comercios = _comercios(hoy, revision, ahora, version.configuracion.contenido)
+        return _pintar_nueva(solicitud, version, escrito, revision, 422, extra=extra)
+    hoy, cfg = _consultas(solicitud).hoy(ahora), version.configuracion.contenido
+    comercios = _comercios(hoy, revision, ahora, cfg)
+    if extra and (necesita := _extras(comercios)):
+        if not _alcanza(necesita, _mes(solicitud, ahora, cfg)):
+            return _pintar_nueva(solicitud, version, escrito, revision, 409)
+        comercios = _comercios(hoy, revision, ahora, cfg, extra=True)
     if not gratis and not any(c.se_consulta for c in comercios):
         # Saldría "no consultado" en todos: mejor decirlo aquí y no perder lo escrito.
         return _pintar_nueva(solicitud, version, escrito, revision, 409)
     numero = solicitud.app.state.altas.guardar(
-        SolicitudNueva(uuid4(), uuid4(), revision.solicitud, version.id), ahora
+        SolicitudNueva(uuid4(), uuid4(), revision.solicitud, version.id, extra), ahora
     )
     return RedirectResponse(f"{_RUTA}/{numero}", status_code=303)
 
@@ -446,7 +546,27 @@ async def enviar_elegido(solicitud: Request) -> Response:
     return await con_formulario(solicitud, _elegir)
 
 
+@router.post(f"{_RUTA}/{{numero_texto}}/extra")
+async def enviar_con_extra(solicitud: Request) -> Response:
+    return await con_formulario(solicitud, _con_extra)
+
+
 # --- Detalle ---------------------------------------------------------------------------------
+
+
+def _sin_consultar(solicitud: Request, d: DetalleSolicitud, ahora: datetime) -> dict[str, Any]:
+    """El botón para buscar donde no se consultó por el tope del día; vacío si no aplica."""
+    sin = [c.comercio.texto for c in d.sin_opciones if c.tope_diario]
+    version = _activa(solicitud) if sin and d.estado.codigo not in _ABIERTAS else None
+    if version is None or not _puede_guardar(solicitud):
+        return {}
+    cfg = version.configuracion.contenido
+    revision = _revisar(version, _datos_de(d), ahora)
+    comercios = _comercios(_consultas(solicitud).hoy(ahora), revision, ahora, cfg)
+    return {
+        "comercios": sin,
+        "oferta": _oferta(comercios, _mes(solicitud, ahora, cfg), False),
+    }
 
 
 @router.get(f"{_RUTA}/{{numero_texto}}", include_in_schema=False)
@@ -467,6 +587,7 @@ def solicitud_detalle(solicitud: Request, numero_texto: str) -> Response:
         # Con ``al`` fijo la respuesta sería siempre la misma: solo se actualiza la vigente.
         se_actualiza=se_actualiza,
         puede_elegir=_puede_guardar(solicitud),
+        sin_consultar={} if al_pedido else _sin_consultar(solicitud, detalle, al),
         sin_worker=se_actualiza and not _consultas(solicitud).hoy(al).worker_activo,
         exportar=_url(f"{_RUTA_API}/{detalle.numero}", consulta),
     )

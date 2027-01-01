@@ -178,7 +178,7 @@ def test_sin_cupo_no_descubre():
 
 def test_inicio_cuenta_lo_descubierto():
     filas = [
-        {"retailer": "target", "kind": k, "query": None, "target": "x"}
+        {"retailer": "target", "kind": k, "query": None, "target": "x", "extra": False}
         for k in ("DISCOVER", "TRACK", "RECHECK")
     ]
     hoy = {c.comercio.codigo: (c.usadas, c.tope) for c in _consultas(filas, _config().contenido)}

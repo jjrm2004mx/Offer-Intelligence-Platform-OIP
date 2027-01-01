@@ -52,6 +52,7 @@ def fila_busqueda_nueva(solicitud: SolicitudGuardada, iniciada_en: dt.datetime) 
             "items": tuple(solicitud.solicitud.items),
             "state": EstadoBusqueda.BUSCANDO,
             "started_at": iniciada_en,
+            "extra": solicitud.extra,
         },
     )
     fila.pop("id")
@@ -80,6 +81,7 @@ def busqueda_de_fila(f: Mapping[str, Any]) -> Busqueda:
             None if f["suggested_modality"] is None else Modalidad(f["suggested_modality"])
         ),
         tasa_impuesto_pct=f["tax_rate_pct"],
+        extra=f["extra"],
     )
 
 
@@ -248,6 +250,7 @@ def cambios_lista(
             "retailer_states": json_comercios(comercios),
             "suggested_modality": lista.modalidad_sugerida,
             "tax_rate_pct": Decimal(lista.tasa_impuesto_pct),
+            "extra": False,
         },
     )
     claves = (

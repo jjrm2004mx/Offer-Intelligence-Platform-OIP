@@ -119,6 +119,7 @@ class Trabajo:
     categoria: str | None = None  # category de OIP del TRACK por SerpApi (T77)
     busqueda: int | None = None  # solo REQUEST: la búsqueda de cliente (TAB-30; T73)
     consulta: str | None = None  # solo REQUEST: el GTIN o el modelo que se busca (T73)
+    extra: bool = False  # solo REQUEST: no cuenta en el tope del día, solo en el del mes (DEC-389)
 
     @property
     def prioridad(self) -> int:
@@ -471,6 +472,8 @@ def planificar(
         # (parte D, T73): los REQUEST de hoy también lo gastan, con las búsquedas de cada uno.
         gastado = {TipoTrabajo.REQUEST: 0}
         for t in creados_hoy:
+            if t.extra:  # las extra salen del mes, no del tope del día (DEC-389)
+                continue
             costo = costo_externo(t.tipo, t.consulta, t.objetivo, comercio, cfg)
             gastado[t.tipo] = gastado.get(t.tipo, 0) + costo
         pedidos_cliente = gastado.pop(TipoTrabajo.REQUEST)

@@ -148,6 +148,19 @@ Igual que en la parte A: Claude la implementa en un hilo propio; lee `CLAUDE.md`
 - [x] 92.2 Página `/consultas` con lo usado y los avisos
 - [x] 92.3 Instalar en la PC (2026-12-25; la página la reemplaza T93)
 
+## 102. T102 — Buscar para un cliente aunque se acaben las consultas del día (DEC-389)
+
+- **Objetivo:** que Jesús no tenga que decirle a un cliente "hasta mañana". **Repos:** el Core y `oip-worker`.
+- **Capacidad:** `opciones-por-articulo`. **Escenarios:** ninguno nuevo del REQ.
+- **Construye (design.md §15):** MIG-0021, la casilla y el botón de consultas extra, y `extra` en CTR-24 v1.5.
+- **Pruebas que escribe:** en el Core, `tests/test_t102_consultas_extra.py`; en el Worker, `tests/test_t92_topes.py`, `test_t75_busqueda.py` y `test_t81_comercios.py`.
+- **Depende de:** T84, T91, T93.
+
+- [x] 102.1 MIG-0021 y el plan con consultas extra
+- [x] 102.2 Nueva búsqueda y detalle de la búsqueda
+- [x] 102.3 El Worker respeta solo el tope del mes en esas búsquedas
+- [ ] 102.4 Instalar: primero Rocky (runbook §1.33) y después el Worker en la PC
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

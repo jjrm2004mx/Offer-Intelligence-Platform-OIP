@@ -71,13 +71,22 @@ def _migracion():
 #: vigente que 0009 no crea y su forma en 0009.
 _DE_0010 = {
     # 0011_busqueda (T73) también agrega dos columnas a TAB-21.
-    "crawl_job": ({"category TEXT", "search_id BIGINT", "query TEXT"}, {}),
+    "crawl_job": (  # y 0021_consultas_extra (T102), otra
+        {
+            "category TEXT",
+            "search_id BIGINT",
+            "query TEXT",
+            "extra BOOLEAN DEFAULT false NOT NULL",
+        },
+        {},
+    ),
     "crawl_log": (set(), {"crawl_job_id UUID": "crawl_job_id UUID NOT NULL"}),
     "acquisition_notice": ({"reason TEXT"}, {}),
 }
 _CHECKS_DE_0010 = (
     *tablas.CHECKS_0011,
     "ck_crawl_job_category_catalogo",
+    "ck_crawl_job_extra_solo_busqueda",  # MIG-0021
     "ck_crawl_log_sin_trabajo_solo_navegador",
     "ck_acquisition_notice_reason_catalogo",
     "ck_acquisition_notice_motivo_solo_alto",

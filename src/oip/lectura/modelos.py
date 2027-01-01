@@ -718,6 +718,7 @@ class ComercioSinOpciones:
 
     comercio: Codigo
     texto: str
+    tope_diario: bool = False  # no se consultó: se acabaron las consultas de ese día
 
 
 @dataclass(frozen=True, slots=True)

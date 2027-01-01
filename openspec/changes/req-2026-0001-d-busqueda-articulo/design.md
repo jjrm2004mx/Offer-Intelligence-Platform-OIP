@@ -214,6 +214,17 @@ El Worker lleva su propia cuenta de SerpApi, que incluye lo que OIP no pidió (l
 
 **Límites:** el primer `PRESUPUESTO_AGOTADO` del día no se puede prever, porque el latido de CTR-24 no trae la cuenta del Worker. El código es el mismo para el tope del mes: ahí el aviso "Mañana se renuevan" no se cumple y se repite cada día. Subir el tope del Worker a medio día no se nota hasta el siguiente.
 
+### 15. Consultas extra para un cliente (T102; DEC-389)
+
+Cuando a un comercio de un servicio externo no le alcanza el cupo de hoy, Jesús puede buscar de todos modos. Sin pedirlo, nada cambia.
+
+1. **Tablero:** una casilla en Nueva búsqueda y el botón "Buscar de todos modos" en el detalle de una búsqueda terminada que dejó un comercio en `TOPE_DIARIO` (`POST /solicitudes/{n}/extra`). Las dos dicen cuántas consultas extra usa y cuántas quedan en el mes, según el último reporte de la PC (TAB-36). Si no alcanzan, no se ofrece ni se guarda; sin reporte, se deja pedir y decide el Worker.
+2. **MIG-0021:** `client_search.extra` (lo pidió) y `crawl_job.extra` (ese `REQUEST` sale del mes).
+3. `planear(..., extra=True)` consulta a los comercios sin cupo y marca **solo** los trabajos de esos; los que sí tienen cupo gastan lo del día, como siempre. Las pausas, los comercios apagados y el tope de la fase 1 siguen mandando.
+4. Un trabajo marcado no cuenta en el tope del día, ni en el Core ni en el Worker (CTR-24 v1.5, `extra`): no le quita nada al seguimiento ni a otro cliente. El Worker solo revisa que quepa en el mes, y ese tope nunca se rebasa.
+
+**Límite:** lo que se gasta de más un día falta al final del mes si cada día se usa el tope completo.
+
 ## Risks / Trade-offs
 
 - **Hora de respuesta contra la IP de casa** (R-D1): los trabajos de cliente no saltan el horario ni el tope; a cambio, la búsqueda puede quedar parcial fuera de horario.
