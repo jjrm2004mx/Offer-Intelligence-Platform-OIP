@@ -1254,6 +1254,27 @@ input:is([type="checkbox"], [type="radio"]) {
   gap: 0 0.75rem;
 }
 
+/* Una búsqueda: el nombre abre la ventana flotante y el icono, una pestaña (DEC-391). */
+.busca {
+  display: inline-flex;
+  align-items: center;
+}
+
+.busca .en-pestana {
+  padding-inline: 0.25rem;
+  color: var(--text-tertiary);
+}
+
+@media not ((hover: hover) and (pointer: fine)) {
+  .busca .en-pestana {
+    display: none;
+  }
+
+  .busca > a[data-flotante]::after {
+    content: " ↗" / "";
+  }
+}
+
 .atajos {
   display: inline-flex;
   flex: none;

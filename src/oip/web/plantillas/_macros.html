@@ -4,9 +4,15 @@
 <i class="icono i-{{ nombre }}{% if clase %} {{ clase }}{% endif %}" aria-hidden="true"></i>
 {%- endmacro %}
 
+{# Una búsqueda en Google o Amazon (DEC-391): el nombre abre la ventana flotante (busqueda.js)
+   y el icono, una pestaña nueva. Sin ratón solo queda el nombre, que abre la pestaña. #}
+{% macro busca(b, letrero) -%}
+<span class="busca"><a href="{{ b.href }}" rel="noopener noreferrer" target="_blank" data-flotante title="Buscar en {{ b.sitio }} por {{ b.por }}">{{ letrero }}</a><a class="en-pestana" href="{{ b.href }}" rel="noopener noreferrer" target="_blank" title="Abrir en una pestaña nueva" aria-label="{{ letrero }}, en una pestaña nueva">{{ icono("externo", "icono-chico") }}</a></span>
+{%- endmacro %}
+
 {# Los atajos de búsqueda de una lista (DEC-390): siempre juntos y a la vista. #}
 {% macro atajos(busquedas) -%}
-{% if busquedas %}<span class="atajos">{% for b in busquedas %}<a href="{{ b.href }}" rel="noopener noreferrer" target="_blank" title="Buscar en {{ b.sitio }} por {{ b.por }}">{{ b.sitio }} ↗</a>{% endfor %}</span>{% endif %}
+{% if busquedas %}<span class="atajos">{% for b in busquedas %}{{ busca(b, b.sitio) }}{% endfor %}</span>{% endif %}
 {%- endmacro %}
 
 {% macro valor(v) -%}

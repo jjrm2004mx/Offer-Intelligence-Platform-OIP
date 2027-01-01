@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% from "_macros.html" import hace, icono, insignia, prenda, valor %}
+{% from "_macros.html" import busca, hace, icono, insignia, prenda, valor %}
 {% block titulo %}{{ a.nombre }}{% endblock %}
+{% block scripts %}<script src="{{ busqueda_js }}" defer></script>{% endblock %}
 {% macro tabla_de_evaluaciones(lista, id_tabla) %}
 <div class="tabla">
 <table id="{{ id_tabla }}">
@@ -48,7 +49,7 @@
 {% for i in identificadores %}
 <div><dt>{{ i.clase }}</dt><dd><span title="{{ i.crudo }}">{{ i.valor }}</span>
 {%- if i.busquedas %}<span class="enlaces-busqueda">
-{%- for b in i.busquedas %}<a href="{{ b.href }}" rel="noopener noreferrer" target="_blank" title="Buscar en {{ b.sitio }} por {{ b.por }}">{{ b.sitio }} ↗</a>{% endfor -%}
+{%- for b in i.busquedas %}{{ busca(b, b.sitio) }}{% endfor -%}
 </span>{% endif %}</dd></div>
 {% endfor %}
 </dl>

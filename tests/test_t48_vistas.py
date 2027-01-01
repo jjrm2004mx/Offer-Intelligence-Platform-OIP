@@ -420,4 +420,5 @@ def test_la_ficha_no_lleva_script_ni_estilos_en_linea_ni_colores(cliente):
     )
     assert not re.search(r"\s(fill|stroke|style|on[a-z]+)\s*=", dibujos)
     assert "<script" not in dibujos
-    assert texto.count("<script") == 1  # solo htmx.min.js
+    assert re.findall(r'<script src="/estaticos/([a-z.]+)', texto) == ["htmx.min.js", "busqueda.js"]
+    assert texto.count("<script") == 2

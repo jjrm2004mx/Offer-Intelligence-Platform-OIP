@@ -844,6 +844,14 @@ Origen: Jesús no encontraba los enlaces para buscar un producto en Amazon. Segu
 |---|---|---|---|---|
 | DEC-390 | **Descubiertos, Artículos y Oportunidades traen en cada producto "Google ↗" y "Amazon ↗", siempre a la vista.** Precisa DEC-357 punto 1: reemplazan el atajo "Buscar ↗". (1) Buscan por código de barras; sin código, por el nombre. Descubiertos no tiene código: busca por modelo y, sin modelo, por el nombre. (2) Si no caben en el renglón, se recorta el nombre del comercio, no los atajos. (3) En Oportunidades, si la oferta ya enlaza su página de Amazon, queda ese enlace y no el de búsqueda. (4) Lo demás de DEC-357 sigue: los abre la persona, OIP no consulta nada y el dominio de Amazon sale de PAR-02 | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | Comparar un precio con Amazon es cosa de todos los días; no debe pedir entrar a cada producto | `web/busqueda.py`; `web/vistas/`; `web/plantillas/`; `oip.css` |
 
+## 9.66 Buscar en una ventana flotante (2027-01-01)
+
+Origen: al revisar DEC-390, Jesús pidió que la búsqueda en Google o Amazon se abra en una ventana flotante, con la opción de abrirla en una pestaña nueva. Detalles de Claude, en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-391 | **Las búsquedas de Google y Amazon se abren en una ventana flotante; un icono a su lado las abre en una pestaña nueva.** Precisa DEC-357 y DEC-390. (1) Aplica en Descubiertos, Artículos, Oportunidades, el Detalle y la ficha. (2) Es una ventana del navegador, a la derecha del tablero: Google y Amazon no permiten mostrarse dentro de otra página. (3) Cada búsqueda abre su propia ventana y la persona la cierra: para reusarla habría que dejar que el sitio abierto pudiera tocar el tablero. (4) Sin ratón (teléfono), sin scripts, con Ctrl o Mayús o si el navegador la bloquea, el enlace abre como siempre. (5) Es una isla de JavaScript propia (DEC-337), `busqueda.js`, con su huella en la URL y solo en esas cinco pantallas; no lee nada del sitio que abre. OIP sigue sin consultar Google ni comercios | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | Ver el precio de Amazon junto a la oferta, sin perder la lista | `web/estaticos/busqueda.js`; `web/plantillas/`; `web/hoja_de_estilos.py`; `oip.css` |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |
