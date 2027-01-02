@@ -49,7 +49,7 @@ Una página de ofertas = un documento. UTF-8, sin BOM.
 | `pagina.vistoEn` | fecha y hora ISO 8601 **con desfase** | Sí | Cuándo se leyó la página. Si va más de 5 minutos adelante del reloj de la PC, el Worker manda al Core la hora en que recibió el documento (el Core rechaza más de 10 minutos en el futuro) |
 | `pagina.estado` | texto | Sí | `OK` (con productos), `VACIA` (la página abrió sin productos: fin de la lista), `ALTO` (bloqueo o algo raro; ver §3) u `OMITIDA` (la página abrió bien pero sus tarjetas no se pudieron leer con certeza: se salta en esta hora, sin `ALTO`, sin avanzar `nao` y sin ir al Core) |
 | `pagina.motivo` | texto o `null` | Con `ALTO` y `OMITIDA` | Con `ALTO`, uno de §3; con `OMITIDA`, `LECTURA_DUDOSA`. `null` con `OK` y `VACIA` |
-| `productos` | lista | Sí | 1 a 48 con `OK`; vacía con `VACIA`, `ALTO` y `OMITIDA` |
+| `productos` | lista | Sí | 1 a 150 con `OK` (DEC-393; antes 48); vacía con `VACIA`, `ALTO` y `OMITIDA` |
 | `productos[].itemId` | texto | Sí | Home Depot: 9 dígitos (`^[0-9]{9}$`), el ID del enlace `/p/.../<id>`. Los demás (T81): de 5 a 15 dígitos (TCIN de Target, ID de Walmart, SKU de Best Buy). Sin repetir dentro del documento |
 | `productos[].modelo` | texto o `null` | No | El "Model #" tal como aparece |
 | `productos[].nombre` | texto | Sí | 1 a 300 caracteres, sin saltos de línea |

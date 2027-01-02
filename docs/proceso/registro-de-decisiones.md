@@ -860,6 +860,14 @@ Origen: Jesús pidió probar si se puede leer el folleto semanal de Target y, co
 |---|---|---|---|---|
 | DEC-392 | **Cada domingo la tarea de Chrome de Target lee también el folleto semanal.** Precisa DEC-379. (1) Una sola página, `/weekly-ad`, en la primera corrida del domingo. (2) Solo las hojas de electrónica, videojuegos, cocina y hogar. (3) Las hojas son imágenes: el lector abre el panel de cada una y la lista de artículos de cada oferta, sin abrir fichas ni tocar el carrito. (4) Solo entrega artículos con número, precio único y precio anterior; fuera "desde", "compra varios" y tarjetas de regalo. Si pasan de 48, los de mayor descuento. (5) El descuento mínimo y el rango de precio los sigue aplicando el Core (DEC-382, DEC-384), y el paso a histórico, DEC-385. (6) Una categoría de `descubrimiento.toml` puede llevar `dias`; sin él, sale todos los días | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | Trae marcas conocidas con el precio anterior a la vista, y cambia una vez por semana | Worker: `descubrimiento/config.py`, `descubrimiento/corrida.py` y el prompt de Target; CTR-35 §4; T103 |
 
+## 9.68 Las ofertas del día completas (2027-01-02)
+
+Origen: en la corrida de las 10:15 del 2027-01-02, las ofertas del día de Home Depot quedaron a medias: se entregaron 48 y el lector se quedó sin tiempo antes del final. Jesús pidió leerlas completas. Detalles de Claude, en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-393 | **Una página de descubrimiento puede traer hasta 150 artículos, y la tarea de Home Depot la lee hasta el final.** Precisa DEC-355 y CTR-35 §1 (antes, 48). (1) El lector sigue en varias vueltas de 15 s, hasta 8, en la misma página ya abierta: no abre otra ni la recarga. (2) Si quedan más de 150, van los de mayor descuento. (3) Una oferta repetida en la página con los mismos precios va una sola vez; con precios distintos se sigue rechazando. (4) Target y Best Buy siguen entregando hasta 48 por página. (5) Se instala en este orden: Core, Worker, prompt | VIGENTE (decisión de Jesús, 2027-01-02; detalles de Claude, en firme con su G4) | La meta es ver cada mañana todas las ofertas del día | Core: `ingesta/descubrimientos.py`; Worker: `parametros.toml` y el prompt de Home Depot; CTR-35 §1; T104 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

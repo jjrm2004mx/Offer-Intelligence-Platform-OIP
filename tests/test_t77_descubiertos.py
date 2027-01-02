@@ -299,6 +299,15 @@ def test_una_categoria_que_serpapi_no_busca_tambien_pasa(ing):
     assert [t.categoria for t in ing.tracks()] == ["toys"]
 
 
+def test_pagina_de_150_productos_entra_completa_y_una_de_151_no(ing):
+    """DEC-393: las ofertas del día pasan de 48."""
+    productos = [_producto(f"100000{i:03}", "249.00", "98.88") for i in range(151)]
+    r = ing.descubrir(productos=productos)
+    assert (r.status_code, r.json()["field"]) == (422, "productos")
+    r = ing.descubrir(productos=productos[:150])
+    assert r.json()["aceptados"] == 150 and len(ing.items()) == 150
+
+
 def test_producto_con_url_de_otro_item_se_rechaza_solo(ing):
     r = ing.descubrir(
         productos=[
