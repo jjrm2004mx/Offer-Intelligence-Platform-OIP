@@ -239,6 +239,17 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [x] 101.1 Cálculo, lecturas y cola
 - [ ] 101.2 Instalar en Rocky (`oip-web`, `oip-ingesta` y `oip-avisos`), con permiso de Jesús
 
+## 103. T103 — Folleto semanal de Target los domingos (DEC-392)
+
+- **Objetivo:** descubrir las ofertas del folleto semanal de Target. **Repo:** `oip-worker`; en el Core, solo documentos.
+- **Construye:** `dias` por categoría en `descubrimiento.toml` y el lector del panel en el prompt de Target.
+- **Pruebas:** `tests/test_t94_target_chrome.py` del Worker.
+- **Depende de:** T94. **Estimación:** 3 h.
+
+- [x] 103.1 Días por categoría, lector y contrato
+- [ ] 103.2 Instalar en la PC (Worker, `descubrimiento-target.toml` y prompt), con permiso de Jesús
+- [ ] 103.3 Revisar la primera lectura de un domingo
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |
