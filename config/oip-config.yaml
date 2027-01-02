@@ -351,7 +351,7 @@ acquisition:                          # PAR-17 [RN-010 v3; a-adquisicion design.
     target: {categories: [tools, home_lighting], prefilter_min_discount_pct: 25, urls: {},
              source: external, default_category: home_kitchen}   # [DEC-379] su tarea de Chrome; [JESÚS 2026-12-28; DEC-382] sin respaldo: SerpApi solo confirma precios y busca lo de clientes
     walmart: {categories: [tools, home_lighting], prefilter_min_discount_pct: 25, urls: {},
-              source: external, default_category: home_kitchen}   # [DEC-393] igual que Target y Best Buy; apagado
+              source: external, default_category: home_kitchen}   # [DEC-394] igual que Target y Best Buy; apagado
     bestbuy: {categories: [electronics, video_games], prefilter_min_discount_pct: 25, urls: {},
               source: external, default_category: home_kitchen}   # [DEC-380, DEC-382] igual que Target; apagado
 

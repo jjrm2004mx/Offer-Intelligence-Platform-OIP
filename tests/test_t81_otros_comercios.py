@@ -90,7 +90,7 @@ def test_en_produccion_estan_listos_y_apagados():
     assert [k for k, r in c.retailers.items() if r.active] == [t77.HD]
     for comercio in NUEVOS:
         assert c.retailers[comercio].terms_reviewed_on is None
-        # Los descubre su tarea de Chrome (DEC-379, DEC-380, DEC-393).
+        # Los descubre su tarea de Chrome (DEC-379, DEC-380, DEC-394).
         assert c.acquisition.discovery[comercio].source == "external"
         assert c.acquisition.tracking.sources[comercio].store_codes
     vacio = planificar(Catalogo(), (), {}, AHORA, c, consultas_hoy={})

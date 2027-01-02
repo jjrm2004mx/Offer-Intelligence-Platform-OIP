@@ -41,7 +41,7 @@ Una página de ofertas = un documento. UTF-8, sin BOM.
 |---|---|---|---|
 | `schema` | texto | Sí | Exactamente `oip-descubrimiento/1` |
 | `fuente` | texto | Sí | `navegador` o `api` |
-| `comercio` | texto | Sí | Clave del comercio en `descubrimiento.toml` (hoy `homedepot`) o de `descubrimiento-<comercio>.toml` (hoy `target`, DEC-379; `bestbuy`, DEC-380; y `walmart`, DEC-393). Con `fuente: "api"` (T81), un comercio de `[serpapi.comercios]` de `parametros.toml` |
+| `comercio` | texto | Sí | Clave del comercio en `descubrimiento.toml` (hoy `homedepot`) o de `descubrimiento-<comercio>.toml` (hoy `target`, DEC-379; `bestbuy`, DEC-380; y `walmart`, DEC-394). Con `fuente: "api"` (T81), un comercio de `[serpapi.comercios]` de `parametros.toml` |
 | `pagina.categoria` | texto | Sí | Clave de una categoría de `descubrimiento.toml`; con `fuente: "api"`, la `category` de OIP |
 | `pagina.url` | texto | Sí | La URL que la página local dio para esta corrida, **idéntica** (con `Nao` si aplica). `https` y un dominio del comercio |
 | `pagina.nao` | entero ≥ 0 | Sí | El desplazamiento que dio la página local (0 si la categoría no tiene paginado) |
@@ -77,7 +77,7 @@ Servida por `oip-worker descubrimiento servir` (CTR-28), **solo en `127.0.0.1`**
 | `GET /descubrimiento` | HTML con: si el descubrimiento está **activo**, la hora local, el horario, la pausa entre páginas y la **lista de la corrida**: una fila por página que toca ahora, con la categoría y la **URL exacta** que hay que abrir (ya con `Nao`). Si no toca nada (fuera de horario, apagado, detenido por un `ALTO`, topes cumplidos), lo dice en una línea y la lista va vacía. Trae un formulario con un cuadro de texto para pegar el JSON y un botón **Enviar** |
 | `GET /descubrimiento/corrida.json` | Lo mismo que la lista, en JSON: `{"activo": true, "motivo": null, "pausaSegundos": 30, "paginas": [{"categoria": "...", "url": "...", "nao": 0}]}` |
 | `POST /descubrimiento/pagina` | Recibe **un** documento de §1 (del formulario o como `application/json`). Responde `200 {"aceptados": N, "rechazados": [{"itemId": "...", "motivo": "..."}], "siguiente": "<url o null>"}` o `422 {"error": "<código>", "campo": "<ruta>"}` si el documento entero no vale |
-| `/descubrimiento/<comercio>`, `/descubrimiento/<comercio>/corrida.json` y `/descubrimiento/<comercio>/pagina` | Las tres rutas anteriores para cada comercio que tiene su `descubrimiento-<comercio>.toml` (hoy `/descubrimiento/target`, DEC-379; `/descubrimiento/bestbuy`, DEC-380; y `/descubrimiento/walmart`, DEC-393). Sin ese archivo, `404`. Cada una solo acepta documentos de su comercio |
+| `/descubrimiento/<comercio>`, `/descubrimiento/<comercio>/corrida.json` y `/descubrimiento/<comercio>/pagina` | Las tres rutas anteriores para cada comercio que tiene su `descubrimiento-<comercio>.toml` (hoy `/descubrimiento/target`, DEC-379; `/descubrimiento/bestbuy`, DEC-380; y `/descubrimiento/walmart`, DEC-394). Sin ese archivo, `404`. Cada una solo acepta documentos de su comercio |
 | `GET /horario` y `GET /consultas` | `302` al tablero, Configuración › Tu PC (`http://127.0.0.1:8480/configuracion/pc`), donde se cambian desde DEC-378. Ya no aceptan `POST` |
 
 Seguridad de la página:
