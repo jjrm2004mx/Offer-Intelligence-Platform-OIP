@@ -250,6 +250,17 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [ ] 103.2 Instalar en la PC (Worker, `descubrimiento-target.toml` y prompt), con permiso de Jesús
 - [ ] 103.3 Revisar la primera lectura de un domingo
 
+## 105. T105 — Walmart por su tarea de Chrome (DEC-394)
+
+- **Objetivo:** descubrir las liquidaciones de Walmart con envío a 91911. **Repos:** `oip-worker` y Core (configuración y documentos).
+- **Construye:** `descubrimiento-walmart.toml`, el lector y el prompt de Walmart; `discovery.walmart.source: external`.
+- **Pruebas:** `tests/test_t105_walmart_chrome.py` del Worker; `tests/test_t81_otros_comercios.py` y `tests/test_t94_target_chrome.py` del Core.
+- **Depende de:** T95. **Estimación:** 3 h.
+
+- [x] 105.1 Lector, archivo de ejemplo, contrato y configuración
+- [ ] 105.2 Instalar en Rocky (configuración) y en la PC (Worker, `descubrimiento-walmart.toml` y tarea), con permiso de Jesús
+- [ ] 105.3 Comprobar la primera corrida con envío a 91911 y cuántos son de vendedores externos
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

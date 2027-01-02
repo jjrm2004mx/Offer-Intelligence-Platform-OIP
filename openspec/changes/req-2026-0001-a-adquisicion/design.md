@@ -399,3 +399,8 @@ Mismo flujo, respaldo y tope que Target (§16): `discovery.bestbuy.source: exter
 
 - **Regla:** `PAGINAS_DEL_DIA` en `persistencia/historico.py`. Lo visto en una de esas páginas es histórico si `last_seen_at` no es de hoy en `general.timezone`. Un precio leído hoy mantiene activa su publicación.
 - **Sin migración ni cambio de configuración:** la imagen anterior sirve para volver atrás.
+
+### 23. Walmart por su tarea de Chrome (DEC-394; T105)
+
+- **Worker:** igual que Best Buy (§17). La URL avanza con `page` (`nao_paso` 56, `nao_max` 560). El lector devuelve el código postal de la barra de entrega como tienda (`ZIP 91911`) y la última página de la lista.
+- **Core:** `discovery.walmart` pasa a `source: external`, con `default_category` y mínimo de 25 %. Sin código, migración ni permisos nuevos.

@@ -90,9 +90,8 @@ def test_en_produccion_estan_listos_y_apagados():
     assert [k for k, r in c.retailers.items() if r.active] == [t77.HD]
     for comercio in NUEVOS:
         assert c.retailers[comercio].terms_reviewed_on is None
-        # Target y Best Buy se descubren primero con su tarea de Chrome (DEC-379, DEC-380).
-        esperada = "serpapi" if comercio == "walmart" else "external"
-        assert c.acquisition.discovery[comercio].source == esperada
+        # Los descubre su tarea de Chrome (DEC-379, DEC-380, DEC-394).
+        assert c.acquisition.discovery[comercio].source == "external"
         assert c.acquisition.tracking.sources[comercio].store_codes
     vacio = planificar(Catalogo(), (), {}, AHORA, c, consultas_hoy={})
     assert not [n for n in vacio if n.comercio in NUEVOS]
