@@ -15,7 +15,7 @@
 # Cambiar un valor = editar este archivo, subir "version" y cargarlo con `oip config cargar` (RNF-2).
 # Los dominios de comercios solo viven aquí y en tests/fixtures/ (gate de egress, DEC-173).
 
-version: "2026-12-28.2"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-29] esquema "4": búsqueda por artículo de la parte D
+version: "2027-01-02.1"               # [design.md §7] formato AAAA-MM-DD.n; [CTR-29] esquema "4": búsqueda por artículo de la parte D
 schemaVersion: "4"                    # [d-busqueda-articulo design.md §6] "4" = esquema "3" + client_search
 
 general:                              # PAR-01
@@ -350,7 +350,8 @@ acquisition:                          # PAR-17 [RN-010 v3; a-adquisicion design.
                 source: external, default_category: home_kitchen}     # [DEC-355] las páginas llegan por POST /v1/descubrimientos (Claude in Chrome de Jesús): sin DISCOVER
     target: {categories: [tools, home_lighting], prefilter_min_discount_pct: 25, urls: {},
              source: external, default_category: home_kitchen}   # [DEC-379] su tarea de Chrome; [JESÚS 2026-12-28; DEC-382] sin respaldo: SerpApi solo confirma precios y busca lo de clientes
-    walmart: {categories: [tools, home_lighting], prefilter_min_discount_pct: 40, urls: {}, source: serpapi}   # [DEC-365] una búsqueda al día por categoría, dentro de daily_cap; apagado
+    walmart: {categories: [tools, home_lighting], prefilter_min_discount_pct: 25, urls: {},
+              source: external, default_category: home_kitchen}   # [DEC-393] igual que Target y Best Buy; apagado
     bestbuy: {categories: [electronics, video_games], prefilter_min_discount_pct: 25, urls: {},
               source: external, default_category: home_kitchen}   # [DEC-380, DEC-382] igual que Target; apagado
 

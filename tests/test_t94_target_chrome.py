@@ -218,7 +218,9 @@ def test_best_buy_entra_igual_por_chrome():
 # --- Configuración y tablero -----------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("comercio", "nombre"), [(TARGET, "Target"), ("bestbuy", "Best Buy")])
+@pytest.mark.parametrize(
+    ("comercio", "nombre"), [(TARGET, "Target"), ("bestbuy", "Best Buy"), ("walmart", "Walmart")]
+)
 def test_en_produccion_solo_descubre_chrome(comercio, nombre):
     c = cargar_configuracion(PRODUCCION).contenido
     propio = c.acquisition.discovery[comercio]

@@ -68,7 +68,7 @@ def test_sin_categoria_se_confirma_con_la_de_omision():
 def test_en_produccion_todo_comercio_encendible_trae_su_categoria_de_omision():
     c = cargar_configuracion(PRODUCCION).contenido
     de_chrome = {k: d for k, d in c.acquisition.discovery.items() if d.source == "external"}
-    assert set(de_chrome) == {HD, "target", "bestbuy"}
+    assert set(de_chrome) == {HD, "target", "bestbuy", "walmart"}
     assert {d.default_category for d in de_chrome.values()} == {Categoria.HOME_KITCHEN}
     assert set(c.categories) == set(Categoria)  # cualquiera se puede evaluar
 
