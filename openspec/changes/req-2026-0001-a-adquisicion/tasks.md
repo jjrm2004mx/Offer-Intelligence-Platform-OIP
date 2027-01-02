@@ -250,6 +250,17 @@ Cada tarea la implementa Claude en un hilo propio: lee `CLAUDE.md`, la tarea, la
 - [ ] 103.2 Instalar en la PC (Worker, `descubrimiento-target.toml` y prompt), con permiso de Jesús
 - [ ] 103.3 Revisar la primera lectura de un domingo
 
+## 104. T104 — Ofertas del día de Home Depot completas (DEC-393)
+
+- **Objetivo:** que la página de ofertas del día se lea hasta el final y entre completa. **Repo:** `oip-worker` y el Core.
+- **Construye:** el tope de 150 artículos por página en los dos lados y el lector por vueltas del prompt.
+- **Pruebas:** `tests/test_t69_lector_tarjetas.py` y `tests/test_t69_descubrimiento.py` del Worker; `tests/test_t77_descubiertos.py` del Core.
+- **Depende de:** T77. **Estimación:** 2 h.
+
+- [x] 104.1 Tope, lector y contrato
+- [ ] 104.2 Instalar en Rocky (`oip-ingesta`), luego en la PC (Worker y prompt), con permiso de Jesús
+- [ ] 104.3 Revisar la primera lectura de las ofertas del día
+
 ## Matriz de cobertura
 
 | Escenario | Capacidad | Requisito | Tarea | RN |

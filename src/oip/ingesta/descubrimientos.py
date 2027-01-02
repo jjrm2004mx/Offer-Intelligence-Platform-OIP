@@ -12,7 +12,7 @@ minuto>``), ``pagina.categoriaOip`` (texto o ``null``) y ``productos[].urlCanoni
   nadie revisó). Montos como **texto** decimal con 2 decimales como máximo; un número JSON en un
   monto es un cuerpo inválido (DEC-248).
 - El comercio debe tener ``acquisition.discovery.<c>.source``; con ``serpapi`` (DEC-365), además
-  la ``fuente`` es ``api``. Las URLs, ``https`` de sus ``domains``. ``OK`` lleva de 1 a 48
+  la ``fuente`` es ``api``. Las URLs, ``https`` de sus ``domains``. ``OK`` lleva de 1 a 150
   productos; ``VACIA`` y ``ALTO``, ninguno; ``ALTO`` lleva su motivo (CTR-35 §3) y los otros,
   ``null``. ``vistoEn`` con desfase y no más de ``TOLERANCIA_FUTURO`` en el futuro. ``itemId``
   sin repetir.
@@ -63,8 +63,8 @@ __all__ = [
 
 #: ``schema`` de CTR-35 que se acepta.
 ESQUEMA = "oip-descubrimiento/1"
-#: Productos por página (CTR-35 §1).
-MAX_PRODUCTOS = 48
+#: Productos por página (CTR-35 §1). Las ofertas del día pasan de 48 (DEC-393).
+MAX_PRODUCTOS = 150
 #: Cuánto puede ir ``vistoEn`` por delante del reloj del Core (relojes de dos equipos).
 TOLERANCIA_FUTURO = dt.timedelta(minutes=10)
 #: Motivo de rechazo de un producto cuya URL no es la de su ``itemId``.
