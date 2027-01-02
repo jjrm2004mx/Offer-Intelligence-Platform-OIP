@@ -852,6 +852,14 @@ Origen: al revisar DEC-390, Jesús pidió que la búsqueda en Google o Amazon se
 |---|---|---|---|---|
 | DEC-391 | **Las búsquedas de Google y Amazon se abren en una ventana flotante; un icono a su lado las abre en una pestaña nueva.** Precisa DEC-357 y DEC-390. (1) Aplica en Descubiertos, Artículos, Oportunidades, el Detalle y la ficha. (2) Es una ventana del navegador, a la derecha del tablero: Google y Amazon no permiten mostrarse dentro de otra página. (3) Cada búsqueda abre su propia ventana y la persona la cierra: para reusarla habría que dejar que el sitio abierto pudiera tocar el tablero. (4) Sin ratón (teléfono), sin scripts, con Ctrl o Mayús o si el navegador la bloquea, el enlace abre como siempre. (5) Es una isla de JavaScript propia (DEC-337), `busqueda.js`, con su huella en la URL y solo en esas cinco pantallas; no lee nada del sitio que abre. OIP sigue sin consultar Google ni comercios | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | Ver el precio de Amazon junto a la oferta, sin perder la lista | `web/estaticos/busqueda.js`; `web/plantillas/`; `web/hoja_de_estilos.py`; `oip.css` |
 
+## 9.67 El folleto semanal de Target (2027-01-02)
+
+Origen: Jesús pidió probar si se puede leer el folleto semanal de Target y, con la prueba hecha, aprobó agregarlo los domingos. Detalles de Claude, en firme con su G4.
+
+| ID | Decisión | Estado | Motivo | Dónde aplica |
+|---|---|---|---|---|
+| DEC-392 | **Cada domingo la tarea de Chrome de Target lee también el folleto semanal.** Precisa DEC-379. (1) Una sola página, `/weekly-ad`, en la primera corrida del domingo. (2) Solo las hojas de electrónica, videojuegos, cocina y hogar. (3) Las hojas son imágenes: el lector abre el panel de cada una y la lista de artículos de cada oferta, sin abrir fichas ni tocar el carrito. (4) Solo entrega artículos con número, precio único y precio anterior; fuera "desde", "compra varios" y tarjetas de regalo. Si pasan de 48, los de mayor descuento. (5) El descuento mínimo y el rango de precio los sigue aplicando el Core (DEC-382, DEC-384), y el paso a histórico, DEC-385. (6) Una categoría de `descubrimiento.toml` puede llevar `dias`; sin él, sale todos los días | VIGENTE (decisión de Jesús, 2027-01-01; detalles de Claude, en firme con su G4) | Trae marcas conocidas con el precio anterior a la vista, y cambia una vez por semana | Worker: `descubrimiento/config.py`, `descubrimiento/corrida.py` y el prompt de Target; CTR-35 §4; T103 |
+
 ## 10. Pendientes abiertos
 
 | Pendiente | Dueño | Bloquea |

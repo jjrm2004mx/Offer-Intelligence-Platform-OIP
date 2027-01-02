@@ -132,6 +132,8 @@ max_paginas_dia = 0             # 0 = sin tope
 categoria_oip = "tools"         # category de OIP (PAR-04) o "" si no tiene: se guarda pero no se evalúa
 ```
 
+**Días (DEC-392).** Una categoría puede llevar `dias`, una lista con uno o más de `lunes`, `martes`, `miercoles`, `jueves`, `viernes`, `sabado` y `domingo`: solo sale en la lista esos días, con la fecha de `zona`. Sin `dias`, sale todos los días. Hoy la usa el folleto semanal de Target (`weekly-ad`, los domingos). No cambia el documento de §1.
+
 Las 10 categorías iniciales son las del borrador v5 del prompt (fuera del repo, `informes/parte-a/prompt-claude-in-chrome-descubrimiento.md`). Solo `tools` y `home_lighting` tienen `category` de OIP hoy; las demás quedan con `categoria_oip = ""` (registro §10).
 
 **Otro comercio (DEC-379).** Cada comercio más tiene su archivo `descubrimiento-<comercio>.toml` junto al principal, con el mismo formato y dos diferencias: lleva `comercio = "<clave>"` y **no** lleva `hora_inicio` ni `hora_fin` (usa los de `descubrimiento.toml`). Sus topes, su `ALTO`, su tienda y su robots.txt son propios. El repo trae `descubrimiento-target.example.toml` y `descubrimiento-bestbuy.example.toml`. Cada uno lo lee una tarea de Chrome aparte, a otro minuto de la hora. El avance por página (`nao_paso`, `nao_max`) está en `parametros.toml`. `nao` cuenta siempre los artículos ya pasados; con `parametro_pagina` (Best Buy: `cp`), la URL lleva el número de página, `nao / nao_paso + 1`, en lugar de `Nao`.
